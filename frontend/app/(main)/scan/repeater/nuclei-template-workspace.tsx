@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } fr
 import { Bug, CheckCircle2, Copy, FileCode2, Loader2, Play, Plus, Save, Sparkles, X, XCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { fetchWithAuth } from "@/lib/api"
 import { copyToClipboard } from "@/lib/clipboard"
@@ -174,6 +175,61 @@ function createWorkspaceTabFromPersisted(tab: PersistedPoCDebugTab): NucleiTempl
   }
 }
 
+function NucleiTemplateDebugSkeleton({ showOobHint, oobHint }: { showOobHint: boolean; oobHint: string }) {
+  return (
+    <div className="flex h-full flex-col divide-y divide-border/80" aria-busy="true" aria-live="polite">
+      {showOobHint ? (
+        <div className="flex shrink-0 items-center gap-2 px-4 py-2 text-xs text-muted-foreground">
+          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary/70" aria-hidden="true" />
+          <span>{oobHint}</span>
+        </div>
+      ) : null}
+      <div className="grid shrink-0 grid-cols-[96px_minmax(0,1fr)] gap-3 px-4 py-3">
+        <Skeleton className="h-3 w-10" />
+        <Skeleton className="h-3 w-2/3" />
+      </div>
+      <div className="grid shrink-0 grid-cols-[96px_minmax(0,1fr)] gap-3 px-4 py-3">
+        <Skeleton className="h-3 w-10" />
+        <Skeleton className="h-3 w-1/2" />
+      </div>
+      <div className="grid shrink-0 grid-cols-[96px_minmax(0,1fr)] gap-3 px-4 py-3">
+        <Skeleton className="h-3 w-14" />
+        <Skeleton className="h-3 w-2/5" />
+      </div>
+      <div className="flex min-h-[140px] flex-1 flex-col px-4 py-3">
+        <div className="flex flex-1 flex-col gap-2 rounded border border-border bg-muted/20 p-3">
+          <Skeleton className="h-3 w-11/12" />
+          <Skeleton className="h-3 w-4/5" />
+          <Skeleton className="h-3 w-2/3" />
+          <Skeleton className="h-3 w-3/4" />
+          <Skeleton className="h-3 w-1/2" />
+          <Skeleton className="h-3 w-5/6" />
+          <Skeleton className="h-3 w-2/5" />
+          <Skeleton className="h-3 w-1/3" />
+        </div>
+      </div>
+      <div className="grid shrink-0 grid-cols-[96px_minmax(0,1fr)] gap-3 px-4 py-3">
+        <Skeleton className="h-3 w-16" />
+        <Skeleton className="h-3 w-1/3" />
+      </div>
+      <div className="flex min-h-[140px] flex-1 flex-col px-4 py-3">
+        <div className="flex flex-1 flex-col gap-2 rounded border border-border bg-muted/20 p-3">
+          <Skeleton className="h-3 w-3/4" />
+          <Skeleton className="h-3 w-2/3" />
+          <Skeleton className="h-3 w-1/2" />
+          <Skeleton className="h-3 w-3/5" />
+          <Skeleton className="h-3 w-2/5" />
+          <Skeleton className="h-3 w-1/4" />
+        </div>
+      </div>
+      <div className="grid shrink-0 grid-cols-[96px_minmax(0,1fr)] gap-3 px-4 py-3">
+        <Skeleton className="h-3 w-12" />
+        <Skeleton className="h-3 w-1/4" />
+      </div>
+    </div>
+  )
+}
+
 export function NucleiTemplateWorkspace({ initialPayload }: NucleiTemplateWorkspaceProps) {
   const { t, language } = useI18n()
   const initialPayloadRef = useRef(initialPayload)
@@ -194,6 +250,7 @@ export function NucleiTemplateWorkspace({ initialPayload }: NucleiTemplateWorksp
   const target = activeTab?.target || ""
   const activeView = activeTab?.activeView || "template"
   const debugResult = activeTab?.debugResult || null
+  const debugOobTemplate = useMemo(() => yamlValue.toLowerCase().includes("interactsh-url"), [yamlValue])
   const sourceLabel = activeTab?.sourceLabel || t.repeater.nucleiTemplate.manualSource
 
   const serializeTabsForPersistence = useCallback((tabs: NucleiTemplateWorkspaceTab[], activeId: string): PersistedPoCDebugTab[] => (
@@ -681,10 +738,20 @@ export function NucleiTemplateWorkspace({ initialPayload }: NucleiTemplateWorksp
                 <span className="rounded border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground">
                   {debugResult.events.length} {t.repeater.nucleiTemplate.events}
                 </span>
+              ) : isDebugging ? (
+                <span className="inline-flex items-center gap-1.5 rounded border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  {t.repeater.nucleiTemplate.debugRunning}
+                </span>
               ) : null}
             </div>
             <div className="min-h-0 flex-1 overflow-auto bg-background font-mono text-xs">
-              {debugResult?.events?.length ? (
+              {isDebugging && !debugResult ? (
+                <NucleiTemplateDebugSkeleton
+                  showOobHint={debugOobTemplate}
+                  oobHint={t.repeater.nucleiTemplate.debugOobHint}
+                />
+              ) : debugResult?.events?.length ? (
                 <div className="divide-y divide-border/80">
                   {debugResult.events.map((event, index) => (
                     <div key={`${event.type}-${index}`} className="grid grid-cols-[96px_minmax(0,1fr)] gap-3 px-4 py-3">

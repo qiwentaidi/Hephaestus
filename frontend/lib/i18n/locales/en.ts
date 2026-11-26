@@ -5758,6 +5758,8 @@ export const en: Locale = {
       notMatched: "Not Matched",
       failed: "Failed",
       debugEmpty: "No debug results yet",
+      debugRunning: "Running…",
+      debugOobHint: "OOB templates wait for an out-of-band callback (up to ~10s)",
       debugMatched: "Template matched the target",
       debugNotMatched: "Template did not match the target",
       debugFailed: "Template validation failed",
