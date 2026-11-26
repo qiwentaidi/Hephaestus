@@ -47,7 +47,7 @@
 .search input::placeholder { color: var(--muted-foreground); }
 
 /* grouped list */
-.list { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; background: var(--card); overflow: hidden; min-height: 0; }
+.list { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; background: var(--card); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
 .group + .group { border-top: 1px solid var(--border); }
 .groupHead { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 14px; background: color-mix(in srgb, var(--muted) 45%, var(--card)); color: var(--foreground); font-size: 12px; font-weight: 600; text-align: left; }
 .groupHead:hover { background: var(--muted); }
