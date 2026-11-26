@@ -39,7 +39,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from '@/components/ui/input'
 import { Marker, MarkerContent, MarkerIcon } from '@/components/ui/marker'
 import { Spinner } from '@/components/ui/spinner'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -3285,6 +3284,7 @@ function AIWorkbenchContent() {
   const sideChatVisible = sideChatStateSessionId === activeSessionId
   const sideChatPanel = <SessionSideChat messages={sideChatVisible ? sideChatMessages : []} contextText={sideChatVisible ? sideChatContextText : ''} draft={sideChatDraft} model={effectiveSideChatModel} modelOptions={modelOptions} liveText={sideChatLiveText} sending={sideChatSending} loadingHistory={sideChatHistoryState === 'loading'} retryable={sideChatVisible && Boolean(sideChatFailedRequest)} onClose={closeSideChat} onContextRemove={() => setSideChatContextText('')} onDraftChange={setSideChatDraft} onModelChange={setSideChatSelectedModel} onSubmit={() => void sendSideChat()} onStop={stopSideChat} onRetry={() => void sendSideChat({ retry: true })} />
   const projectSidebar = (mobile: boolean) => {
+    const searchActive = search.length > 0 || (mobile ? mobileSearchOpen : searchOpen)
     const closeMobileSidebar = () => {
       if (mobile) {
         setMobileSidebarOpen(false)
@@ -3296,40 +3296,65 @@ function AIWorkbenchContent() {
         <SheetTitle className="text-sm">{l.projectsAndSessions}</SheetTitle>
         <Button type="button" variant="ghost" size="icon" className="h-8 w-8 rounded-md" aria-label={l.hideSidebar} onClick={closeMobileSidebar}><X className="h-4 w-4" /></Button>
       </SheetHeader> : null}
-      <div className="border-b border-border/80 p-4">
-        <div className="flex gap-2">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button type="button" onClick={() => { void requestNewConversation(); closeMobileSidebar() }} aria-label={l.newConversation} className="h-11 min-w-0 flex-1 gap-2 rounded-xl text-sm font-semibold"><MessageSquarePlus className="h-4 w-4" />{l.newConversation}</Button>
-            </TooltipTrigger>
-            <TooltipContent>{l.newConversation}</TooltipContent>
-          </Tooltip>
-          <Popover open={mobile ? mobileSearchOpen : searchOpen} onOpenChange={mobile ? setMobileSearchOpen : setSearchOpen}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <PopoverTrigger asChild>
-                  <Button type="button" variant={search ? 'default' : 'outline'} size="icon" className="h-11 w-11 shrink-0 rounded-xl" aria-label={l.searchConversations}>
-                    <Search className="h-4 w-4" />
-                  </Button>
-                </PopoverTrigger>
-              </TooltipTrigger>
-              <TooltipContent>{l.searchShortcut}</TooltipContent>
-            </Tooltip>
-            <PopoverContent align="end" className="w-72 p-2">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/70" />
-                <Input data-ai-workbench-search-input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={l.searchPlaceholder} className="h-9 rounded-lg border-border/70 bg-background pl-8 pr-8 text-sm shadow-none" />
-                {search ? <Button type="button" variant="ghost" size="icon" onClick={() => setSearch('')} className="absolute right-0.5 top-1/2 h-8 w-8 -translate-y-1/2 rounded-md text-muted-foreground" aria-label={l.clearSearch}><X className="h-3.5 w-3.5" /></Button> : null}
-              </div>
-            </PopoverContent>
-          </Popover>
-        </div>
+      <div className="px-3 pt-3 pb-1">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button type="button" onClick={() => { void requestNewConversation(); closeMobileSidebar() }} aria-label={l.newConversation} className="h-9 w-full gap-2 rounded-lg text-sm font-semibold"><MessageSquarePlus className="h-4 w-4" />{l.newConversation}</Button>
+          </TooltipTrigger>
+          <TooltipContent>{l.newConversation}</TooltipContent>
+        </Tooltip>
       </div>
       <ScrollArea className="min-h-0 w-full max-w-full flex-1 overflow-hidden [&_[data-radix-scroll-area-viewport]>div]:!block [&_[data-radix-scroll-area-viewport]>div]:!max-w-full [&_[data-radix-scroll-area-viewport]>div]:!min-w-0 [&_[data-radix-scroll-area-viewport]>div]:!w-full">
-        <div className="box-border w-full max-w-full min-w-0 space-y-2 overflow-hidden p-3">
-          <div className="group/project-heading flex items-center justify-between px-2 py-1">
-            <span className="text-xs font-semibold text-muted-foreground">{l.projects}</span>
-            <Tooltip><TooltipTrigger asChild><Button type="button" variant="ghost" size="icon" onClick={() => { closeMobileSidebar(); openProjectDialog('create') }} className="pointer-events-none h-7 w-7 rounded-md text-muted-foreground opacity-0 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100 group-hover/project-heading:pointer-events-auto group-hover/project-heading:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100" aria-label={l.createProject}><Plus className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent>{l.createProject}</TooltipContent></Tooltip>
+        <div className="box-border w-full max-w-full min-w-0 space-y-2 overflow-hidden px-3 pt-1 pb-3">
+          <div className="group/project-heading flex items-center justify-between gap-1 px-2 py-1">
+            {searchActive ? (
+              <div className="flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md border border-border bg-background px-2">
+                <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <input
+                  data-ai-workbench-search-input
+                  autoFocus
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Escape') return
+                    event.preventDefault()
+                    setSearch('')
+                    if (mobile) setMobileSearchOpen(false)
+                    else setSearchOpen(false)
+                  }}
+                  placeholder={l.searchPlaceholder}
+                  aria-label={l.searchConversations}
+                  className="h-full min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('')
+                    if (mobile) setMobileSearchOpen(false)
+                    else setSearchOpen(false)
+                  }}
+                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:text-foreground"
+                  aria-label={l.clearSearch}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ) : (
+              <>
+                <span className="text-xs font-semibold text-muted-foreground">{l.projects}</span>
+                <div className="flex items-center gap-0.5">
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button type="button" variant="ghost" size="icon" onClick={() => { if (mobile) setMobileSearchOpen(true); else setSearchOpen(true) }} className="pointer-events-none h-7 w-7 shrink-0 rounded-md text-muted-foreground opacity-0 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100 group-hover/project-heading:pointer-events-auto group-hover/project-heading:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100" aria-label={l.searchConversations}>
+                        <Search className="h-4 w-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{l.searchShortcut}</TooltipContent>
+                  </Tooltip>
+                  <Tooltip><TooltipTrigger asChild><Button type="button" variant="ghost" size="icon" onClick={() => { closeMobileSidebar(); openProjectDialog('create') }} className="pointer-events-none h-7 w-7 rounded-md text-muted-foreground opacity-0 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100 group-hover/project-heading:pointer-events-auto group-hover/project-heading:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100" aria-label={l.createProject}><Plus className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent>{l.createProject}</TooltipContent></Tooltip>
+                </div>
+              </>
+            )}
           </div>
           {loading ? [0, 1, 2].map((item) => (
             <div key={item} className="flex h-10 animate-pulse items-center gap-2.5 rounded-lg border border-border/60 bg-muted-foreground/[0.07] px-3">
