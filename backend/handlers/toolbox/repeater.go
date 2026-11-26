@@ -24,6 +24,7 @@ import (
 	"github.com/logrusorgru/aurora"
 	nuclei "github.com/projectdiscovery/nuclei/v3/lib"
 	"github.com/projectdiscovery/nuclei/v3/pkg/output"
+	"github.com/projectdiscovery/nuclei/v3/pkg/protocols/common/interactsh"
 )
 
 const repeaterTemplateContextLimit = 12000
@@ -89,6 +90,11 @@ type nucleiTemplateDebugOutput struct {
 	Request       string `json:"request,omitempty"`
 	Response      string `json:"response,omitempty"`
 	Error         string `json:"error,omitempty"`
+	// OOB interaction fields are only populated for interactsh matches.
+	InteractionProtocol      string `json:"interactionProtocol,omitempty"`
+	InteractionRemoteAddress string `json:"interactionRemoteAddress,omitempty"`
+	InteractionRequest       string `json:"interactionRequest,omitempty"`
+	InteractionResponse      string `json:"interactionResponse,omitempty"`
 }
 
 type nucleiTemplateDebugWriter struct {
@@ -682,16 +688,35 @@ func runRepeaterNucleiTemplateDebug(ctx context.Context, target string, template
 		result.Events = append(result.Events, nucleiTemplateDebugEvent{Type: "error", Message: "初始化 nuclei 引擎失败: " + err.Error()})
 		return result, err
 	}
-	defer engine.Close()
+	// Close 会等待 interactsh 的 cooldown 并写回迟到的外带回调，因此必须在取
+	// 调试快照之前调用；deferred 调用仅用于提前返回时兜底，避免重复关闭。
+	engineClosed := false
+	closeEngine := func() {
+		if engineClosed {
+			return
+		}
+		engineClosed = true
+		engine.Close()
+	}
+	defer closeEngine()
+
+	// 只有包含 {{interactsh-url}} 的模板才需要等待外带回调。
+	oobTemplate := interactsh.HasMarkers(string(templateBytes))
 
 	result.Events = append(result.Events, nucleiTemplateDebugEvent{Type: "info", Message: "Analyzing responses..."})
 	engine.LoadTargets([]string{target}, false)
-	if err := engine.ExecuteWithCallback(nil); err != nil {
+	execErr := engine.ExecuteWithCallback(nil)
+	if oobTemplate {
+		result.Events = append(result.Events, nucleiTemplateDebugEvent{Type: "info", Message: "Waiting for out-of-band interactions..."})
+	}
+	closeEngine()
+
+	if execErr != nil {
 		result.Status = "failed"
 		result.Events = append(result.Events, writer.snapshotEvents()...)
-		result.Events = append(result.Events, nucleiTemplateDebugEvent{Type: "error", Message: "执行 nuclei 验证失败: " + err.Error()})
+		result.Events = append(result.Events, nucleiTemplateDebugEvent{Type: "error", Message: "执行 nuclei 验证失败: " + execErr.Error()})
 		result.Results = writer.snapshotResults()
-		return result, err
+		return result, execErr
 	}
 
 	result.Events = append(result.Events, nucleiTemplateDebugEvent{Type: "info", Message: "Checking for matches..."})
@@ -798,12 +823,51 @@ func (w *nucleiTemplateDebugWriter) Write(event *output.ResultEvent) error {
 		Response: event.Response,
 	}
 
+	// 外带（interactsh）命中时，把真实的 DNS/HTTP 交互内容一并写入调试事件，
+	// 否则面板里只能看到首包请求，看不到回调本身。
+	var interactionEvents []nucleiTemplateDebugEvent
+	if interaction := event.Interaction; interaction != nil {
+		protocol := strings.ToUpper(strings.TrimSpace(interaction.Protocol))
+		if protocol == "" {
+			protocol = "OOB"
+		}
+		remoteAddress := strings.TrimSpace(interaction.RemoteAddress)
+
+		debugOutput.InteractionProtocol = protocol
+		debugOutput.InteractionRemoteAddress = remoteAddress
+		debugOutput.InteractionRequest = interaction.RawRequest
+		debugOutput.InteractionResponse = interaction.RawResponse
+
+		if debugType == "match" {
+			if remoteAddress != "" {
+				debugEvent.Message += " (" + protocol + " interaction from " + remoteAddress + ")"
+			} else {
+				debugEvent.Message += " (" + protocol + " interaction)"
+			}
+		}
+		if rawRequest := strings.TrimSpace(interaction.RawRequest); rawRequest != "" {
+			interactionEvents = append(interactionEvents, nucleiTemplateDebugEvent{
+				Type:    "request",
+				Message: "[" + event.TemplateID + "] Received [" + protocol + "] interaction request",
+				Request: rawRequest,
+			})
+		}
+		if rawResponse := strings.TrimSpace(interaction.RawResponse); rawResponse != "" {
+			interactionEvents = append(interactionEvents, nucleiTemplateDebugEvent{
+				Type:     "response",
+				Message:  "[" + event.TemplateID + "] Received [" + protocol + "] interaction response",
+				Response: rawResponse,
+			})
+		}
+	}
+
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if event.MatcherStatus && event.Error == "" {
 		w.matched = true
 	}
 	w.results = append(w.results, debugOutput)
+	w.events = append(w.events, interactionEvents...)
 	w.events = append(w.events, debugEvent)
 	return nil
 }
