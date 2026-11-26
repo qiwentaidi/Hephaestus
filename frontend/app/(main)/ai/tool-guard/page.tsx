@@ -185,17 +185,17 @@ export default function ToolGuardPage() {
             ))}
           </div>
           <div className="hidden md:block">
-          <Table className="min-w-[1100px]">
+          <Table className="min-w-[1100px] table-fixed">
             <TableHeader>
               <TableRow className="bg-muted/30">
-                <TableHead className="w-20 pl-4">{copy.priority}</TableHead>
-                <TableHead className="min-w-56">{copy.ruleName}</TableHead>
-                <TableHead className="w-40">{copy.matchTarget}</TableHead>
-                <TableHead className="w-20">{copy.matchType}</TableHead>
-                <TableHead className="w-[38%] min-w-56">{copy.pattern}</TableHead>
-                <TableHead className="w-24">{copy.strategy}</TableHead>
-                <TableHead className="w-20">{copy.ruleEnabled}</TableHead>
-                <TableHead className="w-24 text-right pr-4">{copy.actions}</TableHead>
+                <TableHead className="w-[7%] pl-4">{copy.priority}</TableHead>
+                <TableHead className="w-[20%]">{copy.ruleName}</TableHead>
+                <TableHead className="w-[12%]">{copy.matchTarget}</TableHead>
+                <TableHead className="w-[6%]">{copy.matchType}</TableHead>
+                <TableHead className="w-[34%]">{copy.pattern}</TableHead>
+                <TableHead className="w-[7%]">{copy.strategy}</TableHead>
+                <TableHead className="w-[7%]">{copy.ruleEnabled}</TableHead>
+                <TableHead className="w-[7%] text-right pr-4">{copy.actions}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -203,15 +203,15 @@ export default function ToolGuardPage() {
                 <TableRow key={rule.id || 'draft-' + index}>
                   <TableCell className="pl-4 font-mono text-xs">{rule.priority || 0}</TableCell>
                   <TableCell>
-                    <div className="font-medium">{rule.name}</div>
-                    <div className="mt-0.5 text-[11px] text-muted-foreground">
+                    <div className="truncate font-medium" title={rule.name}>{rule.name}</div>
+                    <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
                       {rule.origin === 'preset' ? copy.presetBadge : copy.customBadge}
                       {(rule.tools || []).length > 0 ? ' · ' + (rule.tools || []).length + ' ' + copy.toolsSelected : ''}
                     </div>
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground">{targetLabel(rule.target)}</TableCell>
                   <TableCell className="text-xs text-muted-foreground">RE2</TableCell>
-                  <TableCell className="w-[38%]">
+                  <TableCell>
                     <code className="block truncate rounded bg-muted/60 px-2 py-1 font-mono text-xs" title={rule.pattern}>{rule.pattern}</code>
                   </TableCell>
                   <TableCell><span className="rounded-md bg-destructive/10 px-2 py-1 text-xs font-medium text-destructive">{copy.deny}</span></TableCell>
