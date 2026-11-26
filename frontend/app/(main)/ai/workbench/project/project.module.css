@@ -15,10 +15,7 @@
 @media(max-width: 900px) { .evidence { grid-template-columns: 240px minmax(0, 1fr); } .report { padding: 20px; } }
 @media(max-width: 640px) { .header { flex-wrap: wrap; padding: 16px; } .evidence { display: block; overflow: auto; } .index { max-height: 320px; border-right: 0; border-bottom: 1px solid var(--border); } .report { overflow: visible; } }
 
-.header .sub { margin-top: 3px; color: var(--muted-foreground); font-size: 12px; }
 .pill { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border: 1px solid var(--border); border-radius: 999px; background: color-mix(in srgb, var(--card) 70%, transparent); color: var(--muted-foreground); font-size: 11.5px; white-space: nowrap; }
 .pill[data-live="true"] { border-color: color-mix(in srgb, var(--primary) 40%, var(--border)); background: color-mix(in srgb, var(--primary) 10%, transparent); color: var(--primary); }
 .pillDot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
-.scope { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
-.tag { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border: 1px solid var(--border); border-radius: 6px; color: var(--muted-foreground); font-size: 11px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tabCount { margin-left: 5px; color: var(--muted-foreground); font-size: 11px; font-variant-numeric: tabular-nums; }

@@ -142,6 +142,7 @@ function ProjectPage({ id }: { id: string }) {
   const scopeTargets = project?.scope || []
   const statusLabels = project?.status ? STATUS_LABELS[project.status.toLowerCase()] : undefined
   const lastActivity = stats?.updatedAt || project?.updatedAt
+  const activity = lastActivity ? activityLabel(lastActivity, zh) : ''
   const boardPending = needsBoard && !scoped
   return <div className={`${styles.page} ${graphStyles.page}`}>
     <header className={styles.header}>
@@ -151,18 +152,9 @@ function ProjectPage({ id }: { id: string }) {
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h1 className="truncate text-lg font-semibold">{project?.name || (zh ? '项目探索' : 'Project exploration')}</h1>
             {statusLabels ? <span className={styles.pill} data-live={project?.status === 'active'}><span className={styles.pillDot} />{statusLabels[zh ? 0 : 1]}</span> : null}
-            {scopeTargets.length ? <span className={styles.pill}>{zh ? `${scopeTargets.length} 个资产` : `${scopeTargets.length} assets`}</span> : null}
+            {scopeTargets.length ? <span className={styles.pill} title={scopeTargets.join(', ')}>{zh ? `${scopeTargets.length} 个资产` : `${scopeTargets.length} assets`}</span> : null}
+            {activity ? <span className="whitespace-nowrap text-xs text-muted-foreground">{zh ? '最近活动' : 'last activity'} {activity}</span> : null}
           </div>
-          <p className={styles.sub}>
-            {zh ? '项目探索 · 结论与证据' : 'Project exploration · Conclusions and evidence'}
-            {lastActivity ? ` · ${zh ? '最近活动' : 'last activity'} ${activityLabel(lastActivity, zh)}` : ''}
-          </p>
-          {scopeTargets.length ? (
-            <div className={styles.scope} title={scopeTargets.join(', ')}>
-              {scopeTargets.slice(0, 5).map(target => <span key={target} className={styles.tag}>{target}</span>)}
-              {scopeTargets.length > 5 ? <span className={styles.tag}>+{scopeTargets.length - 5}</span> : null}
-            </div>
-          ) : null}
         </div>
       </div>
       <div className="flex min-w-0 shrink-0 items-center gap-2">
