@@ -30,6 +30,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { ClientKeepAlive } from '@/components/client-keep-alive'
 
 interface ParsedJwtToken {
   raw: string
@@ -685,7 +686,7 @@ const EncodedJwtOutputPanel = ({
   )
 }
 
-export default function JwtToolPage() {
+function JwtToolPageContent() {
   const [jwtMode, setJwtMode] = useState<'decoder' | 'encoder'>('decoder')
   const [autoFocusEnabled, setAutoFocusEnabled] = useState(true)
   const [jwtToken, setJwtToken] = useState(exampleToken)
@@ -1510,5 +1511,13 @@ export default function JwtToolPage() {
 
       </div>
     </div>
+  )
+}
+
+export default function JwtToolPage() {
+  return (
+    <ClientKeepAlive name="jwt-tool-page">
+      <JwtToolPageContent />
+    </ClientKeepAlive>
   )
 }
