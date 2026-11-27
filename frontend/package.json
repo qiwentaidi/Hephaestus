@@ -7,7 +7,7 @@
     "prebuild": "npm run copy-monaco-assets",
     "predev": "npm run copy-monaco-assets",
     "build": "next build --webpack",
-    "dev": "next dev --webpack",
+    "dev": "next dev --turbopack",
     "lint": "eslint .",
     "start": "next start"
   },
