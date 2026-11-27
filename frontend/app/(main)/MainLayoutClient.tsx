@@ -111,6 +111,14 @@ type NavItem = {
 	pinnable?: boolean;
 } & ({ href: string; children?: never } | { children: NavChild[]; href?: never });
 
+// 侧边栏弹出卡片与侧边栏右边缘的统一间距（展开态、用户卡片都是 8px）。
+const SIDEBAR_CARD_GUTTER = 8;
+// 导航按钮左右各内缩 8px（nav 的 p-2、footer 的 px-2），两种形态都一样。
+const SIDEBAR_NAV_INSET = 8;
+// 折叠态用户卡片触发器外面多一层 p-2，实际内缩 16px。
+const SIDEBAR_USER_BUTTON_INSET = 16;
+const SIDEBAR_POPOVER_SIDE_OFFSET = SIDEBAR_CARD_GUTTER + SIDEBAR_NAV_INSET;
+
 const getNavItems = (t: ReturnType<typeof useI18n>["t"], desktopMode: boolean): NavItem[] => [
 	{
 		title: t.sidebar.dashboard,
@@ -519,12 +527,12 @@ export default function MainLayout({
 			align="start"
 			side={narrowViewport ? "top" : "right"}
 			alignOffset={-28}
-			sideOffset={isSidebarCompact ? 20 : 12}
+			sideOffset={SIDEBAR_CARD_GUTTER + (isSidebarCompact ? SIDEBAR_USER_BUTTON_INSET : SIDEBAR_NAV_INSET)}
 			collisionPadding={{ top: 12, right: 12, bottom: 20, left: 12 }}
 			onCloseAutoFocus={(event) => {
 				if (ratingDialogOpen) event.preventDefault();
 			}}
-			className="w-64 ml-1 rounded-2xl border-border/60 bg-popover/98 p-2 shadow-2xl backdrop-blur-xl"
+			className="w-64 rounded-2xl border-border/60 bg-popover/98 p-2 shadow-2xl backdrop-blur-xl"
 		>
 			<DropdownMenuLabel className="p-0 font-normal">
 				<div className="rounded-xl bg-muted/40 px-3 py-3">
@@ -985,12 +993,12 @@ export default function MainLayout({
 							<PopoverContent
 								side={narrowViewport ? "top" : "right"}
 								align={narrowViewport ? "center" : item.placement === "footer" ? "end" : "start"}
-								sideOffset={item.presentation === "popover" ? (isSidebarCompact ? 20 : 12) : 8}
+								sideOffset={narrowViewport ? SIDEBAR_CARD_GUTTER : SIDEBAR_POPOVER_SIDE_OFFSET}
 								collisionPadding={12}
 								aria-label={item.title}
 								className={cn(
 									"max-h-[var(--radix-popover-content-available-height)] max-w-[calc(100vw-24px)] overflow-y-auto p-2",
-									item.presentation === "popover" ? "w-64 ml-1 rounded-xl" : "w-56"
+									item.presentation === "popover" ? "w-64 rounded-xl" : "w-56"
 								)}
 								onMouseEnter={() => {
 									if (item.presentation === "popover") return;
