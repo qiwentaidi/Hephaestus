@@ -1,6 +1,6 @@
 # 发布流水线
 
-Web 端与桌面端共用一套版本号、一套构建脚本、一次发布。改完版本号后只需要推一个 tag。
+Web 端与桌面端共用一套版本号、一套构建脚本、一次发布。改完版本号并同步到 `release/developer` 后，只需要在**发布仓库**打一个 tag。
 
 ## 版本号规则
 
@@ -11,15 +11,31 @@ Web 端与桌面端共用一套版本号、一套构建脚本、一次发布。�
 ## 一次发版
 
 ```bash
-# 1. 改版本号（两个常量）
+# 1. 改版本号（两个常量），提交到 main
 $EDITOR backend/pkg/version/version.go
 
-# 2. 写更新日志：写成 docs/releases/v4.0.1.md，或用附注 tag 承载
-git tag -a v4.0.1 -F notes.md
+# 2. 同步到 release/developer（步骤见 AGENTS.md 的 release repository sync）
+git push release HEAD:developer
+#    记下该仓库里 "chore(release): 升级版本到 vX.Y.Z" 那个提交的 sha
 
-# 3. 推送，CI 全自动
-git push origin v4.0.1
+# 3. 写更新日志，用附注 tag 承载
+cat > /tmp/notes.md <<'EOF'
+v4.0.3
+
+- 一句话说明面向用户的改动
+EOF
+
+# 4. tag 打在 release 仓库的版本提交上，并用临时名字映射推过去
+git tag -a release-v4.0.3 <release 侧版本提交 sha> -F /tmp/notes.md
+git push release refs/tags/release-v4.0.3:refs/tags/v4.0.3
+git tag -d release-v4.0.3
 ```
+
+> **不要再把 `v*` tag 推到 `origin`（Hephaestus-Source）。** 源码仓是私有库，
+> Actions 额度已经耗尽，推 tag 只会触发 `release` 与 `docker-release` 两个跑不
+> 起来的构建。产物和 GitHub Release 统一由公开仓库 `qiwentaidi/Hephaestus`
+> 构建并发布，所以 tag 也必须落在那边。`developer-sync` 这类非 `v*` tag 仍推
+> `origin`，它不匹配任何工作流的触发条件。
 
 CI 只负责产出 Release，不再写官网记录。手动补写时 `publish_website.py` 的更新日志按这个顺序取：附注 tag 的消息 → `docs/releases/<version>.md` → 刚发布的 GitHub Release 正文 → 留空（后端保留原文），详见 [docs/releases/README.md](releases/README.md)。
 
@@ -58,10 +74,17 @@ CI 只负责产出 Release，不再写官网记录。手动补写时 `publish_we
 
 ## 需要的仓库配置
 
+公开仓 `qiwentaidi/Hephaestus`（发布仓）需要配好下面这些，因为构建和发布都发生在这里：
+
 | 类型 | 名称 | 说明 |
 | --- | --- | --- |
-| Variable | `RELEASE_REPO` | 发布目标仓，例如 `qiwentaidi/Hephaestus`；不设则发回当前仓库 |
-| Secret | `RELEASE_TOKEN` | fine-grained PAT，对目标仓 `Contents: write`（源码仓私有，`GITHUB_TOKEN` 不能跨仓） |
+| Secret | `APPLE_CERTIFICATE_BASE64` 等 | macOS 签名与公证，见下 |
+| Secret | `GITHUB_TOKEN` | 由 Actions 自动提供，需仓库设置里允许 `Contents: write` 与 Packages 写入（`docker-release` 推 ghcr） |
+
+| 类型 | 名称 | 说明 |
+| --- | --- | --- |
+| Variable | `RELEASE_REPO` | 可选。构建仓与发布仓不同时才需要，例如额度恢复后回到源码仓构建；不设则发回当前仓库 |
+| Secret | `RELEASE_TOKEN` | 可选。跨仓库发布用的 fine-grained PAT，对目标仓 `Contents: write` |
 
 
 macOS 签名与公证沿用既有的一组 secret：`APPLE_CERTIFICATE_BASE64`、`APPLE_CERTIFICATE_PASSWORD`、`APPLE_SIGN_IDENTITY`、`APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD`、`APPLE_TEAM_ID`、`APPLE_KEYCHAIN_PASSWORD`。缺省时 dmg 会做 ad-hoc 签名并在日志里给出 warning，用户首次打开会被 Gatekeeper 拦下。
