@@ -1109,6 +1109,8 @@ function EmptyConversation({ bottomInset }: { bottomInset: number }) {
 }
 
 const bottomAnchorThreshold = 96
+// 导轨跳转落点：轮次顶部（用户消息气泡 / 无气泡时的轮次顶部）与顶部信息栏留出的空隙。
+const turnNavigationTopGap = 10
 const emptyConversationTurns: AIWorkbenchConversationTurn[] = []
 const emptyRoundIndex: NonNullable<AIWorkbenchPenTestSessionSnapshot['roundIndex']> = []
 
@@ -1280,6 +1282,8 @@ const ConversationStream = memo(function ConversationStream({ session, liveAssis
     overscan: 3,
     getItemKey: virtualItemKey,
     scrollMargin: listOffset,
+    // 虚拟列表的 findIndex 跳转不认 CSS scroll-margin，用 scrollPaddingStart 让落点下移。
+    scrollPaddingStart: turnNavigationTopGap,
   })
   rowVirtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) =>
     !prependAnchorRef.current && item.start < (instance.scrollOffset ?? 0)
