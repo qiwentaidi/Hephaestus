@@ -281,7 +281,9 @@ function normalizeTurnActivities(activities: ThinkingActivity[], allowActive: bo
   return activities.map((activity) => activity.status === 'running' ? { ...activity, title: completedActivityTitle(activity), status: 'completed' } : activity)
 }
 function turnActivities(turn: AIWorkbenchConversationTurn, allowActive = true) {
-  const activities = normalizeTurnActivities(getActivities(turn.chatItems), allowActive)
+  // Round boundaries are rail metadata; keep them out of the transcript list so
+  // they never count as a visible activity step.
+  const activities = normalizeTurnActivities(getActivities(turn.chatItems), allowActive).filter((activity) => !isPlannerRoundBoundary(activity))
   const failure = turnFailureText(turn)
   if (failure && !activities.some((activity) => activity.status === 'failed' || activity.title.includes('执行失败'))) {
     activities.push({ title: '本轮执行失败', detail: compactText(failure, 520), status: 'failed' })
@@ -823,15 +825,11 @@ const ActivityStep = memo(function ActivityStep({ activity, activeNode }: { acti
   const markerTitle = <MarkerContent className="min-w-0 [overflow-wrap:anywhere]">
     <span className={cn(activeNode && 'ai-thinking-shimmer')}>{localizeWorkbenchActivity(activity.title, l)}{activity.retry ? ` ${activity.retry.attempt}/${activity.retry.max}` : ''}</span>
   </MarkerContent>
-  // A planner round boundary is a transcript divider, not a commentary card. It
-  // has no body of its own, so rendering it as a collapsed section used to show
-  // an empty round repeating its own label.
+  // Planner round boundaries are navigation metadata, not transcript content:
+  // the round number/name already lives on the conversation rail and in the
+  // round index, so the body stays free of "第 N 轮规划" dividers.
   if (isPlannerRoundBoundary(activity)) {
-    return <div data-slot="planner-round-divider" className="my-2 flex min-w-0 items-center gap-2 text-[10px] font-medium text-muted-foreground">
-      <span aria-hidden="true" className="h-px flex-1 bg-border" />
-      <span className="min-w-0 truncate">{localizeWorkbenchActivity(activity.title, l)}</span>
-      <span aria-hidden="true" className="h-px flex-1 bg-border" />
-    </div>
+    return null
   }
   if (isAnalysis && detail.trim()) {
     return <Collapsible open={analysisOpen} onOpenChange={setAnalysisOpen} className="min-w-0 max-w-full">
