@@ -853,9 +853,20 @@ const ActivityStep = memo(function ActivityStep({ activity, activeNode }: { acti
   const terminalTool = activity.type === 'tool' && Boolean(status) && !activeStatuses.has(status)
   const expandableTool = terminalTool && (Boolean(activity.detail) || Boolean(activity.blockedMatch))
   const showInlineDetail = Boolean(activity.detail) && !terminalTool
+  // Expandable tool rows keep the tool icon at rest and swap it for a state arrow
+  // on hover/focus (right when collapsed, down when open) so the icon type is not
+  // lost and no separate button is needed.
+  const expandableIcon = <MarkerIcon className="relative mt-0.5 text-foreground [&_svg]:stroke-[1.5]">
+    <span className={cn('ai-status-enter flex items-center justify-center transition-opacity duration-150 motion-reduce:transition-none', detailsOpen ? 'opacity-0' : 'opacity-100 group-hover/tool-row:opacity-0 group-focus-visible/tool-row:opacity-0')}>
+      {activeNode ? <Spinner aria-hidden="true" className="motion-reduce:animate-none" /> : renderActivityStepIcon(activity)}
+    </span>
+    <span className={cn('pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-150 motion-reduce:transition-none', detailsOpen ? 'opacity-100' : 'opacity-0 group-hover/tool-row:opacity-100 group-focus-visible/tool-row:opacity-100')}>
+      <ChevronDown aria-hidden="true" className={cn('h-4 w-4 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none', !detailsOpen && '-rotate-90')} />
+    </span>
+  </MarkerIcon>
   const markerBody = (
     <>
-      {markerIcon}
+      {expandableTool ? expandableIcon : markerIcon}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {markerTitle}
         {terminalTool ? toolResultBadge(activity, l) : null}
@@ -865,10 +876,10 @@ const ActivityStep = memo(function ActivityStep({ activity, activeNode }: { acti
   return (
     <div className="min-w-0">
       {expandableTool ? (
-        // The row itself toggles the details; no visible "view details" button
-        // or chevron, but the full row stays keyboard accessible.
+        // The whole row toggles the details (no separate button); hover tints the
+        // row so the interaction is discoverable.
         <Marker asChild className="items-start py-1 text-foreground">
-          <button type="button" onClick={() => setDetailsOpen((open) => !open)} aria-expanded={detailsOpen} className="w-full cursor-pointer rounded-md py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <button type="button" onClick={() => setDetailsOpen((open) => !open)} aria-expanded={detailsOpen} className="group/tool-row w-full cursor-pointer rounded-md py-1 text-left transition-colors duration-150 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             {markerBody}
           </button>
         </Marker>
