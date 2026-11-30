@@ -886,6 +886,8 @@ github.com/qiwentaidi/telnet v0.0.2 h1:Pu0pYiaRLMGy+7zUi6OPOuGxR3OMdOqioNYXtEPCR
 github.com/qiwentaidi/telnet v0.0.2/go.mod h1:KtQ+uLR2fkLoJCQQVgqEKQ2fVzcRZzzpnkrI+MEXSoQ=
 github.com/qiwentaidi/trailblazer v0.2.9 h1:4i82ZmhZbxqibfrP8aDpHQL6u1Pw0TlacgB5idubmqI=
 github.com/qiwentaidi/trailblazer v0.2.9/go.mod h1:YAa/eyUC61trGqgDQvChQsS8YJMTPc3WrwLzi/byqJs=
+github.com/qiwentaidi/trailblazer v0.3.0 h1:GQAzEzdLp2IwWo8fGZXiAFLLVAmc4OM1/yuOiq03EzM=
+github.com/qiwentaidi/trailblazer v0.3.0/go.mod h1:YAa/eyUC61trGqgDQvChQsS8YJMTPc3WrwLzi/byqJs=
 github.com/qiwentaidi/utils v0.0.5 h1:4UdKxbJm3K0Byk8CLxgURFCSL4bc8Y8H6yljv314ows=
 github.com/qiwentaidi/utils v0.0.5/go.mod h1:f5vUD4upAFeGm/oVqSNhzZOo83ft8YXd5hRjscfKM2o=
 github.com/quic-go/qpack v0.6.0 h1:g7W+BMYynC1LbYLSqRt8PBg5Tgwxn214ZZR34VIOjz8=
