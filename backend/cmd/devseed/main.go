@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"strings"
@@ -28,6 +30,27 @@ func main() {
 	ctx := context.Background()
 	store := pentest.NewSQLStoreWithDialect(db, "postgres")
 
+	// Temporary QA login so the browser session can be exercised without the
+	// operator's password. Removed with "dropuser" after the run.
+	if len(os.Args) > 1 && os.Args[1] == "user" {
+		sum := sha256.Sum256([]byte("qa-e2e-2026"))
+		_, err := db.ExecContext(ctx, `INSERT INTO "user" (username, password, email, role, created_at, updated_at)
+			VALUES ($1, $2, '', 'admin', now(), now())
+			ON CONFLICT (username) DO UPDATE SET password = excluded.password, updated_at = now()`,
+			"qa-e2e", hex.EncodeToString(sum[:]))
+		if err != nil {
+			panic(err)
+		}
+		fmt.Println("qa user ready")
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "dropuser" {
+		if _, err := db.ExecContext(ctx, `DELETE FROM "user" WHERE username = $1`, "qa-e2e"); err != nil {
+			panic(err)
+		}
+		fmt.Println("qa user removed")
+		return
+	}
 	if len(os.Args) > 2 && os.Args[1] == "cleanup" {
 		if err := cleanup(ctx, store, os.Args[2]); err != nil {
 			panic(err)
