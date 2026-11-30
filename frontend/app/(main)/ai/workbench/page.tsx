@@ -756,10 +756,13 @@ function ProjectGroup({ project, projects, sessionPage, onLoadSessions, moving, 
 
 function toolResultBadge(activity: ThinkingActivity, l: WorkbenchMessages) {
   const status = displayText(activity.status).toLowerCase()
-  if (status === 'failed' || status === 'error') return <Badge variant="destructive" className="h-6 rounded-full px-2 text-xs">{l.executionFailed}</Badge>
-  if (status === 'blocked') return <Badge variant="outline" className="h-6 rounded-full border-amber-500/35 bg-amber-500/10 px-2 text-xs text-amber-700 dark:text-amber-300">{l.blocked}</Badge>
-  if (status === 'cancelled') return <Badge variant="outline" className="h-6 rounded-full px-2 text-xs text-muted-foreground">{l.interrupted}</Badge>
-  return <Badge variant="outline" className="h-6 rounded-full px-2 text-xs text-muted-foreground">{l.callCompleted}</Badge>
+  // h-5 keeps every status tag on the same 20px line box as the title, so the
+  // leading icon stays centered on the text.
+  if (status === 'failed' || status === 'error') return <Badge variant="destructive" className="h-5 rounded-full px-2 text-xs">{l.executionFailed}</Badge>
+  if (status === 'blocked') return <Badge variant="outline" className="h-5 rounded-full border-amber-500/35 bg-amber-500/10 px-2 text-xs text-amber-700 dark:text-amber-300">{l.blocked}</Badge>
+  if (status === 'cancelled') return <Badge variant="outline" className="h-5 rounded-full px-2 text-xs text-muted-foreground">{l.interrupted}</Badge>
+  // A successful call needs no tag; the row itself already says it completed.
+  return null
 }
 
 function renderActivityStepIcon(activity: ThinkingActivity) {
@@ -848,33 +851,34 @@ const ActivityStep = memo(function ActivityStep({ activity, activeNode }: { acti
     </Collapsible>
   }
   const terminalTool = activity.type === 'tool' && Boolean(status) && !activeStatuses.has(status)
-  const terminalToolDetail = terminalTool && Boolean(activity.detail)
+  const expandableTool = terminalTool && (Boolean(activity.detail) || Boolean(activity.blockedMatch))
   const showInlineDetail = Boolean(activity.detail) && !terminalTool
+  const markerBody = (
+    <>
+      {markerIcon}
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        {markerTitle}
+        {terminalTool ? toolResultBadge(activity, l) : null}
+      </div>
+    </>
+  )
   return (
     <div className="min-w-0">
-      <div className="flex min-w-0 items-start justify-between gap-3">
-        <Marker role={activeNode ? 'status' : undefined} className="items-start py-1 text-foreground">
-          {markerIcon}
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {markerTitle}
-            {terminalTool ? toolResultBadge(activity, l) : null}
-          </div>
+      {expandableTool ? (
+        // The row itself toggles the details; no visible "view details" button
+        // or chevron, but the full row stays keyboard accessible.
+        <Marker asChild className="items-start py-1 text-foreground">
+          <button type="button" onClick={() => setDetailsOpen((open) => !open)} aria-expanded={detailsOpen} className="w-full cursor-pointer rounded-md py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {markerBody}
+          </button>
         </Marker>
-        {terminalToolDetail ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-7 shrink-0 gap-1 rounded-md px-2 text-xs text-muted-foreground hover:text-foreground"
-            onClick={() => setDetailsOpen((open) => !open)}
-            aria-expanded={detailsOpen}
-          >
-            {l.viewDetails}<ChevronDown className={cn('h-3.5 w-3.5 transition-transform duration-200 motion-reduce:transition-none', detailsOpen && 'rotate-180')} />
-          </Button>
-        ) : null}
-      </div>
+      ) : (
+        <Marker role={activeNode ? 'status' : undefined} className="items-start py-1 text-foreground">
+          {markerBody}
+        </Marker>
+      )}
       {showInlineDetail ? <div className="mt-1 min-w-0 max-w-full pl-6 text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">{detail}</div> : null}
-      {terminalToolDetail && detailsOpen ? (
+      {expandableTool && detailsOpen ? (
         <div className="ml-6 mt-2 max-h-80 space-y-2 overflow-auto rounded-md border border-border/70 bg-muted/25 px-3 py-2 text-xs leading-5 text-muted-foreground">
           {status === 'blocked' && activity.blockedMatch ? <BlockedRuleDetails match={activity.blockedMatch} phase={activity.blockedPhase} language={language} /> : null}
           {activity.detail ? <div className="min-w-0 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]">{status === 'blocked' ? redactBlockedText(activity.detail, language, 900) : activity.detail}</div> : null}
