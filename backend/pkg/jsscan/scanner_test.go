@@ -42,6 +42,56 @@ func TestCrawlTrailblazerAPIAssetsReleasesGateWhenContextEnds(t *testing.T) {
 	}
 }
 
+func assertTrailblazerScanGateReleased(t *testing.T) {
+	t.Helper()
+	select {
+	case trailblazerScanGate <- struct{}{}:
+		<-trailblazerScanGate
+	case <-time.After(100 * time.Millisecond):
+		t.Fatal("trailblazer scan gate was not released after panic")
+	}
+}
+
+func TestCrawlTrailblazerAPIAssetsRecoversPanic(t *testing.T) {
+	original := trailblazerCrawlAPIAssets
+	trailblazerCrawlAPIAssets = func(string, *sdk.APICrawlOptions) (*sdk.APIAssetResult, error) {
+		panic("boom")
+	}
+	t.Cleanup(func() { trailblazerCrawlAPIAssets = original })
+
+	assets, err := crawlTrailblazerAPIAssets(context.Background(), "https://example.test", &sdk.APICrawlOptions{})
+	if err == nil {
+		t.Fatal("crawl error = nil, want error converted from panic")
+	}
+	if assets != nil {
+		t.Fatalf("crawl assets = %v, want nil", assets)
+	}
+	if !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("crawl error = %v, want it to carry the panic value", err)
+	}
+	assertTrailblazerScanGateReleased(t)
+}
+
+func TestDetectTrailblazerOperationVulnsRecoversPanic(t *testing.T) {
+	original := trailblazerDetectOperationVulns
+	trailblazerDetectOperationVulns = func(*sdk.APIAssetResult, *sdk.DetectOptions) (*sdk.DetectResult, error) {
+		panic("boom")
+	}
+	t.Cleanup(func() { trailblazerDetectOperationVulns = original })
+
+	result, err := detectTrailblazerOperationVulns(context.Background(), nil, nil)
+	if err == nil {
+		t.Fatal("detect error = nil, want error converted from panic")
+	}
+	if result != nil {
+		t.Fatalf("detect result = %v, want nil", result)
+	}
+	if !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("detect error = %v, want it to carry the panic value", err)
+	}
+	assertTrailblazerScanGateReleased(t)
+}
+
 func newTestJSScanDB(t *testing.T) *gorm.DB {
 	t.Helper()
 

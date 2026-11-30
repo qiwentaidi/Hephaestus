@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -29,6 +30,7 @@ import (
 
 var trailblazerScanGate = make(chan struct{}, 1)
 var trailblazerCrawlAPIAssets = sdk.CrawlAPIAssets
+var trailblazerDetectOperationVulns = sdk.DetectOperationVulns
 
 // A target must not hold the serialized Trailblazer crawl gate while static
 // JavaScript collection or browser startup is stalled. The SDK's runtime
@@ -36,7 +38,20 @@ var trailblazerCrawlAPIAssets = sdk.CrawlAPIAssets
 // performs sequential JavaScript requests afterwards.
 const jsScanTargetTimeout = 60 * time.Second
 
-func crawlTrailblazerAPIAssets(ctx context.Context, target string, options *sdk.APICrawlOptions) (*sdk.APIAssetResult, error) {
+// A third-party SDK panic must not take down the whole backend process: the
+// scan workers run in-process, so an unrecovered panic kills every running
+// task and the HTTP API. Both SDK entry points below convert a panic into an
+// error so the caller can log it and continue with the remaining targets.
+func recoverTrailblazerPanic(phase string, err *error) {
+	r := recover()
+	if r == nil {
+		return
+	}
+	logger.Error("[JS Scan] trailblazer %s panic: %v\n%s", phase, r, debug.Stack())
+	*err = fmt.Errorf("trailblazer %s panic: %v", phase, r)
+}
+
+func crawlTrailblazerAPIAssets(ctx context.Context, target string, options *sdk.APICrawlOptions) (result *sdk.APIAssetResult, err error) {
 	// Keep SDK work serialized to preserve the existing task concurrency behavior.
 	select {
 	case <-ctx.Done():
@@ -47,6 +62,7 @@ func crawlTrailblazerAPIAssets(ctx context.Context, target string, options *sdk.
 	select {
 	case trailblazerScanGate <- struct{}{}:
 		defer func() { <-trailblazerScanGate }()
+		defer recoverTrailblazerPanic("CrawlAPIAssets", &err)
 		options.Context = ctx
 		return trailblazerCrawlAPIAssets(target, options)
 	case <-ctx.Done():
@@ -54,7 +70,7 @@ func crawlTrailblazerAPIAssets(ctx context.Context, target string, options *sdk.
 	}
 }
 
-func detectTrailblazerOperationVulns(ctx context.Context, assets *sdk.APIAssetResult, options *sdk.DetectOptions) (*sdk.DetectResult, error) {
+func detectTrailblazerOperationVulns(ctx context.Context, assets *sdk.APIAssetResult, options *sdk.DetectOptions) (result *sdk.DetectResult, err error) {
 	select {
 	case <-ctx.Done():
 		return nil, ctx.Err()
@@ -64,7 +80,8 @@ func detectTrailblazerOperationVulns(ctx context.Context, assets *sdk.APIAssetRe
 	select {
 	case trailblazerScanGate <- struct{}{}:
 		defer func() { <-trailblazerScanGate }()
-		return sdk.DetectOperationVulns(assets, options)
+		defer recoverTrailblazerPanic("DetectOperationVulns", &err)
+		return trailblazerDetectOperationVulns(assets, options)
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
