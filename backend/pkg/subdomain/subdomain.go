@@ -135,9 +135,9 @@ func (s *Subdomain) RunnerWithSources(ctrlCtx context.Context, domain string, su
 	if len(dnsServers) == 0 {
 		dnsServers = DefaultDnsServers
 	}
-	wildcard := probeWildcardDNS(domain, dnsServers, s.options.Timeout)
+	wildcard := newWildcardRegistry(domain, subdomains, dnsServers, s.options.Timeout)
 	if wildcard.detected() {
-		logger.Info("检测到[%s]存在泛解析", domain)
+		logger.Info("检测到[%s]存在泛解析（根域或子级），已标记命中泛解析的结果", domain)
 	}
 
 	single := make(chan struct{})
@@ -146,7 +146,6 @@ func (s *Subdomain) RunnerWithSources(ctrlCtx context.Context, domain string, su
 	var id int32
 	var resolvedCount int32
 	var failedCount int32
-	var emptyIPCount int32
 	var validIPCount int32
 
 	go func() {
@@ -168,12 +167,10 @@ func (s *Subdomain) RunnerWithSources(ctrlCtx context.Context, domain string, su
 		}
 		close(single)
 		logger.Info(
-			"已完成 %s 的解析，共处理 %d/%d 个候选，有效IP结果 %d 个，空IP结果 %d 个，解析失败 %d 个",
+			"已完成 %s 的解析：候选 %d 个，有效结果 %d 个，解析失败已忽略 %d 个",
 			domain,
-			count,
 			totalSubdomains,
 			atomic.LoadInt32(&validIPCount),
-			atomic.LoadInt32(&emptyIPCount),
 			atomic.LoadInt32(&failedCount),
 		)
 		if s.callback != nil {
@@ -188,39 +185,33 @@ func (s *Subdomain) RunnerWithSources(ctrlCtx context.Context, domain string, su
 
 	resolutionScan := func(subdomain string) {
 		ips, cnames, err := resolveDNSRecords(subdomain, dnsServers, s.options.Timeout)
-		resolutionError := ""
-		if err != nil {
+		if err != nil || len(ips) == 0 {
+			// Every source (API, AI, related domains and the root itself) must
+			// be verified by DNS. Unresolved candidates are not results: keeping
+			// them pollutes the table with hosts that may never exist.
 			atomic.AddInt32(&failedCount, 1)
-			resolutionError = err.Error()
-			logger.Warning("子域名[%s] DNS解析失败: %v", subdomain, err)
-		}
-
-		validIPs := ips
-
-		if err == nil {
-			if len(validIPs) == 0 {
-				atomic.AddInt32(&emptyIPCount, 1)
+			if err != nil {
+				logger.Debug("子域名[%s] DNS解析失败，已忽略该候选: %v", subdomain, err)
 			} else {
-				atomic.AddInt32(&validIPCount, 1)
+				logger.Debug("子域名[%s] 无 A/AAAA 记录，已忽略该候选", subdomain)
 			}
+			return
 		}
+		atomic.AddInt32(&validIPCount, 1)
 
 		// 检测资产类型（CDN/WAF）
-		assetType, assetName := s.DetectAsset(validIPs, cnames)
+		assetType, assetName := s.DetectAsset(ips, cnames)
 
-		// 即使没有有效IP，也发送结果（但标记为空IP）
-		// 这样前端可以看到所有解析过的子域名
 		sources := resolveSourcesForSubdomain(subdomain, fallbackSource, sourcesBySubdomain)
 		result := SubdomainResult{
-			Domain:          domain,
-			Subdomain:       subdomain,
-			IPs:             validIPs,
-			AssetType:       assetType,
-			AssetName:       assetName,
-			Source:          firstSource(sources),
-			Sources:         sources,
-			IsWildcard:      normalizeRootDomain(subdomain) != normalizeRootDomain(domain) && wildcard.matches(validIPs, cnames),
-			ResolutionError: resolutionError,
+			Domain:     domain,
+			Subdomain:  subdomain,
+			IPs:        ips,
+			AssetType:  assetType,
+			AssetName:  assetName,
+			Source:     firstSource(sources),
+			Sources:    sources,
+			IsWildcard: wildcard.matches(subdomain, ips, cnames),
 		}
 
 		retChan <- result

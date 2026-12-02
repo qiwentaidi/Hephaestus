@@ -56,7 +56,7 @@ func dnsFailure(rcode int, calls *atomic.Int32) dns.HandlerFunc {
 	}
 }
 
-func TestRunnerDefaultDNSRetriesThirdServerAndRetainsFailure(t *testing.T) {
+func TestRunnerDefaultDNSRetriesThirdServerAndDropsUnresolvedCandidate(t *testing.T) {
 	first := serveTestDNS(t, dnsFailure(dns.RcodeServerFailure, nil))
 	second := serveTestDNS(t, dnsFailure(dns.RcodeRefused, nil))
 	var successfulQueries atomic.Int32
@@ -79,23 +79,19 @@ func TestRunnerDefaultDNSRetriesThirdServerAndRetainsFailure(t *testing.T) {
 		}
 	})
 	engine.RunnerWithSources(context.Background(), "example.test", []string{"ok.example.test", "failed.example.test"}, "Chaos", nil)
-	if len(results) != 2 {
-		t.Fatalf("must retain successes and failed candidates, got %#v", results)
+	if len(results) != 1 || results[0].Subdomain != "ok.example.test" {
+		t.Fatalf("unresolved candidates must be dropped, got %#v", results)
 	}
-	for _, result := range results {
-		if result.Subdomain == "ok.example.test" {
-			if len(result.IPs) != 1 || result.IPs[0] != "203.0.113.17" || result.ResolutionError != "" {
-				t.Fatalf("third resolver did not recover the IP: %#v", result)
-			}
-		} else {
-			for _, want := range []string{first, second, third, "SERVFAIL", "REFUSED", "NXDOMAIN", result.Subdomain} {
-				if !strings.Contains(result.ResolutionError, want) {
-					t.Fatalf("missing real error %q: %#v", want, result)
-				}
-			}
-			if len(result.IPs) != 0 || result.IsWildcard {
-				t.Fatalf("failed DNS must not produce an address or wildcard match: %#v", result)
-			}
+	if len(results[0].IPs) != 1 || results[0].IPs[0] != "203.0.113.17" || results[0].ResolutionError != "" {
+		t.Fatalf("third resolver did not recover the IP: %#v", results[0])
+	}
+	_, _, resolveErr := resolveDNSRecords("failed.example.test", DefaultDnsServers, 1)
+	if resolveErr == nil {
+		t.Fatal("expected the failing candidate to keep its resolution error")
+	}
+	for _, want := range []string{first, second, third, "SERVFAIL", "REFUSED", "NXDOMAIN"} {
+		if !strings.Contains(resolveErr.Error(), want) {
+			t.Fatalf("missing real error %q: %v", want, resolveErr)
 		}
 	}
 	if successfulQueries.Load() == 0 {

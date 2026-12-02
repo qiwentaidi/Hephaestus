@@ -92,7 +92,11 @@ func BuildScanOption(targets []string, rawConfig map[string]interface{}) (types.
 		rawConfig = map[string]interface{}{}
 	}
 
-	if domains := toStringSlice(rawConfig["domains"]); len(domains) > 0 {
+	if domains := toStringSlice(rawConfig["domains"]); len(domains) > 0 && len(req.Domains) == 0 {
+		// Persisted task config keeps the full target list for display, but a
+		// dispatched item owns exactly one target. Only fall back to the cached
+		// list when the caller supplied no targets; otherwise every item would
+		// resolve the whole task and duplicate every result row.
 		req.Domains = normalizeTargetsList(domains)
 	}
 	if len(req.Domains) == 0 {
@@ -256,15 +260,21 @@ func defaultSubdomainAppendEngines(spaceConfig config.SpaceEngineConfig) []strin
 }
 
 func ExecuteSubdomainScanWithContext(ctx context.Context, taskID string, targets []string, rawConfig map[string]interface{}) error {
+	agentItem, _ := rawConfig["agentItemMode"].(bool)
 	req, err := BuildScanOption(targets, rawConfig)
 	if err != nil {
 		return err
 	}
-	agentItem, _ := rawConfig["agentItemMode"].(bool)
-	if !agentItem {
-		if err := PrepareScanTask(taskID, req); err != nil {
-			return err
+	if agentItem {
+		// Dispatched items share one task and skip PrepareScanTask (it would wipe
+		// the other items' rows), so each item replaces only its own domains.
+		for _, domain := range req.Domains {
+			if err := DeleteDomainScanResults(taskID, domain); err != nil {
+				logger.Warning("清理子域名旧结果失败 task=%s domain=%s: %v", taskID, domain, err)
+			}
 		}
+	} else if err := PrepareScanTask(taskID, req); err != nil {
+		return err
 	}
 	return runScanTask(ctx, taskID, req, !agentItem)
 }
@@ -282,7 +292,11 @@ func runScanTask(ctx context.Context, taskID string, req types.SubdomainOption, 
 	}
 
 	var (
-		pendingResults       []SubdomainResult
+		pendingResults []SubdomainResult
+		// deferredMerges keeps later emissions of a host whose first copy was
+		// already flushed. They are upserted with the next batch so sources and
+		// fresher DNS answers are not lost.
+		deferredMerges       []SubdomainResult
 		seenResults          = make(map[string]int)
 		persistedResultCount int64
 		totalCount           int64
@@ -377,16 +391,25 @@ func runScanTask(ctx context.Context, taskID string, req types.SubdomainOption, 
 	}
 
 	flushResultsLocked := func() {
-		if len(pendingResults) == 0 {
+		if len(pendingResults) == 0 && len(deferredMerges) == 0 {
 			return
 		}
 		batch := append([]SubdomainResult(nil), pendingResults...)
+		batch = append(batch, deferredMerges...)
 		if err := BatchSaveScanResults(taskID, batch); err != nil {
 			logger.Error("批量保存结果失败: %v", err)
 			return
 		}
 		pendingResults = pendingResults[:0]
-		persistedResultCount += int64(len(batch))
+		deferredMerges = deferredMerges[:0]
+		// Invalidate every recorded index: flushed rows can only be merged back
+		// through the deferred upsert path.
+		for seenKey := range seenResults {
+			seenResults[seenKey] = -1
+		}
+		// Results are upserted by identity, so the unique key count is the real
+		// number of stored rows.
+		persistedResultCount = int64(len(seenResults))
 		persistProgressLocked(true)
 	}
 
@@ -430,23 +453,21 @@ func runScanTask(ctx context.Context, taskID string, req types.SubdomainOption, 
 		case "subdomainLoading":
 			if result, ok := data.(SubdomainResult); ok {
 				key := result.Domain + "\x00" + result.Subdomain
+				result.Sources = normalizeSources(result.Sources, result.Source)
+				result.Source = firstSource(result.Sources)
 				if pendingIndex, exists := seenResults[key]; exists {
 					if pendingIndex >= 0 && pendingIndex < len(pendingResults) {
-						mergedSources := append(pendingResults[pendingIndex].Sources, result.Sources...)
-						pendingResults[pendingIndex].Sources = normalizeSources(mergedSources, result.Source)
-						pendingResults[pendingIndex].Source = firstSource(pendingResults[pendingIndex].Sources)
+						pendingResults[pendingIndex] = mergeSubdomainResult(pendingResults[pendingIndex], result)
+					} else {
+						// The first copy is already on disk; merge on the next flush.
+						deferredMerges = append(deferredMerges, result)
 					}
 					return
 				}
-				result.Sources = normalizeSources(result.Sources, result.Source)
-				result.Source = firstSource(result.Sources)
 				seenResults[key] = len(pendingResults)
 				pendingResults = append(pendingResults, result)
-				if len(pendingResults) >= realtimeResultBatchSize {
+				if len(pendingResults)+len(deferredMerges) >= realtimeResultBatchSize {
 					flushResultsLocked()
-					for seenKey := range seenResults {
-						seenResults[seenKey] = -1
-					}
 				}
 			}
 		case "subdomainSourceUpdate":

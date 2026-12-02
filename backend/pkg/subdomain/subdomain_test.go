@@ -2,6 +2,7 @@ package subdomain
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -339,5 +340,30 @@ func TestNormalizeDNSServerAddressRejectsInvalidInput(t *testing.T) {
 				t.Fatalf("expected %q to be rejected", tt)
 			}
 		})
+	}
+}
+
+func TestBuildScanOptionPrefersDispatchedTargetsOverPersistedDomains(t *testing.T) {
+	options, err := BuildScanOption([]string{"item.example.test"}, map[string]interface{}{
+		"agentItemMode": true,
+		"domains":       []interface{}{"a.example.test", "b.example.test", "item.example.test"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"item.example.test"}; !reflect.DeepEqual(options.Domains, want) {
+		t.Fatalf("domains = %#v, want %#v", options.Domains, want)
+	}
+}
+
+func TestBuildScanOptionUsesPersistedDomainsWithoutTargets(t *testing.T) {
+	options, err := BuildScanOption(nil, map[string]interface{}{
+		"domains": []interface{}{"a.example.test", "b.example.test"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"a.example.test", "b.example.test"}; !reflect.DeepEqual(options.Domains, want) {
+		t.Fatalf("domains = %#v, want %#v", options.Domains, want)
 	}
 }

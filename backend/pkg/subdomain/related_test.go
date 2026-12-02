@@ -2,6 +2,7 @@ package subdomain
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"sync"
 	"testing"
@@ -163,5 +164,44 @@ func TestApiPolymerizationSplitsCRTShRelatedDomains(t *testing.T) {
 	}
 	if keys["example.com|ab1.com"] {
 		t.Fatalf("related domain was stored under the target root: %v", keys)
+	}
+}
+
+func TestRunnerRelatedSkipsUnresolvedHosts(t *testing.T) {
+	original := resolveDNSRecords
+	t.Cleanup(func() { resolveDNSRecords = original })
+	resolveDNSRecords = func(host string, _ []string, _ int) ([]string, []string, error) {
+		switch host {
+		case "www.ab1.com", "ab1.com":
+			return []string{"203.0.113.9"}, nil, nil
+		default:
+			return nil, nil, errors.New("NXDOMAIN")
+		}
+	}
+
+	var mu sync.Mutex
+	results := make([]SubdomainResult, 0)
+	engine := NewSubdomainEngine(context.Background(), types.SubdomainOption{Thread: 2, Timeout: 1}, func(event string, data interface{}) {
+		if event != "subdomainLoading" {
+			return
+		}
+		mu.Lock()
+		results = append(results, data.(SubdomainResult))
+		mu.Unlock()
+	})
+	engine.RunnerRelated(context.Background(), []string{"ab1.com", "www.ab1.com", "ab2.com"}, "crt.sh")
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(results) != 2 {
+		t.Fatalf("unresolved related hosts must be dropped, got %#v", results)
+	}
+	for _, result := range results {
+		if result.Subdomain == "ab2.com" {
+			t.Fatalf("unresolved related host was stored: %#v", result)
+		}
+		if len(result.IPs) != 1 {
+			t.Fatalf("related host without address was stored: %#v", result)
+		}
 	}
 }

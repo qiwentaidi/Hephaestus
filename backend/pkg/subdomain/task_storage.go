@@ -11,7 +11,19 @@ import (
 	"hephaestus-backend/pkg/types"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
+
+// verifiedResultCondition hides results stored before DNS verification became
+// mandatory. New scans never persist an unresolved candidate, so only legacy
+// rows can still carry a null/empty address list.
+const verifiedResultCondition = "COALESCE(ips, '') NOT IN ('', '[]', 'null')"
+
+// ScopeVerifiedResults applies the DNS verification rule to any query over
+// subdomain results, including readers outside this package.
+func ScopeVerifiedResults(query *gorm.DB) *gorm.DB {
+	return query.Where(verifiedResultCondition)
+}
 
 // ScanProgressDetail 保存子域名扫描的双层进度。
 type ScanProgressDetail struct {
@@ -23,6 +35,29 @@ type ScanProgressDetail struct {
 	CurrentDomainResolved int    `json:"currentDomainResolved"`
 	CurrentDomainProgress int    `json:"currentDomainProgress"`
 	OverallProgress       int    `json:"overallProgress"`
+}
+
+// DeleteDomainScanResults removes the stored results of one scan target. Item
+// dispatchers use it so a re-run replaces that domain instead of appending a
+// second copy of every host.
+func DeleteDomainScanResults(taskID string, domain string) error {
+	db, err := database.GetDB()
+	if err != nil {
+		return fmt.Errorf("获取数据库连接失败: %w", err)
+	}
+	return deleteDomainScanResultsWithDB(db, taskID, domain)
+}
+
+func deleteDomainScanResultsWithDB(db *gorm.DB, taskID string, domain string) error {
+	domain = strings.TrimSpace(domain)
+	if taskID == "" || domain == "" {
+		return nil
+	}
+	if err := db.Where("task_id = ? AND domain = ?", taskID, domain).
+		Delete(&database.SubdomainScanResult{}).Error; err != nil {
+		return fmt.Errorf("清理子域名旧结果失败: %w", err)
+	}
+	return nil
 }
 
 // PrepareScanTask resets subdomain-specific progress and results for an existing
@@ -133,17 +168,124 @@ func SaveScanResult(taskID string, result SubdomainResult) error {
 }
 
 func saveScanResultWithDB(db *gorm.DB, taskID string, result SubdomainResult) error {
+	return upsertScanResultsWithDB(db, taskID, []SubdomainResult{result})
+}
+
+// mergeSubdomainResult folds a repeated emission of the same host into the
+// first one: sources combine, and the newest resolved answer wins.
+func mergeSubdomainResult(base SubdomainResult, incoming SubdomainResult) SubdomainResult {
+	combined := append(append([]string(nil), base.Sources...), incoming.Sources...)
+	base.Sources = normalizeSources(combined, base.Source)
+	base.Source = firstSource(base.Sources)
+	if len(incoming.IPs) > 0 {
+		base.IPs = incoming.IPs
+		base.AssetType = incoming.AssetType
+		base.AssetName = incoming.AssetName
+		base.IsWildcard = incoming.IsWildcard
+		base.ResolutionError = incoming.ResolutionError
+	}
+	return base
+}
+
+// upsertScanResultsWithDB writes a batch idempotently. The same task/domain/
+// host identity updates the existing row instead of appending another copy, so
+// re-runs and racing dispatchers cannot duplicate results.
+func upsertScanResultsWithDB(db *gorm.DB, taskID string, results []SubdomainResult) error {
+	if len(results) == 0 {
+		return nil
+	}
+
+	merged := make(map[string]SubdomainResult, len(results))
+	order := make([]string, 0, len(results))
+	for _, result := range results {
+		key := result.Domain + "\x00" + result.Subdomain
+		if existing, ok := merged[key]; ok {
+			merged[key] = mergeSubdomainResult(existing, result)
+			continue
+		}
+		merged[key] = result
+		order = append(order, key)
+	}
+
+	return db.Transaction(func(tx *gorm.DB) error {
+		domains := make([]string, 0, len(merged))
+		subdomains := make([]string, 0, len(merged))
+		seenDomains := make(map[string]struct{}, len(merged))
+		seenSubdomains := make(map[string]struct{}, len(merged))
+		for _, result := range merged {
+			if _, ok := seenDomains[result.Domain]; !ok {
+				seenDomains[result.Domain] = struct{}{}
+				domains = append(domains, result.Domain)
+			}
+			if _, ok := seenSubdomains[result.Subdomain]; !ok {
+				seenSubdomains[result.Subdomain] = struct{}{}
+				subdomains = append(subdomains, result.Subdomain)
+			}
+		}
+
+		var existingRows []database.SubdomainScanResult
+		if err := tx.Where("task_id = ? AND domain IN ? AND subdomain IN ?", taskID, domains, subdomains).
+			Find(&existingRows).Error; err != nil {
+			return fmt.Errorf("查询已有扫描结果失败: %w", err)
+		}
+		existingByKey := make(map[string]database.SubdomainScanResult, len(existingRows))
+		for _, row := range existingRows {
+			existingByKey[row.Domain+"\x00"+row.Subdomain] = row
+		}
+
+		inserts := make([]database.SubdomainScanResult, 0, len(merged))
+		for _, key := range order {
+			result := merged[key]
+			row, err := buildSubdomainResultRow(taskID, result)
+			if err != nil {
+				return err
+			}
+			previous, exists := existingByKey[key]
+			if !exists {
+				inserts = append(inserts, row)
+				continue
+			}
+			sources := normalizeSources(append(parseStoredSources(previous.Sources, previous.Source), result.Sources...), result.Source)
+			sourcesJSON, err := json.Marshal(sources)
+			if err != nil {
+				return fmt.Errorf("序列化来源列表失败: %w", err)
+			}
+			updates := map[string]interface{}{
+				"ips":              row.IPs,
+				"asset_type":       row.AssetType,
+				"asset_name":       row.AssetName,
+				"is_wildcard":      row.IsWildcard,
+				"resolution_error": row.ResolutionError,
+				"source":           firstSource(sources),
+				"sources":          string(sourcesJSON),
+			}
+			if err := tx.Model(&database.SubdomainScanResult{}).Where("id = ?", previous.ID).Updates(updates).Error; err != nil {
+				return fmt.Errorf("更新扫描结果失败: %w", err)
+			}
+		}
+
+		if len(inserts) > 0 {
+			// DoNothing keeps a concurrent writer's row instead of failing the
+			// whole batch; its data is equivalent because both resolved the host.
+			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).CreateInBatches(inserts, 100).Error; err != nil {
+				return fmt.Errorf("批量保存扫描结果失败: %w", err)
+			}
+		}
+		return nil
+	})
+}
+
+func buildSubdomainResultRow(taskID string, result SubdomainResult) (database.SubdomainScanResult, error) {
 	ipsJSON, err := json.Marshal(result.IPs)
 	if err != nil {
-		return fmt.Errorf("序列化IP列表失败: %w", err)
+		return database.SubdomainScanResult{}, fmt.Errorf("序列化IP列表失败: %w", err)
 	}
 	sources := normalizeSources(result.Sources, result.Source)
 	sourcesJSON, err := json.Marshal(sources)
 	if err != nil {
-		return fmt.Errorf("序列化来源列表失败: %w", err)
+		return database.SubdomainScanResult{}, fmt.Errorf("序列化来源列表失败: %w", err)
 	}
-
-	scanResult := database.SubdomainScanResult{
+	return database.SubdomainScanResult{
 		ResolutionError: result.ResolutionError,
 		ID:              database.GenerateNanoid(),
 		TaskID:          taskID,
@@ -155,13 +297,7 @@ func saveScanResultWithDB(db *gorm.DB, taskID string, result SubdomainResult) er
 		Source:          firstSource(sources),
 		Sources:         string(sourcesJSON),
 		IsWildcard:      result.IsWildcard,
-	}
-
-	if err := db.Create(&scanResult).Error; err != nil {
-		return fmt.Errorf("保存扫描结果失败: %w", err)
-	}
-
-	return nil
+	}, nil
 }
 
 // BatchSaveScanResults 批量保存扫描结果
@@ -178,41 +314,7 @@ func BatchSaveScanResults(taskID string, results []SubdomainResult) error {
 }
 
 func batchSaveScanResultsWithDB(db *gorm.DB, taskID string, results []SubdomainResult) error {
-	scanResults := make([]database.SubdomainScanResult, 0, len(results))
-	for _, result := range results {
-		ipsJSON, err := json.Marshal(result.IPs)
-		if err != nil {
-			continue
-		}
-		sources := normalizeSources(result.Sources, result.Source)
-		sourcesJSON, err := json.Marshal(sources)
-		if err != nil {
-			continue
-		}
-
-		scanResults = append(scanResults, database.SubdomainScanResult{
-			ResolutionError: result.ResolutionError,
-			ID:              database.GenerateNanoid(),
-			TaskID:          taskID,
-			Domain:          result.Domain,
-			Subdomain:       result.Subdomain,
-			IPs:             string(ipsJSON),
-			AssetType:       result.AssetType,
-			AssetName:       result.AssetName,
-			Source:          firstSource(sources),
-			Sources:         string(sourcesJSON),
-			IsWildcard:      result.IsWildcard,
-		})
-	}
-
-	if len(scanResults) > 0 {
-		// 使用批量插入
-		if err := db.CreateInBatches(scanResults, 100).Error; err != nil {
-			return fmt.Errorf("批量保存扫描结果失败: %w", err)
-		}
-	}
-
-	return nil
+	return upsertScanResultsWithDB(db, taskID, results)
 }
 
 func AddScanResultSource(taskID string, domain string, subdomains []string, source string) error {
@@ -267,7 +369,7 @@ func GetScanResults(taskID string, limit int, offset int, searchQuery string, so
 
 func getScanResultsWithDB(db *gorm.DB, taskID string, limit int, offset int, searchQuery string, sourceFilter string, wildcardFilter string) ([]SubdomainResult, int64, error) {
 	// 构建基础查询条件
-	baseQuery := db.Model(&database.SubdomainScanResult{}).Where("task_id = ?", taskID)
+	baseQuery := ScopeVerifiedResults(db.Model(&database.SubdomainScanResult{}).Where("task_id = ?", taskID))
 
 	// 添加搜索条件
 	if searchQuery != "" {
@@ -359,9 +461,9 @@ func getScanResultSourceStatsWithDB(db *gorm.DB, taskID string) (map[string]int6
 		Sources     string
 		ResultCount int64
 	}
-	if err := db.Model(&database.SubdomainScanResult{}).
+	if err := ScopeVerifiedResults(db.Model(&database.SubdomainScanResult{}).
 		Select("source, sources, COUNT(*) AS result_count").
-		Where("task_id = ?", taskID).
+		Where("task_id = ?", taskID)).
 		Group("source, sources").
 		Scan(&groups).Error; err != nil {
 		return nil, fmt.Errorf("统计扫描结果来源失败: %w", err)

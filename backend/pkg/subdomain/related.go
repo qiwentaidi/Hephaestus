@@ -36,6 +36,11 @@ func (s *Subdomain) RunnerRelated(ctrlCtx context.Context, domains []string, sou
 		thread = len(domains)
 	}
 
+	// Related hosts are candidates only: without a successful A/AAAA answer they
+	// are dropped instead of stored with an empty address list. Their own parent
+	// zones are probed so sub-level wildcards do not masquerade as assets.
+	wildcard := newWildcardRegistry("", domains, dnsServers, s.options.Timeout)
+
 	var wg sync.WaitGroup
 	pool, err := ants.NewPoolWithFunc(thread, func(value interface{}) {
 		defer wg.Done()
@@ -45,20 +50,20 @@ func (s *Subdomain) RunnerRelated(ctrlCtx context.Context, domains []string, sou
 		}
 
 		ips, cnames, resolveErr := resolveDNSRecords(host, dnsServers, s.options.Timeout)
-		resolutionError := ""
-		if resolveErr != nil {
-			resolutionError = resolveErr.Error()
+		if resolveErr != nil || len(ips) == 0 {
+			logger.Debug("关联域名[%s] 解析失败，已忽略该候选: %v", host, resolveErr)
+			return
 		}
 		assetType, assetName := s.DetectAsset(ips, cnames)
 		s.callback("subdomainLoading", SubdomainResult{
-			Domain:          roots[host],
-			Subdomain:       host,
-			IPs:             ips,
-			AssetType:       assetType,
-			AssetName:       assetName,
-			Source:          source,
-			Sources:         []string{source},
-			ResolutionError: resolutionError,
+			Domain:     roots[host],
+			Subdomain:  host,
+			IPs:        ips,
+			AssetType:  assetType,
+			AssetName:  assetName,
+			Source:     source,
+			Sources:    []string{source},
+			IsWildcard: wildcard.matches(host, ips, cnames),
 		})
 	})
 	if err != nil {

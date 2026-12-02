@@ -18,7 +18,7 @@ import (
 	"hephaestus-backend/pkg/types"
 )
 
-func TestDNSResolutionErrorsSurviveStorageAndResultRead(t *testing.T) {
+func TestDNSResolutionErrorsRemainDiagnosableButDoNotPolluteResults(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "dns-errors.db")), &gorm.Config{})
 	if err != nil {
 		t.Fatal(err)
@@ -55,14 +55,22 @@ func checkDNSResolutionErrorStorage(t *testing.T, db *gorm.DB) {
 			t.Fatal(err)
 		}
 	}
-	result := SubdomainResult{
+	verified := SubdomainResult{
+		Domain: "example.test", Subdomain: "ok.example.test", IPs: []string{"203.0.113.10"}, Source: "Chaos",
+	}
+	// Legacy rows written before DNS verification became mandatory keep their
+	// resolution error so operators can still diagnose them in the database.
+	unverified := SubdomainResult{
 		Domain: "example.test", Subdomain: "failed.example.test", IPs: []string{}, Source: "Chaos",
 		ResolutionError: "DNS failed.example.test via 127.0.0.1:5353: i/o timeout; 127.0.0.2:5353: SERVFAIL",
 	}
-	if err := saveScanResultWithDB(db, "single", result); err != nil {
+	if err := saveScanResultWithDB(db, "single", verified); err != nil {
 		t.Fatal(err)
 	}
-	if err := batchSaveScanResultsWithDB(db, "batch", []SubdomainResult{result}); err != nil {
+	if err := saveScanResultWithDB(db, "single", unverified); err != nil {
+		t.Fatal(err)
+	}
+	if err := batchSaveScanResultsWithDB(db, "batch", []SubdomainResult{verified, unverified}); err != nil {
 		t.Fatal(err)
 	}
 	for _, task := range []string{"single", "batch"} {
@@ -70,16 +78,15 @@ func checkDNSResolutionErrorStorage(t *testing.T, db *gorm.DB) {
 		if err != nil || total != 1 || len(rows) != 1 {
 			t.Fatalf("failed reading %s: rows=%v total=%d err=%v", task, rows, total, err)
 		}
-		if rows[0].ResolutionError != result.ResolutionError || len(rows[0].IPs) != 0 {
-			t.Fatalf("DNS failure lost its context after persistence: %#v", rows[0])
+		if rows[0].Subdomain != verified.Subdomain || len(rows[0].IPs) != 1 || rows[0].ResolutionError != "" {
+			t.Fatalf("unverified row leaked into results: %#v", rows[0])
 		}
-		encoded, err := json.Marshal(rows[0])
-		if err != nil {
+		var stored database.SubdomainScanResult
+		if err := db.Where("task_id = ? AND subdomain = ?", task, unverified.Subdomain).Take(&stored).Error; err != nil {
 			t.Fatal(err)
 		}
-		var payload map[string]interface{}
-		if err := json.Unmarshal(encoded, &payload); err != nil || payload["resolutionError"] != result.ResolutionError {
-			t.Fatalf("DNS error missing from API result: %s, err=%v", encoded, err)
+		if stored.ResolutionError != unverified.ResolutionError || stored.IPs != `[]` {
+			t.Fatalf("legacy DNS failure is no longer diagnosable: %#v", stored)
 		}
 	}
 }
@@ -95,7 +102,7 @@ func TestScanResultSourceStatsUsesWholeTask(t *testing.T) {
 	for i := 0; i < 208; i++ {
 		result := database.SubdomainScanResult{
 			ID: fmt.Sprintf("result-%03d", i), TaskID: "task", Domain: "example.test",
-			Subdomain: fmt.Sprintf("host-%03d.example.test", i), IPs: `[]`,
+			Subdomain: fmt.Sprintf("host-%03d.example.test", i), IPs: `["203.0.113.10"]`,
 			Source: "FOFA", Sources: `["FOFA"," Hunter ","FOFA"]`, IsWildcard: i%2 == 0,
 		}
 		if i < 50 {
@@ -106,11 +113,11 @@ func TestScanResultSourceStatsUsesWholeTask(t *testing.T) {
 		}
 	}
 	for _, result := range []database.SubdomainScanResult{
-		{ID: "other-1", TaskID: "other", Source: "OtherSource", IPs: `[]`},
-		{ID: "legacy-1", TaskID: "legacy", Source: "FOFA", IPs: `[]`},
-		{ID: "legacy-2", TaskID: "legacy", Source: " Hunter ", Sources: `broken-json`, IPs: `[]`},
-		{ID: "legacy-3", TaskID: "legacy", Source: "Chaos", Sources: `["", " "]`, IPs: `[]`},
-		{ID: "legacy-4", TaskID: "legacy", Source: "", Sources: `[]`, IPs: `[]`},
+		{ID: "other-1", TaskID: "other", Source: "OtherSource", IPs: `["203.0.113.11"]`},
+		{ID: "legacy-1", TaskID: "legacy", Source: "FOFA", IPs: `["203.0.113.11"]`},
+		{ID: "legacy-2", TaskID: "legacy", Source: " Hunter ", Sources: `broken-json`, IPs: `["203.0.113.11"]`},
+		{ID: "legacy-3", TaskID: "legacy", Source: "Chaos", Sources: `["", " "]`, IPs: `["203.0.113.11"]`},
+		{ID: "legacy-4", TaskID: "legacy", Source: "", Sources: `[]`, IPs: `["203.0.113.11"]`},
 	} {
 		if err := db.Create(&result).Error; err != nil {
 			t.Fatal(err)
@@ -159,11 +166,11 @@ func TestScanResultsWildcardFilterBeforePagination(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, result := range []database.SubdomainScanResult{
-		{ID: "normal-1", TaskID: "task", Domain: "example.test", Subdomain: "api.example.test", IPs: `[]`, Source: "FOFA"},
-		{ID: "wildcard-1", TaskID: "task", Domain: "example.test", Subdomain: "api-wild.example.test", IPs: `[]`, Source: "Hunter", Sources: `["Hunter","FOFA"]`, IsWildcard: true},
-		{ID: "normal-2", TaskID: "task", Domain: "example.test", Subdomain: "www.example.test", IPs: `[]`, Source: "Hunter"},
-		{ID: "wildcard-2", TaskID: "task", Domain: "example.test", Subdomain: "wild.example.test", IPs: `[]`, Source: "FOFA", IsWildcard: true},
-		{ID: "other-task", TaskID: "other", Domain: "example.test", Subdomain: "api-other.example.test", IPs: `[]`, Source: "FOFA", IsWildcard: true},
+		{ID: "normal-1", TaskID: "task", Domain: "example.test", Subdomain: "api.example.test", IPs: `["203.0.113.11"]`, Source: "FOFA"},
+		{ID: "wildcard-1", TaskID: "task", Domain: "example.test", Subdomain: "api-wild.example.test", IPs: `["203.0.113.11"]`, Source: "Hunter", Sources: `["Hunter","FOFA"]`, IsWildcard: true},
+		{ID: "normal-2", TaskID: "task", Domain: "example.test", Subdomain: "www.example.test", IPs: `["203.0.113.11"]`, Source: "Hunter"},
+		{ID: "wildcard-2", TaskID: "task", Domain: "example.test", Subdomain: "wild.example.test", IPs: `["203.0.113.11"]`, Source: "FOFA", IsWildcard: true},
+		{ID: "other-task", TaskID: "other", Domain: "example.test", Subdomain: "api-other.example.test", IPs: `["203.0.113.11"]`, Source: "FOFA", IsWildcard: true},
 	} {
 		result.CreatedAt = time.Unix(int64(i), 0)
 		if err := db.Create(&result).Error; err != nil {
@@ -220,7 +227,7 @@ func TestUnifiedTaskProgressDoesNotCreateLegacyTask(t *testing.T) {
 	if err := db.Create(&task).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&database.SubdomainScanResult{ID: "stale", TaskID: task.ID, Domain: "example.test", Subdomain: "old.example.test", IPs: `[]`}).Error; err != nil {
+	if err := db.Create(&database.SubdomainScanResult{ID: "stale", TaskID: task.ID, Domain: "example.test", Subdomain: "old.example.test", IPs: `["203.0.113.11"]`}).Error; err != nil {
 		t.Fatal(err)
 	}
 	config := types.SubdomainOption{Domains: []string{"example.test", "example.org"}}
@@ -294,5 +301,159 @@ func TestCombinationSubdomainStepPreservesParentProgress(t *testing.T) {
 	}
 	if updated.Progress != 10 || updated.StepModule != "portscan" || taskstate.ScanCheckpoint(updated, "subdomain", true).Progress != 100 {
 		t.Fatalf("subdomain completion changed the parent's current module or overall progress: %#v", updated)
+	}
+}
+
+func TestScanResultsHideUnverifiedLegacyRows(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "verified-only.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&database.SubdomainScanResult{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, result := range []database.SubdomainScanResult{
+		{ID: "verified", TaskID: "task", Domain: "example.test", Subdomain: "api.example.test", IPs: `["203.0.113.10"]`, Source: "Chaos"},
+		{ID: "legacy-null", TaskID: "task", Domain: "example.test", Subdomain: "guess.example.test", IPs: `null`, Source: "AI"},
+		{ID: "legacy-empty", TaskID: "task", Domain: "example.test", Subdomain: "empty.example.test", IPs: `[]`, Source: "AI"},
+		{ID: "legacy-blank", TaskID: "task", Domain: "example.test", Subdomain: "blank.example.test", IPs: ``, Source: "THC"},
+	} {
+		if err := db.Create(&result).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	results, total, err := getScanResultsWithDB(db, "task", 50, 0, "", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 1 || len(results) != 1 || results[0].Subdomain != "api.example.test" {
+		t.Fatalf("unverified rows must stay hidden: total=%d results=%#v", total, results)
+	}
+
+	stats, err := getScanResultSourceStatsWithDB(db, "task")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(stats, map[string]int64{"Chaos": 1}) {
+		t.Fatalf("source statistics leaked unverified rows: %#v", stats)
+	}
+}
+
+func TestDeleteDomainScanResultsKeepsOtherDomains(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "domain-cleanup.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&database.SubdomainScanResult{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, result := range []database.SubdomainScanResult{
+		{ID: "a-1", TaskID: "task", Domain: "a.example.test", Subdomain: "www.a.example.test", IPs: `["203.0.113.1"]`},
+		{ID: "a-2", TaskID: "task", Domain: "a.example.test", Subdomain: "api.a.example.test", IPs: `["203.0.113.2"]`},
+		{ID: "b-1", TaskID: "task", Domain: "b.example.test", Subdomain: "www.b.example.test", IPs: `["203.0.113.3"]`},
+		{ID: "other-task", TaskID: "other", Domain: "a.example.test", Subdomain: "www.a.example.test", IPs: `["203.0.113.4"]`},
+	} {
+		if err := db.Create(&result).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := deleteDomainScanResultsWithDB(db, "task", "a.example.test"); err != nil {
+		t.Fatal(err)
+	}
+	var remaining []database.SubdomainScanResult
+	if err := db.Order("id").Find(&remaining).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(remaining) != 2 || remaining[0].ID != "b-1" || remaining[1].ID != "other-task" {
+		t.Fatalf("scoped cleanup removed the wrong rows: %#v", remaining)
+	}
+}
+
+func TestBatchSaveScanResultsUpsertsByIdentity(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "upsert.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&database.SubdomainScanResult{}); err != nil {
+		t.Fatal(err)
+	}
+	first := SubdomainResult{
+		Domain: "example.test", Subdomain: "api.example.test",
+		IPs: []string{"203.0.113.10"}, Source: "Chaos", Sources: []string{"Chaos"},
+	}
+	if err := batchSaveScanResultsWithDB(db, "task", []SubdomainResult{first}); err != nil {
+		t.Fatal(err)
+	}
+
+	second := SubdomainResult{
+		Domain: "example.test", Subdomain: "api.example.test",
+		IPs: []string{"203.0.113.20"}, Source: "AI", Sources: []string{"AI"}, IsWildcard: true,
+	}
+	// The same identity must update the stored row, not append a copy, even when
+	// the key repeats inside one batch.
+	if err := batchSaveScanResultsWithDB(db, "task", []SubdomainResult{second, second}); err != nil {
+		t.Fatal(err)
+	}
+
+	var rows []database.SubdomainScanResult
+	if err := db.Where("task_id = ?", "task").Find(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("expected a single row per identity, got %d: %#v", len(rows), rows)
+	}
+	if rows[0].IPs != `["203.0.113.20"]` || !rows[0].IsWildcard {
+		t.Fatalf("newest resolved answer did not win: %#v", rows[0])
+	}
+	if rows[0].Source != "Chaos" {
+		t.Fatalf("source = %q, want stable first source", rows[0].Source)
+	}
+	var sources []string
+	if err := json.Unmarshal([]byte(rows[0].Sources), &sources); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(sources, []string{"Chaos", "AI"}) {
+		t.Fatalf("sources = %#v, want union of both emissions", sources)
+	}
+
+	third := SubdomainResult{
+		Domain: "other.test", Subdomain: "api.example.test",
+		IPs: []string{"203.0.113.30"}, Source: "Hunter", Sources: []string{"Hunter"},
+	}
+	if err := batchSaveScanResultsWithDB(db, "task", []SubdomainResult{third}); err != nil {
+		t.Fatal(err)
+	}
+	var total int64
+	if err := db.Model(&database.SubdomainScanResult{}).Where("task_id = ?", "task").Count(&total).Error; err != nil {
+		t.Fatal(err)
+	}
+	if total != 2 {
+		t.Fatalf("same host under another root must stay a separate row, got %d", total)
+	}
+}
+
+func TestMergeSubdomainResultKeepsSourcesAndRefreshesAnswer(t *testing.T) {
+	base := SubdomainResult{
+		Domain: "example.test", Subdomain: "api.example.test",
+		IPs: []string{"203.0.113.10"}, Source: "Chaos", Sources: []string{"Chaos"}, IsWildcard: false,
+	}
+	incoming := SubdomainResult{
+		Domain: "example.test", Subdomain: "api.example.test",
+		IPs: []string{"203.0.113.20"}, Source: "AI", Sources: []string{"AI"}, IsWildcard: true,
+		AssetType: "CDN", AssetName: "vendor",
+	}
+	merged := mergeSubdomainResult(base, incoming)
+	if !reflect.DeepEqual(merged.Sources, []string{"Chaos", "AI"}) || merged.Source != "Chaos" {
+		t.Fatalf("sources = %#v source=%q", merged.Sources, merged.Source)
+	}
+	if !reflect.DeepEqual(merged.IPs, []string{"203.0.113.20"}) || !merged.IsWildcard || merged.AssetType != "CDN" {
+		t.Fatalf("newer answer did not win: %#v", merged)
+	}
+
+	empty := SubdomainResult{Domain: "example.test", Subdomain: "api.example.test", Source: "THC", Sources: []string{"THC"}}
+	kept := mergeSubdomainResult(base, empty)
+	if !reflect.DeepEqual(kept.IPs, []string{"203.0.113.10"}) {
+		t.Fatalf("an emission without addresses must not erase the resolved answer: %#v", kept)
 	}
 }

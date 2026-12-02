@@ -10,6 +10,7 @@ import (
 
 	"hephaestus-backend/lib/pentest"
 	"hephaestus-backend/pkg/database"
+	"hephaestus-backend/pkg/subdomain"
 )
 
 type pentestSubdomainReadArgs struct {
@@ -114,7 +115,7 @@ func readPentestSubdomainResultPage(db *gorm.DB, args pentestSubdomainReadArgs, 
 	if args.Offset < 0 {
 		args.Offset = 0
 	}
-	base := db.Model(&database.SubdomainScanResult{}).Where("task_id = ?", args.TaskID)
+	base := subdomain.ScopeVerifiedResults(db.Model(&database.SubdomainScanResult{}).Where("task_id = ?", args.TaskID))
 	var total int64
 	if err := base.Count(&total).Error; err != nil {
 		return nil, err
