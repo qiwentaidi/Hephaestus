@@ -18,6 +18,34 @@ import (
 	"hephaestus-backend/pkg/types"
 )
 
+func stageLabels(t *testing.T, events interface{}) []string {
+	t.Helper()
+	data, err := json.Marshal(events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parsed []struct {
+		Label string `json:"label"`
+	}
+	if err := json.Unmarshal(data, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	labels := make([]string, 0, len(parsed))
+	for _, event := range parsed {
+		labels = append(labels, event.Label)
+	}
+	return labels
+}
+
+func containsLabel(labels []string, want string) bool {
+	for _, label := range labels {
+		if label == want {
+			return true
+		}
+	}
+	return false
+}
+
 func TestDNSResolutionErrorsRemainDiagnosableButDoNotPolluteResults(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "dns-errors.db")), &gorm.Config{})
 	if err != nil {
@@ -252,6 +280,10 @@ func TestUnifiedTaskProgressDoesNotCreateLegacyTask(t *testing.T) {
 	if updated.Progress != 50 || updated.CurrentCount != 7 || updated.TotalCount != 14 || updated.ProgressDetail == "" {
 		t.Fatalf("unified progress was not updated: %#v", updated)
 	}
+	standaloneCheckpoint := taskstate.ParseCheckpoint(updated.CheckpointJSON)
+	if labels := stageLabels(t, standaloneCheckpoint.Meta["stageEvents"]); !containsLabel(labels, "子域名收集 · 已完成 1/2 个域名") {
+		t.Fatalf("standalone subdomain stage events missing: %v", labels)
+	}
 	if db.Migrator().HasTable("subdomain_scan_task") {
 		t.Fatal("runtime progress path recreated legacy subdomain task table")
 	}
@@ -287,6 +319,9 @@ func TestCombinationSubdomainStepPreservesParentProgress(t *testing.T) {
 	if updated.ScanType != "combination" || updated.Progress != 10 || updated.CurrentCount != 0 || checkpoint.Progress != 50 || checkpoint.Meta["currentCount"] != float64(1) {
 		t.Fatalf("subdomain progress must be isolated from the parent: %#v checkpoint=%#v", updated, checkpoint)
 	}
+	if labels := stageLabels(t, checkpoint.Meta["stageEvents"]); !containsLabel(labels, "子域名收集 · 已完成 0/1 个域名") {
+		t.Fatalf("combination subdomain stage events missing: %v", labels)
+	}
 
 	if err := db.Model(&database.VulnScanTask{}).
 		Where("id = ? AND version = ?", task.ID, task.Version).
@@ -299,8 +334,12 @@ func TestCombinationSubdomainStepPreservesParentProgress(t *testing.T) {
 	if err := db.Where("id = ? AND version = ?", task.ID, task.Version).Take(&updated).Error; err != nil {
 		t.Fatal(err)
 	}
-	if updated.Progress != 10 || updated.StepModule != "portscan" || taskstate.ScanCheckpoint(updated, "subdomain", true).Progress != 100 {
+	completedCheckpoint := taskstate.ScanCheckpoint(updated, "subdomain", true)
+	if updated.Progress != 10 || updated.StepModule != "portscan" || completedCheckpoint.Progress != 100 {
 		t.Fatalf("subdomain completion changed the parent's current module or overall progress: %#v", updated)
+	}
+	if labels := stageLabels(t, completedCheckpoint.Meta["stageEvents"]); !containsLabel(labels, "扫描结束") {
+		t.Fatalf("subdomain completion event missing: %v", labels)
 	}
 }
 

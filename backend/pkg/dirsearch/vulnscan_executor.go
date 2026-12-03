@@ -62,6 +62,7 @@ func ExecuteDirScanWithContext(
 	if isCombinationTask {
 		saveCheckpoint, checkpointAndPause = taskstate.CombinationCheckpointHandlers("dirscan")
 	}
+	stageTracker := taskstate.NewStageTracker(checkpoint, 30)
 	resumeProgressFloor := task.Progress
 	if isCombinationTask {
 		resumeProgressFloor = checkpoint.Progress
@@ -259,6 +260,7 @@ func ExecuteDirScanWithContext(
 					if progress < resumeProgressFloor {
 						progress = resumeProgressFloor
 					}
+					stageTracker.Record("dirscan:scanning", fmt.Sprintf("目录扫描 · 已扫描 %d/%d", processedPaths, totalPaths))
 
 					// 每300个请求更新一次进度到数据库（避免太频繁）
 					if !isCombinationTask && processedPaths > 0 && processedPaths%300 == 0 {
@@ -275,6 +277,7 @@ func ExecuteDirScanWithContext(
 							"processedPaths": processedPaths,
 							"totalPaths":     totalPaths,
 							"errorCount":     errorCount,
+							"stageEvents":    stageTracker.Events(),
 						}); err != nil {
 							scanCancel()
 							return
@@ -286,6 +289,7 @@ func ExecuteDirScanWithContext(
 	}
 
 	// 创建扫描引擎
+	stageTracker.Record("dirscan:init", "目录扫描 · 加载引擎与字典")
 	engine := NewDirsearchEngine(scanCtx, options, callback)
 
 	// 执行普通目录扫描，并在启用时追加备份文件扫描。
@@ -339,10 +343,12 @@ func ExecuteDirScanWithContext(
 
 	// 更新任务为完成状态
 	if !isAgentItemTask {
+		stageTracker.Record("complete", "扫描结束")
 		if err := saveCheckpoint(db, taskID, currentVersion, "completed", 100, map[string]interface{}{
 			"processedPaths": processedPaths,
 			"totalPaths":     totalPaths,
 			"errorCount":     errorCount,
+			"stageEvents":    stageTracker.Events(),
 		}); err != nil {
 			return fmt.Errorf("保存目录扫描完成断点失败: %w", err)
 		}

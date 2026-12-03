@@ -560,6 +560,7 @@ func ExecuteJSScanWithContext(ctx context.Context, taskID string, targets []stri
 		return fmt.Errorf("解析配置失败: %w", err)
 	}
 	aiReviewer := newJSScanAIReviewer(scanConfig.OpenAI.Enabled)
+	stageTracker := taskstate.NewStageTracker(checkpoint, 30)
 
 	cancelled := false
 	crawlOptions := &sdk.APICrawlOptions{
@@ -620,6 +621,7 @@ func ExecuteJSScanWithContext(ctx context.Context, taskID string, targets []stri
 		targetCtx, cancelTarget := context.WithTimeout(ctx, jsScanTargetTimeout)
 		targetOptions := *crawlOptions
 		targetOptions.Context = targetCtx
+		stageTracker.Record("jsscan:crawl", fmt.Sprintf("JS 扫描 · 爬取 API 资产（目标 %d/%d）", index+1, totalTargets))
 		assets, err := crawlTrailblazerAPIAssets(targetCtx, target, &targetOptions)
 		if targetErr := targetCtx.Err(); err == nil && targetErr != nil {
 			err = targetErr
@@ -657,6 +659,7 @@ func ExecuteJSScanWithContext(ctx context.Context, taskID string, targets []stri
 			// 事件载荷为 core/database.VulnRecord，而非已废弃 PerformScan
 			// 路径中的 sdk.VulnerabilityItem。
 			if scanConfig.VulnDetection.Enabled && !targetTimedOut {
+				stageTracker.Record("jsscan:detect", fmt.Sprintf("JS 扫描 · 漏洞检测（目标 %d/%d）", index+1, totalTargets))
 				detectResult, detectErr := detectTrailblazerOperationVulns(targetCtx, assets, &sdk.DetectOptions{
 					Context: targetCtx,
 					Sender:  newTrailblazerAuthorizationSender(scanConfig.Proxy),
@@ -723,6 +726,7 @@ func ExecuteJSScanWithContext(ctx context.Context, taskID string, targets []stri
 
 		// 目标扫描完成，增加计数并更新进度
 		completedTargets++
+		stageTracker.Record("jsscan:progress", fmt.Sprintf("JS 扫描 · 已完成 %d/%d 个目标", completedTargets, totalTargets))
 		currentProgress := int(float64(completedTargets) / float64(totalTargets) * 100)
 
 		logger.Info("[JS Scan Progress] TaskID: %s, 已完成: %d/%d, 进度: %d%%",
@@ -736,6 +740,7 @@ func ExecuteJSScanWithContext(ctx context.Context, taskID string, targets []stri
 			if err := checkpointAndPause(ctx, db, taskID, currentVersion, "jsscan:scanning", currentProgress, map[string]interface{}{
 				"processedTargets": completedTargets,
 				"totalTargets":     totalTargets,
+				"stageEvents":      stageTracker.Events(),
 			}); err != nil {
 				cancelTarget()
 				if err == taskstate.ErrTaskPaused {
@@ -759,9 +764,11 @@ func ExecuteJSScanWithContext(ctx context.Context, taskID string, targets []stri
 	}
 
 	if !isAgentItemTask {
+		stageTracker.Record("complete", "扫描结束")
 		if err := saveCheckpoint(db, taskID, currentVersion, "completed", 100, map[string]interface{}{
 			"processedTargets": completedTargets,
 			"totalTargets":     totalTargets,
+			"stageEvents":      stageTracker.Events(),
 		}); err != nil {
 			return fmt.Errorf("保存 JS 扫描完成断点失败: %w", err)
 		}

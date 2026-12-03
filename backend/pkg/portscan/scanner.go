@@ -877,6 +877,7 @@ func ExecuteCrackWithContext(ctx context.Context, taskID string, targets []strin
 		saveCheckpoint, checkpointAndPause = taskstate.CombinationCheckpointHandlers("crack")
 	}
 	checkpoint := taskstate.ScanCheckpoint(task, "crack", isCombinationTask)
+	stageTracker := taskstate.NewStageTracker(checkpoint, 30)
 	totalTargets := len(targets)
 	completedTargets := 0
 	if checkpoint.Stage == "crack:scanning" {
@@ -920,6 +921,7 @@ func ExecuteCrackWithContext(ctx context.Context, taskID string, targets []strin
 		updateTaskProgress(db, taskID, currentVersion, progress, isCombinationTask)
 	}
 
+	stageTracker.Record("crack:init", "密码暴破 · 准备字典")
 	// 漏洞扫描结果回调
 	vulnCallback := func(vuln types.VulnerabilityInfo) {
 		// 设置任务ID
@@ -1007,10 +1009,12 @@ func ExecuteCrackWithContext(ctx context.Context, taskID string, targets []strin
 			progress = int(float64(completedTargets) / float64(totalTargets) * 100)
 		}
 		updateProgress(progress)
+		stageTracker.Record("crack:scanning", fmt.Sprintf("密码暴破 · 已完成 %d/%d 个目标", completedTargets, totalTargets))
 		if !isAgentItemTask {
 			if err := checkpointAndPause(ctx, db, taskID, currentVersion, "crack:scanning", progress, map[string]interface{}{
 				"processedTargets": completedTargets,
 				"totalTargets":     totalTargets,
+				"stageEvents":      stageTracker.Events(),
 			}); err != nil {
 				if err == taskstate.ErrTaskPaused {
 					return err
@@ -1023,9 +1027,11 @@ func ExecuteCrackWithContext(ctx context.Context, taskID string, targets []strin
 	// 完成
 	updateProgress(100)
 	if !isAgentItemTask {
+		stageTracker.Record("complete", "扫描结束")
 		if err := saveCheckpoint(db, taskID, currentVersion, "completed", 100, map[string]interface{}{
 			"processedTargets": completedTargets,
 			"totalTargets":     totalTargets,
+			"stageEvents":      stageTracker.Events(),
 		}); err != nil {
 			return fmt.Errorf("保存密码暴破完成断点失败: %w", err)
 		}

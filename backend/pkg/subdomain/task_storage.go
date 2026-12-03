@@ -128,17 +128,34 @@ func updateTaskProgressWithDetailDB(db *gorm.DB, taskID string, progress int, cu
 	if err != nil {
 		return fmt.Errorf("查询统一子域名任务失败: %w", err)
 	}
-	if task.ScanType == "combination" || task.ParentCombinationID != "" {
-		stage := "subdomain:scanning"
-		if progress >= 100 {
-			stage = "subdomain:completed"
-		}
-		meta := map[string]interface{}{"currentCount": currentCount, "totalCount": totalCount}
-		if detail != nil {
-			meta["progressDetail"] = detail
-		}
+	isCombination := task.ScanType == "combination" || task.ParentCombinationID != ""
+	stage := "subdomain:scanning"
+	if progress >= 100 {
+		stage = "subdomain:completed"
+	}
+	completedDomains, totalDomains := 0, task.TotalCount
+	if detail != nil {
+		completedDomains, totalDomains = detail.CompletedDomains, detail.TotalDomains
+	}
+	tracker := taskstate.NewStageTracker(taskstate.ScanCheckpoint(task, "subdomain", isCombination), 30)
+	if progress >= 100 {
+		tracker.Record("complete", "扫描结束")
+	} else {
+		tracker.Record("subdomain:scanning", fmt.Sprintf("子域名收集 · 已完成 %d/%d 个域名", completedDomains, totalDomains))
+	}
+	meta := map[string]interface{}{
+		"currentCount": currentCount,
+		"totalCount":   totalCount,
+		"stageEvents":  tracker.Events(),
+	}
+	if detail != nil {
+		meta["progressDetail"] = detail
+	}
+	if isCombination {
 		return taskstate.SaveCombinationCheckpoint(db, task.ID, task.Version, "subdomain", stage, progress, meta)
 	}
+	updates["current_stage"] = stage
+	updates["checkpoint_json"] = taskstate.MarshalCheckpoint(stage, progress, meta)
 	if err := db.Model(&database.VulnScanTask{}).
 		Where("id = ? AND version = ?", task.ID, task.Version).
 		Updates(updates).Error; err != nil {
