@@ -48,7 +48,6 @@ interface PortScanResultTableProps {
   loading?: boolean
   onExport?: () => void
   onTotalChange?: (total: number) => void
-  pollWhileRunning?: boolean
 }
 
 interface PortStatItem {
@@ -135,7 +134,6 @@ export function PortScanResultTable({
   loading = false,
   onExport,
   onTotalChange,
-  pollWhileRunning = false,
 }: PortScanResultTableProps) {
   const { t } = useI18n()
   const isMobile = useIsMobile()
@@ -227,12 +225,6 @@ export function PortScanResultTable({
     }, 300)
     return () => clearTimeout(timer)
   }, [fetchServerData, useServerPagination])
-
-  useEffect(() => {
-    if (!useServerPagination || !pollWhileRunning) return
-    const timer = window.setInterval(() => { void fetchServerData() }, 2000)
-    return () => window.clearInterval(timer)
-  }, [fetchServerData, pollWhileRunning, useServerPagination])
 
   const displayData = useServerPagination ? serverData : data
 

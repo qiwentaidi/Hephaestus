@@ -2145,7 +2145,6 @@ export function TaskDetailView({
                   <PortScanResultTable
                     taskId={currentTaskId || undefined}
                     version={effectiveVersion}
-                    pollWhileRunning={currentTask.status === "running"}
                     onTotalChange={setPortTabCount}
                   />
                 </TabsContent>
@@ -2214,7 +2213,6 @@ export function TaskDetailView({
                   <PortScanResultTable
                     taskId={currentTaskId || undefined}
                     version={effectiveVersion}
-                    pollWhileRunning={currentTask.status === "running"}
                     onTotalChange={setPortTabCount}
                   />
                 </TabsContent>
@@ -2309,7 +2307,6 @@ export function TaskDetailView({
                   <PortScanResultTable
                     taskId={currentTaskId || undefined}
                     version={effectiveVersion}
-                    pollWhileRunning={currentTask.status === "running"}
                     onTotalChange={setPortTabCount}
                   />
                 </TabsContent>
