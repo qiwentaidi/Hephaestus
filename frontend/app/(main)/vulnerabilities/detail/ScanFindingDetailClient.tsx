@@ -15,6 +15,8 @@ import { getCenterWebDetail, updateCenterFindingStatus } from '@/lib/api/vulnera
 import type { AIWorkbenchFindingStatus } from '@/lib/api/ai-workbench'
 import { parseScanFindingReference } from '@/lib/scan-finding-detail'
 import { findingReturnHref } from '@/lib/finding-detail'
+import { createAIWorkbenchPenTestSession } from '@/lib/api/ai-workbench'
+import { listScanFindingRetests, prepareScanFindingRetest, type ScanFindingRetest } from '@/lib/api/scan-finding-retest'
 import { copyToClipboard } from '@/lib/clipboard'
 import { formatDateTime } from '@/lib/date'
 import { useI18n } from '@/lib/i18n'
@@ -39,6 +41,7 @@ const copy = {
     retry: '重试', copied: '已复制', copyFailed: '复制失败', copy: '复制', copySection: '复制本节', saved: '状态已更新', saveFailed: '状态更新失败',
     forward: '发送到请求转发', request: '请求包 (Request)', response: '响应包 (Response)', format: '格式化 JSON', sourceFile: '来源文件', snippet: '调用片段',
     noEvidence: '此记录未保存请求或响应报文。', high: '高', medium: '中', low: '低',
+    retest: 'AI 复核', retestStarting: '正在创建复核会话…', retestStarted: '已创建独立复核会话', retestFailed: '无法创建复核会话', retestRecord: '复核记录', retestSession: '查看复核会话', retestEvidence: '复核证据', stillVulnerable: '仍存在风险', fixed: '已修复', inconclusive: '无法确认',
   },
   en: {
     back: 'Back', title: 'Finding details', share: 'Copy link', refresh: 'Refresh', summary: 'Summary & impact', description: 'Description', impact: 'Impact',
@@ -51,6 +54,7 @@ const copy = {
     retry: 'Retry', copied: 'Copied', copyFailed: 'Copy failed', copy: 'Copy', copySection: 'Copy section', saved: 'Status updated', saveFailed: 'Unable to update status',
     forward: 'Send to Repeater', request: 'Request', response: 'Response', format: 'Format JSON', sourceFile: 'Source file', snippet: 'Call snippet',
     noEvidence: 'No request or response was saved for this record.', high: 'High', medium: 'Medium', low: 'Low',
+    retest: 'AI retest', retestStarting: 'Creating retest conversation…', retestStarted: 'Independent retest conversation created', retestFailed: 'Unable to create the retest conversation', retestRecord: 'Retest history', retestSession: 'Open retest conversation', retestEvidence: 'Retest evidence', stillVulnerable: 'Still vulnerable', fixed: 'Fixed', inconclusive: 'Inconclusive',
   },
 }
 const dispositions: AIWorkbenchFindingStatus[] = ['open', 'in_progress', 'fixed', 'false_positive', 'duplicate', 'ignored']
@@ -70,6 +74,8 @@ export default function ScanFindingDetailClient() {
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
   const [saving, setSaving] = useState(false)
+  const [retestStarting, setRetestStarting] = useState(false)
+  const [retests, setRetests] = useState<ScanFindingRetest[]>([])
   const [formatJSON, setFormatJSON] = useState(false)
   const [activeSection, setActiveSection] = useState('summary')
   const pageRef = useRef<HTMLDivElement>(null)
@@ -93,6 +99,15 @@ export default function ScanFindingDetailClient() {
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [reference, revision])
+
+  useEffect(() => {
+    if (!reference || !detail) return
+    const controller = new AbortController()
+    void listScanFindingRetests({ nativeId: detail.record.id }, controller.signal)
+      .then(rows => { if (!controller.signal.aborted) setRetests(rows) })
+      .catch(() => { if (!controller.signal.aborted) setRetests([]) })
+    return () => controller.abort()
+  }, [detail, reference, revision])
 
   useEffect(() => {
     if (detail?.source !== 'js') return
@@ -142,6 +157,30 @@ export default function ScanFindingDetailClient() {
     try { localStorage.setItem('repeater_pending_request', js.request); router.push('/scan/repeater'); toast.success(t.vulnScan.messages.sentToRepeater) }
     catch { toast.error(t.vulnScan.messages.sendFailed) }
   }
+  const startRetest = async () => {
+    if (!reference || !detail || retestStarting) return
+    setRetestStarting(true)
+    try {
+      const preparation = await prepareScanFindingRetest({
+        source: detail.source,
+        taskId: reference.taskId,
+        version: reference.version,
+        nativeId: detail.record.id,
+      }, language)
+      const snapshot = await createAIWorkbenchPenTestSession({
+        content: preparation.content,
+        target: preparation.target,
+        projectId: preparation.project.id,
+        metadata: { entrypoint: 'scan_finding_retest', mode: 'solo_pentest' },
+      })
+      toast.success(l.retestStarted)
+      router.push(`/ai/workbench?session=${encodeURIComponent(snapshot.task.id)}`)
+    } catch (e) {
+      toast.error(e instanceof Error && e.message ? e.message : l.retestFailed)
+    } finally {
+      setRetestStarting(false)
+    }
+  }
   const section = (key: string, title: string, children: ReactNode, value = '') => <section id={`scan-finding-${key}`} data-report-section={key} className={cn(styles.section, key === 'summary' && styles.summary)}>
     <div className={styles.sectionHeader}><h2>{title}</h2>{copyButton(value)}</div>{children}
   </section>
@@ -157,7 +196,8 @@ export default function ScanFindingDetailClient() {
         <Button asChild variant="ghost" size="sm" className="-ml-2 gap-1.5"><Link href={back}><ArrowLeft className="h-4 w-4" />{l.back}</Link></Button>
         <span className="hidden h-5 w-px bg-border sm:block" /><Bug className="hidden h-5 w-5 shrink-0 text-muted-foreground sm:block" />
         <h1 className="order-3 w-full min-w-0 break-words text-lg font-semibold leading-7 sm:order-none sm:w-auto sm:flex-1 sm:text-xl">{name}</h1>
-        <div className="ml-auto flex shrink-0 items-center gap-1">
+        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
+          <Button variant="outline" size="sm" disabled={!detail || retestStarting} className="gap-1.5" onClick={() => void startRetest()}>{retestStarting ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}{retestStarting ? l.retestStarting : l.retest}</Button>
           <Button variant="ghost" size="sm" disabled={!detail} className="gap-1.5 text-muted-foreground" onClick={() => { const url = new URL(window.location.href); url.searchParams.delete('from'); void copyValue(url.toString()) }}><Link2 className="h-4 w-4" />{l.share}</Button>
           <Button variant="ghost" size="icon" disabled={loading || !reference} aria-label={l.refresh} onClick={() => setRevision(v => v + 1)}><RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} /></Button>
         </div>
@@ -181,6 +221,16 @@ export default function ScanFindingDetailClient() {
         {web?.extract?.trim() && section('extract', l.extract, text(web.extract), web.extract)}
         {web?.remediation?.trim() && section('remediation', l.remediation, text(web.remediation), web.remediation)}
         {web && references.length > 0 && section('references', l.references, <ul className="space-y-2 text-sm">{references.map(ref => <li key={ref}>{/^https?:\/\//i.test(ref) ? <a href={ref} target="_blank" rel="noopener noreferrer" className="break-all underline underline-offset-4">{ref}</a> : ref}</li>)}</ul>)}
+        {retests.length > 0 && section('retest', l.retestRecord, <div className="space-y-3">{retests.map(item => {
+          const label = item.result === 'fixed' ? l.fixed : item.result === 'still_vulnerable' ? l.stillVulnerable : l.inconclusive
+          const resultClass = item.result === 'fixed' ? 'border-green-500/30 bg-green-500/10 text-green-300' : item.result === 'still_vulnerable' ? 'border-red-500/30 bg-red-500/10 text-red-300' : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+          return <article key={item.id} className="rounded-xl border border-border bg-muted/10 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2"><Badge variant="outline" className={resultClass}>{label}</Badge><time className="text-xs text-muted-foreground">{formatDateTime(item.createdAt)}</time></div>
+            <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6">{item.summary}</p>
+            {item.conversationId && <Link href={`/ai/workbench?session=${encodeURIComponent(item.conversationId)}`} className="mt-2 inline-flex items-center gap-1 text-xs text-muted-foreground underline underline-offset-4">{l.retestSession}<ArrowUpRight className="h-3 w-3" /></Link>}
+            {item.evidence && <details className="mt-3 rounded-lg border border-border/70 p-3"><summary className="cursor-pointer text-xs text-muted-foreground">{l.retestEvidence}</summary><pre className="mt-3 whitespace-pre-wrap break-words font-mono text-xs leading-6">{item.evidence}</pre></details>}
+          </article>
+        })}</div>)}
       </main>
       <aside className="flex min-h-0 min-w-0 flex-col gap-5 xl:sticky xl:top-6 xl:max-h-[calc(100dvh-80px)]">
         {js && <nav aria-label={l.contents} className="hidden shrink-0 border-b border-border/60 px-2 pb-5 xl:block"><h2 className="mb-3 text-xs font-semibold text-muted-foreground">{l.contents}</h2><ul className="space-y-1">{sections.map(item => <li key={item.key}><button aria-current={activeSection === item.key ? 'location' : undefined} className="w-full rounded-lg px-3 py-2 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=location]:bg-muted aria-[current=location]:font-medium aria-[current=location]:text-foreground" onClick={() => document.getElementById(`scan-finding-${item.key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{item.label}</button></li>)}</ul></nav>}

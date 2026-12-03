@@ -21,17 +21,17 @@ func pentestFindingRetestToolSchemas() []pentest.AgentToolSchema {
 			Type: "function",
 			Function: pentest.AgentToolFunction{
 				Name:        "retest_vulnerability",
-				Description: "读取指定漏洞的原始复现步骤、证据、来源会话和目标，准备一次修复后的回归复测。仅在需要判断修复状态或用户明确要求复测时使用；补充同一漏洞的新证明请使用 update_vulnerability。该工具不会替代实际验证请求；由执行复测的会话使用 record_vulnerability_retest 写回原漏洞。",
-				Parameters:  pentestNativeObjectSchema(map[string]any{"findingId": map[string]any{"type": "string", "description": "漏洞 ID。必须来自当前项目或当前会话的真实漏洞记录。"}}, "findingId"),
+				Description: "读取指定漏洞的原始复现步骤、证据、来源会话和目标，准备一次修复后的回归复测。仅在需要判断修复状态或用户明确要求复测时使用；补充同一漏洞的新证明请使用 update_vulnerability。支持 AI 工作台漏洞和扫描任务漏洞（web/js）：findingId 可带 # 前缀；扫描漏洞不需要关联 AI 项目。该工具不会替代实际验证请求；由执行复测的会话使用 record_vulnerability_retest 写回原漏洞。",
+				Parameters:  pentestNativeObjectSchema(map[string]any{"findingId": map[string]any{"type": "string", "description": "漏洞 ID，可带 # 前缀。AI 工作台漏洞来自当前项目；扫描任务漏洞（web/js）按其原生 ID 或 #ID 解析。"}}, "findingId"),
 			},
 		},
 		{
 			Type: "function",
 			Function: pentest.AgentToolFunction{
 				Name:        "record_vulnerability_retest",
-				Description: "保存一次修复后的回归复测结论和证据引用。不会覆盖原始漏洞证据或人工处置状态；补充同一漏洞的新证明不应调用此工具。result 使用 still_vulnerable、fixed 或 inconclusive。",
+				Description: "保存一次修复后的回归复测结论和证据引用。不会覆盖原始漏洞证据或人工处置状态；补充同一漏洞的新证明不应调用此工具。result 使用 still_vulnerable、fixed 或 inconclusive。支持 AI 工作台漏洞和扫描任务漏洞（web/js）；扫描漏洞按原生 ID 或 #ID 写回。",
 				Parameters: pentestNativeObjectSchema(map[string]any{
-					"findingId":     map[string]any{"type": "string", "description": "被复测的漏洞 ID。"},
+					"findingId":     map[string]any{"type": "string", "description": "被复测的漏洞 ID，可带 # 前缀。扫描任务漏洞（web/js）同样适用。"},
 					"result":        map[string]any{"type": "string", "enum": []string{"still_vulnerable", "fixed", "inconclusive"}, "description": "复测结论。"},
 					"summary":       map[string]any{"type": "string", "description": "简明复测结论，说明实际观察和边界。"},
 					"evidence":      map[string]any{"type": "string", "description": "复测请求/响应、命令输出或其他原始证据；缺少证据时明确说明。"},
@@ -174,6 +174,14 @@ func DownloadAIPentestReportHandler(c *gin.Context) {
 // whether anyone currently has the Workbench open. Replaced by offline tests.
 var syncFindingRetestConversation = syncARTEXConversation
 
+type findingRetestToolArgs struct {
+	FindingID     string   `json:"findingId"`
+	Result        string   `json:"result"`
+	Summary       string   `json:"summary"`
+	Evidence      string   `json:"evidence"`
+	ExecutionRefs []string `json:"executionRefs"`
+}
+
 func runPentestFindingRetestTool(ctx context.Context, cfg pentest.AgentLoopConfig, call pentest.AgentToolCall) (any, bool, error) {
 	if cfg.Store == nil {
 		return nil, true, fmt.Errorf("pentest store is not configured")
@@ -183,24 +191,21 @@ func runPentestFindingRetestTool(ctx context.Context, cfg pentest.AgentLoopConfi
 			cfg.Project.ID = conversation.ProjectID
 		}
 	}
-	var args struct {
-		FindingID     string   `json:"findingId"`
-		Result        string   `json:"result"`
-		Summary       string   `json:"summary"`
-		Evidence      string   `json:"evidence"`
-		ExecutionRefs []string `json:"executionRefs"`
-	}
+	var args findingRetestToolArgs
 	if call.Function.Name == "generate_target_test_report" {
 		return generatePentestReport(ctx, cfg, call.Function.Arguments)
 	}
 	if err := decodePentestToolArgs(call.Function.Arguments, &args); err != nil {
 		return nil, true, err
 	}
-	args.FindingID = strings.TrimSpace(args.FindingID)
+	args.FindingID = normalizeScanFindingID(args.FindingID)
 	if args.FindingID == "" {
 		return nil, true, fmt.Errorf("findingId 不能为空")
 	}
 	finding, err := cfg.Store.GetFinding(ctx, args.FindingID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return runScanFindingRetestTool(ctx, cfg, call.Function.Name, args)
+	}
 	if err != nil {
 		return nil, true, err
 	}

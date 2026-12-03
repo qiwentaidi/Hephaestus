@@ -175,6 +175,7 @@ func schemaModels() []any {
 		&KeyManagerEntry{},
 		// 新的 VulnScan 相关的 JS 扫描结果表
 		&VulnScanJSVulnerability{},
+		&ScanFindingRetest{},
 		&VulnScanJSAsset{},
 		&VulnScanJSSiteTree{},
 		&VulnScanJSResource{},

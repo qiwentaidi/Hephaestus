@@ -952,6 +952,26 @@ func (VulnScanJSVulnerability) TableName() string {
 	return "vuln_scan_js_vulnerability"
 }
 
+// ScanFindingRetest 记录 AI 独立会话对扫描任务漏洞（Web/JS）的复核结论。
+// 扫描任务漏洞没有 AI 项目归属，因此按扫描任务引用定位，而不是 pentest_findings。
+type ScanFindingRetest struct {
+	ID             string    `gorm:"primaryKey;column:id;type:varchar(36)" json:"id"`
+	Source         string    `gorm:"column:source;type:varchar(16);not null;index:idx_scan_finding_retest_ref,priority:1" json:"source"`
+	TaskID         string    `gorm:"column:task_id;type:varchar(100);not null;index:idx_scan_finding_retest_ref,priority:2" json:"taskId"`
+	Version        int       `gorm:"column:version;not null;index:idx_scan_finding_retest_ref,priority:3" json:"version"`
+	NativeID       string    `gorm:"column:native_id;type:varchar(255);not null;index:idx_scan_finding_retest_ref,priority:4" json:"nativeId"`
+	ConversationID string    `gorm:"column:conversation_id;type:varchar(36);not null;index:idx_scan_finding_retest_conversation" json:"conversationId"`
+	Result         string    `gorm:"column:result;type:varchar(32);not null" json:"result"`
+	Summary        string    `gorm:"column:summary;type:text" json:"summary"`
+	Evidence       string    `gorm:"column:evidence;type:text" json:"evidence"`
+	ExecutionRefs  string    `gorm:"column:execution_refs;type:text" json:"-"`
+	CreatedAt      time.Time `gorm:"column:created_at;index" json:"createdAt"`
+}
+
+func (ScanFindingRetest) TableName() string {
+	return "scan_finding_retests"
+}
+
 // VulnScanJSAsset 漏洞扫描任务的JS扫描资产结果（链接到 VulnScanTask）
 type VulnScanJSAsset struct {
 	ID        string       `gorm:"primaryKey;column:id;type:varchar(255)" json:"id"`
