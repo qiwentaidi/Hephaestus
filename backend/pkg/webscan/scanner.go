@@ -168,6 +168,7 @@ func ExecuteLocalScanWithContext(ctx context.Context, taskID string, targets []s
 	// SDK 前置阶段不触发指纹回调，此前期间任务进度完全静止（卡在初始值），
 	// 现在由阶段事件驱动进度下限推进，并把事件时间线写入 checkpoint 供前端悬停展示。
 	stageTracker := newStageTracker()
+	stageTracker.SetReporter(func(stage, label string) { _ = taskstate.ReportStage(ctx, stage, label) })
 	if len(options.Target) > 0 {
 		sdkOptions := []fingerssdk.FingersSDKOptions{
 			fingerssdk.WithTargets(options.Target...),

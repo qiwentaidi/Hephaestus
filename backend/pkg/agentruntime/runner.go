@@ -833,6 +833,23 @@ func executeAgentTaskWithDB(ctx context.Context, db *gorm.DB, payload *TaskPaylo
 		}
 		itemConfig["agentItemMode"] = true
 		itemConfig["agentItemID"] = payload.ItemID
+		// Worker-side scanners do not own the task checkpoint. Install a stage
+		// reporter so their progress survives into the task timeline without
+		// overwriting agent-managed progress.
+		stageParent := database.VulnScanTask{}
+		_ = db.Select("parent_combination_id", "step_module").Where("id = ? AND version = ?", payload.ID, payload.Version).First(&stageParent).Error
+		stageCombination := stageParent.ParentCombinationID != ""
+		stageModule := payload.ScanType
+		if stageCombination && stageParent.StepModule != "" {
+			stageModule = stageParent.StepModule
+		}
+		if payload.ScanType != "portscan" {
+			ctx = taskstate.WithStageReporter(ctx, func(ctx context.Context, stage, label string) error {
+				return taskstate.AppendStageEvents(db, payload.ID, payload.Version, stageModule, stageCombination, []taskstate.StageEvent{{
+					Time: time.Now(), Stage: stage, Label: label,
+				}})
+			})
+		}
 		portScanNoHosts := false
 		if payload.ScanType == "portscan" {
 			ctx = portscan.WithStageReporter(ctx, func(ctx context.Context, stage, label string) error {

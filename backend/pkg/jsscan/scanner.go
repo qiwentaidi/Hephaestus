@@ -621,7 +621,9 @@ func ExecuteJSScanWithContext(ctx context.Context, taskID string, targets []stri
 		targetCtx, cancelTarget := context.WithTimeout(ctx, jsScanTargetTimeout)
 		targetOptions := *crawlOptions
 		targetOptions.Context = targetCtx
-		stageTracker.Record("jsscan:crawl", fmt.Sprintf("JS 扫描 · 爬取 API 资产（目标 %d/%d）", index+1, totalTargets))
+		crawlLabel := fmt.Sprintf("JS 扫描 · 爬取 API 资产（目标 %d/%d）", index+1, totalTargets)
+		stageTracker.Record("jsscan:crawl", crawlLabel)
+		_ = taskstate.ReportStage(ctx, "jsscan:crawl", crawlLabel)
 		assets, err := crawlTrailblazerAPIAssets(targetCtx, target, &targetOptions)
 		if targetErr := targetCtx.Err(); err == nil && targetErr != nil {
 			err = targetErr
@@ -659,7 +661,9 @@ func ExecuteJSScanWithContext(ctx context.Context, taskID string, targets []stri
 			// 事件载荷为 core/database.VulnRecord，而非已废弃 PerformScan
 			// 路径中的 sdk.VulnerabilityItem。
 			if scanConfig.VulnDetection.Enabled && !targetTimedOut {
-				stageTracker.Record("jsscan:detect", fmt.Sprintf("JS 扫描 · 漏洞检测（目标 %d/%d）", index+1, totalTargets))
+				detectLabel := fmt.Sprintf("JS 扫描 · 漏洞检测（目标 %d/%d）", index+1, totalTargets)
+				stageTracker.Record("jsscan:detect", detectLabel)
+				_ = taskstate.ReportStage(ctx, "jsscan:detect", detectLabel)
 				detectResult, detectErr := detectTrailblazerOperationVulns(targetCtx, assets, &sdk.DetectOptions{
 					Context: targetCtx,
 					Sender:  newTrailblazerAuthorizationSender(scanConfig.Proxy),
@@ -726,7 +730,9 @@ func ExecuteJSScanWithContext(ctx context.Context, taskID string, targets []stri
 
 		// 目标扫描完成，增加计数并更新进度
 		completedTargets++
-		stageTracker.Record("jsscan:progress", fmt.Sprintf("JS 扫描 · 已完成 %d/%d 个目标", completedTargets, totalTargets))
+		progressLabel := fmt.Sprintf("JS 扫描 · 已完成 %d/%d 个目标", completedTargets, totalTargets)
+		stageTracker.Record("jsscan:progress", progressLabel)
+		_ = taskstate.ReportStage(ctx, "jsscan:progress", progressLabel)
 		currentProgress := int(float64(completedTargets) / float64(totalTargets) * 100)
 
 		logger.Info("[JS Scan Progress] TaskID: %s, 已完成: %d/%d, 进度: %d%%",
@@ -765,6 +771,7 @@ func ExecuteJSScanWithContext(ctx context.Context, taskID string, targets []stri
 
 	if !isAgentItemTask {
 		stageTracker.Record("complete", "扫描结束")
+		_ = taskstate.ReportStage(ctx, "complete", "扫描结束")
 		if err := saveCheckpoint(db, taskID, currentVersion, "completed", 100, map[string]interface{}{
 			"processedTargets": completedTargets,
 			"totalTargets":     totalTargets,

@@ -9,6 +9,7 @@ import (
 
 	"hephaestus-backend/pkg/config"
 	"hephaestus-backend/pkg/logger"
+	"hephaestus-backend/pkg/taskstate"
 	"hephaestus-backend/pkg/types"
 )
 
@@ -290,6 +291,7 @@ func runScanTask(ctx context.Context, taskID string, req types.SubdomainOption, 
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	_ = taskstate.ReportStage(ctx, "subdomain:scanning", "子域名收集 · 开始")
 
 	var (
 		pendingResults []SubdomainResult
@@ -371,6 +373,7 @@ func runScanTask(ctx context.Context, taskID string, req types.SubdomainOption, 
 
 	persistProgressLocked := func(force bool) {
 		refreshProgressDetail()
+		_ = taskstate.ReportStage(ctx, "subdomain:scanning", fmt.Sprintf("子域名收集 · 已完成 %d/%d 个域名", progressDetail.CompletedDomains, progressDetail.TotalDomains))
 		if !persistProgress {
 			return
 		}
@@ -552,6 +555,7 @@ func runScanTask(ctx context.Context, taskID string, req types.SubdomainOption, 
 	finalProgressDetail := progressDetail
 	mu.Unlock()
 
+	_ = taskstate.ReportStage(ctx, "complete", "扫描结束")
 	if persistProgress {
 		if err := UpdateTaskProgressWithDetail(taskID, 100, int(finalCurrentCount), int(finalTotalCount), int(finalResultCount), &finalProgressDetail); err != nil {
 			logger.Error("更新最终进度失败: %v", err)

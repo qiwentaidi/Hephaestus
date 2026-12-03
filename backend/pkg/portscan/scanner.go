@@ -922,6 +922,7 @@ func ExecuteCrackWithContext(ctx context.Context, taskID string, targets []strin
 	}
 
 	stageTracker.Record("crack:init", "密码暴破 · 准备字典")
+	_ = taskstate.ReportStage(ctx, "crack:init", "密码暴破 · 准备字典")
 	// 漏洞扫描结果回调
 	vulnCallback := func(vuln types.VulnerabilityInfo) {
 		// 设置任务ID
@@ -1009,7 +1010,9 @@ func ExecuteCrackWithContext(ctx context.Context, taskID string, targets []strin
 			progress = int(float64(completedTargets) / float64(totalTargets) * 100)
 		}
 		updateProgress(progress)
-		stageTracker.Record("crack:scanning", fmt.Sprintf("密码暴破 · 已完成 %d/%d 个目标", completedTargets, totalTargets))
+		crackLabel := fmt.Sprintf("密码暴破 · 已完成 %d/%d 个目标", completedTargets, totalTargets)
+		stageTracker.Record("crack:scanning", crackLabel)
+		_ = taskstate.ReportStage(ctx, "crack:scanning", crackLabel)
 		if !isAgentItemTask {
 			if err := checkpointAndPause(ctx, db, taskID, currentVersion, "crack:scanning", progress, map[string]interface{}{
 				"processedTargets": completedTargets,
@@ -1028,6 +1031,7 @@ func ExecuteCrackWithContext(ctx context.Context, taskID string, targets []strin
 	updateProgress(100)
 	if !isAgentItemTask {
 		stageTracker.Record("complete", "扫描结束")
+		_ = taskstate.ReportStage(ctx, "complete", "扫描结束")
 		if err := saveCheckpoint(db, taskID, currentVersion, "completed", 100, map[string]interface{}{
 			"processedTargets": completedTargets,
 			"totalTargets":     totalTargets,

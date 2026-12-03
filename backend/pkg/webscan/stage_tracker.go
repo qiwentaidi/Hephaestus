@@ -39,6 +39,7 @@ type stageTracker struct {
 	serial  uint64 // 事件版本号，每次变更递增，供刷新协程判断是否有新事件
 	floor   int    // 进度下限（单调递增，阶段事件驱动）
 	lastIdx map[string]int
+	report  func(stage, label string)
 }
 
 func newStageTracker() *stageTracker {
@@ -51,7 +52,6 @@ const maxStageEvents = 30
 // Record 记录一条阶段事件：同阶段去重（刷新时间戳，位置不变），并单调提升进度下限
 func (t *stageTracker) Record(stage, label string, minProgress int) {
 	t.mu.Lock()
-	defer t.mu.Unlock()
 
 	now := time.Now()
 	if idx, ok := t.lastIdx[stage]; ok {
@@ -69,6 +69,19 @@ func (t *stageTracker) Record(stage, label string, minProgress int) {
 	if minProgress > t.floor {
 		t.floor = minProgress
 	}
+	report := t.report
+	t.mu.Unlock()
+	if report != nil {
+		report(stage, label)
+	}
+}
+
+// SetReporter lets an agent worker publish stages without owning the task
+// checkpoint. Local scans leave it nil and persist through saveCheckpoint.
+func (t *stageTracker) SetReporter(report func(stage, label string)) {
+	t.mu.Lock()
+	t.report = report
+	t.mu.Unlock()
 }
 
 func (t *stageTracker) rebuildIndex() {
