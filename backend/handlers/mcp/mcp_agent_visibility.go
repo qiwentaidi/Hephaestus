@@ -332,10 +332,10 @@ func agentToolCatalog() ([]agentTool, error) {
 		tool.Available = toolruntime.Available(tool.Name)
 		items = append(items, tool)
 	}
-	// Match the AI capability page: JSScan tools are only exposed to a dialogue
-	// that explicitly references JSScan assets, so they are not part of the
-	// global visibility matrix.
-	for _, schema := range mcptools.RemoveJSScanTools(mcptools.NativeSchemas()) {
+	// JSScan tools are ordinary platform capabilities: they appear in the
+	// global visibility matrix and the per-role binding decides who can call
+	// them, exactly like every other native tool.
+	for _, schema := range mcptools.NativeSchemas() {
 		name := strings.TrimSpace(schema.Function.Name)
 		add(agentTool{Name: name, Title: name, Description: schema.Function.Description, Source: "platform", Enabled: globallyEnabled(name)})
 	}

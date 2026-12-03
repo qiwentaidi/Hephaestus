@@ -47,8 +47,8 @@ func TestListSystemToolsEnablesDefaultNativeCapabilities(t *testing.T) {
 		}
 	}
 	for _, name := range []string{"attack_surface_search_jsscan_resources", "attack_surface_create_jsscan_task"} {
-		if _, ok := enabled[name]; ok {
-			t.Fatalf("internal JSScan capability should be hidden: %#v", enabled)
+		if !enabled[name] {
+			t.Fatalf("JSScan capability %q should be listed and enabled: %#v", name, enabled)
 		}
 	}
 	if _, ok := enabled["execute-python-script"]; !ok {

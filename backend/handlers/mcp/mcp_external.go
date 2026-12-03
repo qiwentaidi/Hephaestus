@@ -67,10 +67,9 @@ func aiCapabilityCatalog() ([]gin.H, error) {
 	if err != nil {
 		return nil, err
 	}
-	// JSScan is intentionally not part of the global AI capability catalog.
-	// It is exposed to a dialogue only when that conversation contains an
-	// explicit user @-reference to JSScan assets.
-	native := mcptools.RemoveJSScanTools(mcptools.NativeSchemas())
+	// JSScan tools are ordinary platform capabilities: list them so operators
+	// can enable/disable them like every other tool.
+	native := mcptools.NativeSchemas()
 	native = append(native, pentest.BlackboardToolSchemas()...)
 	native = append(native, pentest.ToolOutputSchema())
 	seen := map[string]bool{}
@@ -224,11 +223,6 @@ func RefreshPentestTools(cfg *pentest.AgentLoopConfig) error {
 	allowed := nameSet(allowlist)
 	cfg.ToolAllowlist = allowlist
 	cfg.NativeTools = mcptools.NativeSchemas()
-	if !mcptools.ConversationHasJSScanAsset(cfg.Conversation.ID) {
-		cfg.NativeTools = mcptools.RemoveJSScanTools(cfg.NativeTools)
-	} else {
-		cfg.NativeTools = mcptools.RemoveJSScanCreateTool(cfg.NativeTools)
-	}
 	// Only advertise the MCP tools the role actually holds. The allowlist already
 	// covers enabled servers/tools and the per-role binding.
 	for _, tool := range mcptools.ExternalSchemas(servers) {

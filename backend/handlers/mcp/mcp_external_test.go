@@ -164,7 +164,7 @@ func TestAICapabilitySwitches(t *testing.T) {
 	for _, tool := range pentest.BuildAgentToolSchemasForConfig(cfg) {
 		names[tool.Function.Name] = true
 	}
-	if names["http-framework-test"] || names["Bash"] || names["attack_surface_create_jsscan_task"] || !names["dnslog"] {
+	if names["http-framework-test"] || names["Bash"] || !names["attack_surface_create_jsscan_task"] || !names["dnslog"] {
 		t.Fatalf("incorrect schemas: %v", names)
 	}
 	if mcptools.AuthorizeTool("Bash") == nil || mcptools.AuthorizeTool("http-framework-test") == nil || mcptools.AuthorizeTool("dnslog") != nil {
@@ -181,13 +181,7 @@ func TestAICapabilitySwitches(t *testing.T) {
 	for _, tool := range pentest.BuildAgentToolSchemasForConfig(cfg) {
 		names[tool.Function.Name] = true
 	}
-	if names["attack_surface_create_jsscan_task"] {
-		t.Fatal("JSScan creation should remain hidden")
-	}
 	for _, name := range pentest.DefaultPentestToolAllowlist() {
-		if mcptools.IsJSScanTool(name) {
-			continue
-		}
 		set(name, false)
 	}
 	set("dnslog", false)

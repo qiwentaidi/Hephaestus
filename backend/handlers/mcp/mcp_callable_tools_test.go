@@ -69,14 +69,11 @@ func TestCallableAIToolsMatchDialogueRuntime(t *testing.T) {
 		listed[item.Name] = item
 	}
 	for name := range available {
-		if mcptools.IsJSScanTool(name) {
-			continue
-		}
 		if listed[name].Name == "" {
 			t.Fatalf("dialogue tool missing from catalog: %s", name)
 		}
 	}
-	if listed["Bash"].Name != "" || listed["attack_surface_search_jsscan_vulnerabilities"].Name != "" || listed["dnslog"].Name == "" {
+	if listed["Bash"].Name != "" || listed["attack_surface_search_jsscan_vulnerabilities"].Name == "" || listed["dnslog"].Name == "" {
 		t.Fatalf("catalog ignored tool preferences: %+v", items)
 	}
 	for _, server := range servers[:2] {
