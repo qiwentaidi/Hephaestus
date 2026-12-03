@@ -764,7 +764,7 @@ export function CombinationTaskInline({
             portTimeout: 10,
             aliveDetection: true,
             ...DEFAULT_TCP_HEURISTIC_CONFIG,
-            tcpDiscoveryMode: "syn",
+            tcpDiscoveryMode: "connect",
             synRate: 3000,
           } as ModuleConfigMap[ModuleId]
         case "webscan":
