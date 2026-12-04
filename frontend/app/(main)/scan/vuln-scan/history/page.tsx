@@ -1,23 +1,21 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Card } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
-import { Fingerprint, Shield, Network, Eye, ArrowLeft, Globe, Server, TrendingUp, Layers, FolderTree, GitBranch, FileCode2, type LucideIcon } from 'lucide-react'
-import { fetchWithAuth } from '@/lib/api'
-import { cn } from '@/lib/utils'
 import {
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip as RechartsTooltip,
-  Legend,
-  ResponsiveContainer,
-} from 'recharts'
-import type { Props as LegendContentProps } from 'recharts/types/component/DefaultLegendContent'
+  AlertCircle,
+  ArrowLeft,
+  Clock3,
+  Download,
+  Eye,
+  Globe,
+  Layers,
+  Loader2,
+  RefreshCw,
+  Server,
+} from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import {
   Select,
   SelectContent,
@@ -25,443 +23,346 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { fetchWithAuth } from '@/lib/api'
+import { cn } from '@/lib/utils'
+import { saveBlobAsFile } from '@/lib/download'
+import { useI18n } from '@/lib/i18n'
+import toast from '@/lib/toast'
 import type { WebScanTask } from '../types'
 import { ScanType } from '../types'
-import { useI18n } from '@/lib/i18n'
-import { getStatusBadge } from '@/lib/status-badge'
+import { formatDateTime, formatDuration } from './format'
+import {
+  getFindingsTab,
+  getMetricValue,
+  getVersionDurationMs,
+  type HistoryMetricKey,
+} from './metrics'
+import { getStatusLabels } from './labels'
+import { MobileVersionReport } from './components/MobileVersionReport'
+import { VersionDetailCard } from './components/VersionDetailCard'
+import { VersionListCard } from './components/VersionListCard'
+import type { ScanVersion, VersionHistoryResponse } from './types'
 
-// 图表高度同时用于外层 div 和 ResponsiveContainer：Recharts 3 首帧尺寸为 -1，
-// 只传百分比宽高会触发 "width(-1) and height(-1)" 告警。
-const TREND_CHART_HEIGHT = 200
-
-interface ScanVersion {
-  version: number
-  status: string
-  progress: number
-  createdAt: string
-  completedAt?: string
-  fingerprintCount: number
-  portCount: number
-  dirResultCount?: number
-  subdomainCount?: number
-  vulnCount: number
-  webVulnCount?: number
-  jsVulnCount?: number
-  criticalCount: number
-  highCount: number
-  mediumCount: number
-  lowCount: number
-  infoCount: number
-  resultCount?: number
-}
-
-interface VersionHistoryResponse {
-  taskId: string
-  taskName: string
-  scanType: string
-  versions: ScanVersion[]
-}
-
-interface HistoryMetric {
-  key: string
-  label: string
-  value: number
-  icon: LucideIcon
-  stroke: string
-  fill: string
-}
-
-const metricMeta: Record<string, Omit<HistoryMetric, 'value'>> = {
-  fingerprint: {
-    key: 'fingerprint',
-    label: '指纹',
-    icon: Fingerprint,
-    stroke: '#3b82f6',
-    fill: 'url(#historyTrendBlue)',
-  },
-  port: {
-    key: 'port',
-    label: '端口',
-    icon: Network,
-    stroke: '#22c55e',
-    fill: 'url(#historyTrendGreen)',
-  },
-  directory: {
-    key: 'directory',
-    label: '目录',
-    icon: FolderTree,
-    stroke: '#06b6d4',
-    fill: 'url(#historyTrendCyan)',
-  },
-  subdomain: {
-    key: 'subdomain',
-    label: '子域名',
-    icon: GitBranch,
-    stroke: '#14b8a6',
-    fill: 'url(#historyTrendTeal)',
-  },
-  webVulnerability: {
-    key: 'webVulnerability',
-    label: 'Web 漏洞',
-    icon: Shield,
-    stroke: '#f97316',
-    fill: 'url(#historyTrendOrange)',
-  },
-  jsVulnerability: {
-    key: 'jsVulnerability',
-    label: 'JS 漏洞',
-    icon: FileCode2,
-    stroke: '#f97316',
-    fill: 'url(#historyTrendOrange)',
-  },
-  vulnerability: {
-    key: 'vulnerability',
-    label: '漏洞',
-    icon: Shield,
-    stroke: '#f97316',
-    fill: 'url(#historyTrendOrange)',
-  },
-}
-
-const getMetricMeta = (key: string, label?: string): Omit<HistoryMetric, 'value'> => {
-  return metricMeta[key] || {
-    key,
-    label: label || key,
-    icon: Layers,
-    stroke: '#8b5cf6',
-    fill: 'url(#historyTrendPurple)',
-  }
-}
+const CSV_METRIC_KEYS: HistoryMetricKey[] = [
+  'fingerprint',
+  'port',
+  'directory',
+  'subdomain',
+  'webVulnerability',
+  'jsVulnerability',
+]
 
 export default function ScanHistoryClient() {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const router = useRouter()
   const searchParams = useSearchParams()
   const taskId = searchParams?.get('taskId') || ''
 
   const [versions, setVersions] = useState<ScanVersion[]>([])
-  const [loading, setLoading] = useState(false)
-  const [taskName, setTaskName] = useState<string>('')
-  const [tasks, setTasks] = useState<WebScanTask[]>([])
+  const [taskName, setTaskName] = useState('')
+  const [scanType, setScanType] = useState('')
   const [currentTask, setCurrentTask] = useState<WebScanTask | null>(null)
-  const [hiddenTrendMetricKeys, setHiddenTrendMetricKeys] = useState<Set<string>>(() => new Set())
-  const taskStatusLabels = {
-    pending: t.vulnScan.statuses.pending,
-    running: t.vulnScan.statuses.running,
-    paused: t.vulnScan.statuses.paused,
-    recovering: t.vulnScan.statuses.recovering,
-    completed: t.vulnScan.statuses.completed,
-    failed: t.vulnScan.statuses.failed,
-    cancelled: t.vulnScan.statuses.cancelled,
-  }
+  const [tasks, setTasks] = useState<WebScanTask[]>([])
+  const [activeVersion, setActiveVersion] = useState<number | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState(false)
+  const [rescanning, setRescanning] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const loadedTaskIdRef = useRef<string | null>(null)
+  const loadRequestRef = useRef(0)
 
-  // 加载任务列表（用于任务选择器）
+  const sortedVersions = useMemo(
+    () => [...versions].sort((a, b) => a.version - b.version),
+    [versions],
+  )
+  const latestVersion = sortedVersions.length
+    ? sortedVersions[sortedVersions.length - 1]
+    : null
+
+  const active = useMemo(() => {
+    if (sortedVersions.length === 0) return null
+    return (
+      sortedVersions.find((version) => version.version === activeVersion) ||
+      sortedVersions[sortedVersions.length - 1]
+    )
+  }, [activeVersion, sortedVersions])
+
+  const previousVersion = useMemo(() => {
+    if (!active) return null
+    const index = sortedVersions.findIndex((version) => version.version === active.version)
+    return index > 0 ? sortedVersions[index - 1] : null
+  }, [active, sortedVersions])
+
+  const loadHistory = useCallback(async () => {
+    if (!taskId) return
+    const requestId = ++loadRequestRef.current
+    if (loadedTaskIdRef.current !== taskId) {
+      loadedTaskIdRef.current = taskId
+      setVersions([])
+      setTaskName('')
+      setScanType('')
+      setCurrentTask(null)
+      setActiveVersion(null)
+    }
+    setLoading(true)
+    setLoadError(false)
+
+    try {
+      const [historyResponse, taskResponse] = await Promise.all([
+        fetchWithAuth(`/api/v1/webscan/task/${taskId}/versions/history`),
+        fetchWithAuth(`/api/v1/webscan/task/${taskId}`),
+      ])
+
+      if (!historyResponse.ok) {
+        throw new Error(`HTTP ${historyResponse.status}`)
+      }
+
+      const historyPayload = await historyResponse.json()
+      if (!historyPayload.success || !historyPayload.data) {
+        throw new Error(historyPayload.error || 'invalid history payload')
+      }
+
+      if (requestId !== loadRequestRef.current) return
+
+      const data = historyPayload.data as VersionHistoryResponse
+      const nextVersions = data.versions || []
+      setTaskName(data.taskName || data.taskId)
+      setScanType(data.scanType || '')
+      setVersions(nextVersions)
+      setActiveVersion((current) => {
+        if (current !== null && nextVersions.some((version) => version.version === current)) {
+          return current
+        }
+        return nextVersions.length
+          ? Math.max(...nextVersions.map((version) => version.version))
+          : null
+      })
+
+      if (taskResponse.ok) {
+        try {
+          const taskPayload = await taskResponse.json()
+          if (requestId !== loadRequestRef.current) return
+          if (taskPayload.success && taskPayload.data) {
+            setCurrentTask(taskPayload.data as WebScanTask)
+          }
+        } catch {
+          if (requestId === loadRequestRef.current) setCurrentTask(null)
+        }
+      } else if (requestId === loadRequestRef.current) {
+        setCurrentTask(null)
+      }
+    } catch (error) {
+      if (requestId !== loadRequestRef.current) return
+      console.error('加载扫描历史失败:', error)
+      setLoadError(true)
+    } finally {
+      if (requestId === loadRequestRef.current) {
+        setLoading(false)
+      }
+    }
+  }, [taskId])
+
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial history load
+    void loadHistory()
+  }, [loadHistory])
+
+  useEffect(() => {
+    let cancelled = false
     const loadTasks = async () => {
       try {
         const response = await fetchWithAuth(`/api/v1/webscan/tasks?limit=50`)
-        if (response.ok) {
-          const data = await response.json()
-          if (data.success && data.data) {
-            setTasks(data.data.tasks || [])
-          }
+        if (!response.ok) return
+        const data = await response.json()
+        if (!cancelled && data.success && data.data) {
+          setTasks(data.data.tasks || [])
         }
       } catch (error) {
         console.error('Failed to load tasks:', error)
       }
     }
 
-    loadTasks()
-  }, [])
-
-  const fetchScanHistory = useCallback(async () => {
-    if (!taskId) return
-    // 使用新的一次性获取所有版本历史的接口
-    const response = await fetchWithAuth(`/api/v1/webscan/task/${taskId}/versions/history`)
-    if (!response.ok) throw new Error('获取任务版本历史失败')
-    const result = await response.json()
-    if (!result.success || !result.data) return null
-    return result.data as VersionHistoryResponse
-  }, [taskId])
-
-  const applyScanHistory = useCallback((data: VersionHistoryResponse) => {
-    setTaskName(data.taskName || data.taskId)
-    setVersions(data.versions || [])
-
-    // 设置当前任务信息
-    setCurrentTask({
-      id: data.taskId,
-      taskName: data.taskName,
-      scanType: data.scanType as any,
-      status: data.versions.length > 0 ? data.versions[data.versions.length - 1].status : 'unknown',
-      version: data.versions.length,
-    } as WebScanTask)
-  }, [])
-
-  const loadScanHistory = useCallback(async () => {
-    if (!taskId) return
-    setLoading(true)
-    try {
-      const data = await fetchScanHistory()
-      if (data) {
-        applyScanHistory(data)
-      }
-    } catch (error) {
-      console.error('加载扫描历史失败:', error)
-    } finally {
-      setLoading(false)
-    }
-  }, [applyScanHistory, fetchScanHistory, taskId])
-
-  useEffect(() => {
-    if (!taskId) {
-      return
-    }
-
-    let cancelled = false
-    const loadInitialScanHistory = async () => {
-      setLoading(true)
-      try {
-        const data = await fetchScanHistory()
-        if (cancelled || !data) return
-        applyScanHistory(data)
-      } catch (error) {
-        if (!cancelled) {
-          console.error('加载扫描历史失败:', error)
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false)
-        }
-      }
-    }
-
-    void loadInitialScanHistory()
-
+    void loadTasks()
     return () => {
       cancelled = true
     }
-  }, [applyScanHistory, fetchScanHistory, taskId])
+  }, [])
 
-  const handleViewVersionDetails = (version: number) => {
-    // 直接跳转到任务详情页面，带上version参数
-    const params = new URLSearchParams()
-    params.set('taskId', taskId)
-    params.set('version', String(version))
-    router.push(`/scan/vuln-scan/detail?${params.toString()}`)
-  }
+  const availableTasks = useMemo(
+    () =>
+      tasks
+        .filter((task) => task.id !== taskId)
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+    [tasks, taskId],
+  )
+
+  const statusLabels = getStatusLabels(t)
+  const displayTaskName = currentTask?.taskName || taskName || taskId
+  const findingsTab = getFindingsTab(scanType || currentTask?.scanType)
+  const canRescan =
+    !currentTask ||
+    ['completed', 'failed', 'cancelled'].includes(currentTask.status)
 
   const handleTaskChange = (newTaskId: string) => {
-    // 切换任务时跳转到新任务的历史页面
     const params = new URLSearchParams()
     params.set('taskId', newTaskId)
     router.push(`/scan/vuln-scan/history?${params.toString()}`)
   }
 
-  const toggleTrendMetric = useCallback((metricKey: string) => {
-    setHiddenTrendMetricKeys((current) => {
-      const next = new Set(current)
-      if (next.has(metricKey)) {
-        next.delete(metricKey)
-      } else {
-        next.add(metricKey)
-      }
-      return next
-    })
-  }, [])
+  const openDetail = useCallback(
+    (tab?: string) => {
+      if (!active) return
+      const params = new URLSearchParams()
+      params.set('taskId', taskId)
+      params.set('version', String(active.version))
+      if (tab) params.set('tab', tab)
+      router.push(`/scan/vuln-scan/detail?${params.toString()}`)
+    },
+    [active, router, taskId],
+  )
 
-  const renderTrendLegend = useCallback(({ payload }: LegendContentProps) => {
-    if (!payload?.length) return null
-
-    return (
-      <div className="flex items-center justify-center gap-4 pt-3 text-xs">
-        {payload.map((item) => {
-          const metricKey = typeof item.dataKey === 'string' ? item.dataKey : ''
-          const isHidden = metricKey ? hiddenTrendMetricKeys.has(metricKey) : false
-          const label = item.value || metricKey
-
-          return (
-            <button
-              key={String(item.dataKey || item.value)}
-              type="button"
-              className={cn(
-                'inline-flex h-6 items-center gap-1.5 rounded-sm px-1.5 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-                isHidden && 'opacity-45',
-              )}
-              aria-pressed={!isHidden}
-              aria-label={`${label}${isHidden ? '，当前已隐藏，点击显示' : '，当前已显示，点击隐藏'}`}
-              onClick={() => {
-                if (metricKey) toggleTrendMetric(metricKey)
-              }}
-            >
-              <span
-                className={cn('h-0 w-3 shrink-0 rounded-full border-t-2', isHidden && 'border-dashed')}
-                style={{ borderColor: item.color }}
-              />
-              <span className={cn(isHidden && 'line-through')}>{label}</span>
-            </button>
-          )
-        })}
-      </div>
-    )
-  }, [hiddenTrendMetricKeys, toggleTrendMetric])
-
-  // 获取可切换的任务列表（按创建时间倒序）
-  const availableTasks = tasks
-    .filter((t) => t.id !== taskId)
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-
-  const getStatusText = (status: string) => {
-    switch (status) {
-      case 'completed':
-        return t.vulnScan.statuses.completed
-      case 'failed':
-        return t.vulnScan.statuses.failed
-      case 'running':
-        return t.vulnScan.statuses.running
-      case 'paused':
-        return t.vulnScan.statuses.paused
-      case 'recovering':
-        return t.vulnScan.statuses.recovering
-      case 'cancelled':
-        return t.vulnScan.statuses.cancelled
-      case 'pending':
-        return t.vulnScan.statuses.pending
-      default:
-        return status
-    }
-  }
-
-  // 格式化日期函数
-  const formatDate = (dateString: string) => {
-    if (!dateString) return '-'
+  const handleRescan = async () => {
+    if (!taskId || rescanning || !canRescan) return
+    setRescanning(true)
     try {
-      const date = new Date(dateString)
-      return date.toLocaleString('zh-CN', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
+      const response = await fetchWithAuth(`/api/v1/webscan/task/${taskId}/start`, {
+        method: 'POST',
       })
-    } catch {
-      return dateString
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || '')
+      }
+      toast.success(t.vulnScan.messages.taskStarted)
+      setActiveVersion(null)
+      await loadHistory()
+    } catch (error) {
+      const message = error instanceof Error ? error.message : ''
+      toast.error(
+        message
+          ? `${t.vulnScan.messages.startTaskFailed}: ${message}`
+          : t.vulnScan.messages.startTaskFailed,
+      )
+    } finally {
+      setRescanning(false)
     }
   }
 
-  // 判断任务类型，用于决定显示哪些趋势指标
-  const scanType = currentTask?.scanType
-  const isCrackTask = scanType === ScanType.Crack
-  const isPortScanTask = scanType === ScanType.PortScan
-  const isWebScanTask = scanType === ScanType.WebScan
-  const isJsScanTask = scanType === ScanType.JsScan
-  const isDirScanTask = scanType === ScanType.DirScan
-  const isSubdomainTask = scanType === ScanType.Subdomain
-  const isCombinationTask = scanType === ScanType.Combination
+  const handleExport = async () => {
+    if (exporting || sortedVersions.length === 0) return
+    setExporting(true)
+    try {
+      const statusText = (status: string) =>
+        (statusLabels as Record<string, string | undefined>)[status] || status
+      const headers = [
+        t.vulnScan.history.versionLabel,
+        t.vulnScan.history.statusLabel,
+        t.vulnScan.history.startedAt,
+        t.vulnScan.history.completedAt,
+        t.vulnScan.history.duration,
+        t.vulnScan.history.progress,
+        t.vulnScan.history.resultCountLabel,
+        ...CSV_METRIC_KEYS.map((key) => t.vulnScan.history.metrics[key]),
+        t.vulnScan.severity.critical,
+        t.vulnScan.severity.high,
+        t.vulnScan.severity.medium,
+        t.vulnScan.severity.low,
+        t.vulnScan.severity.info,
+      ]
 
-  const getMetricValue = (version: ScanVersion, key: string) => {
-    switch (key) {
-      case 'fingerprint':
-        return version.fingerprintCount || 0
-      case 'port':
-        return version.portCount || 0
-      case 'directory':
-        return version.dirResultCount || 0
-      case 'subdomain':
-        return version.subdomainCount || 0
-      case 'webVulnerability':
-        return version.webVulnCount ?? version.vulnCount ?? 0
-      case 'jsVulnerability':
-        return version.jsVulnCount || 0
-      case 'vulnerability':
-        return version.vulnCount || 0
-      default:
-        return 0
+      const rows = sortedVersions.map((version) => [
+        version.version,
+        statusText(version.status),
+        formatDateTime(version.createdAt, language, 'full'),
+        version.completedAt ? formatDateTime(version.completedAt, language, 'full') : '',
+        formatDuration(
+          getVersionDurationMs(version),
+          t.vulnScan.history.durationFormat,
+        ) || '',
+        version.progress,
+        version.resultCount ?? '',
+        ...CSV_METRIC_KEYS.map((key) => getMetricValue(version, key)),
+        version.criticalCount || 0,
+        version.highCount || 0,
+        version.mediumCount || 0,
+        version.lowCount || 0,
+        version.infoCount || 0,
+      ])
+
+      const escapeCell = (value: string | number) => {
+        const text = String(value ?? '')
+        return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+      }
+      const csv = `\uFEFF${[headers, ...rows]
+        .map((row) => row.map(escapeCell).join(','))
+        .join('\r\n')}`
+      const safeName = (taskName || taskId).replace(/[\\/:*?"<>|\s]+/g, '-')
+      const filename = `${safeName}-scan-history.csv`
+      const result = await saveBlobAsFile(
+        new Blob([csv], { type: 'text/csv;charset=utf-8;' }),
+        filename,
+      )
+      if (result === 'saved') {
+        toast.success(t.vulnScan.history.exportSuccess)
+      }
+    } catch (error) {
+      console.error('导出扫描记录失败:', error)
+      toast.error(t.vulnScan.history.exportFailed)
+    } finally {
+      setExporting(false)
     }
   }
-
-  const getVersionMetrics = (version: ScanVersion): HistoryMetric[] => {
-    const metricKeys: string[] = []
-    if (isCombinationTask) {
-      metricKeys.push('fingerprint', 'port', 'directory', 'subdomain', 'webVulnerability', 'jsVulnerability')
-    } else {
-      if (isWebScanTask) metricKeys.push('fingerprint', 'webVulnerability')
-      if (isPortScanTask) metricKeys.push('port')
-      if (isCrackTask) metricKeys.push('port', 'webVulnerability')
-      if (isDirScanTask) metricKeys.push('directory')
-      if (isSubdomainTask) metricKeys.push('subdomain')
-      if (isJsScanTask) metricKeys.push('jsVulnerability')
-    }
-    if (metricKeys.length === 0) metricKeys.push('fingerprint', 'port', 'vulnerability')
-
-    return metricKeys.map((key) => ({
-      ...getMetricMeta(key),
-      value: getMetricValue(version, key),
-    }))
-  }
-
-  const sortedVersions = [...versions].sort((a, b) => a.version - b.version)
-  const latestVersion = sortedVersions[sortedVersions.length - 1]
-  const trendMetrics = latestVersion ? getVersionMetrics(latestVersion) : []
-  const trendData = sortedVersions.map((version) => {
-    const row: Record<string, string | number> = {
-      version: t.vulnScan.history.scanNumber.replace('{n}', String(version.version)),
-    }
-    trendMetrics.forEach((metric) => {
-      row[metric.key] = getMetricValue(version, metric.key)
-    })
-    return row
-  })
 
   if (!taskId) {
-    return <div className="p-6">{t.vulnScan.taskDetail.invalidTaskId}</div>
+    return (
+      <div className="p-6 text-sm text-muted-foreground">
+        {t.vulnScan.taskDetail.invalidTaskId}
+      </div>
+    )
   }
 
   return (
     <div className="flex h-full min-w-0 flex-col">
-      {/* 顶部栏 - 页头操作区 */}
-      <div className="border-b border-border bg-card p-4">
-        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-4">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => router.push('/scan/vuln-scan')}
-            >
-              <ArrowLeft className="w-4 h-4 mr-2" />
-              {t.vulnScan.backToList}
-            </Button>
-          </div>
-          <div className="flex min-w-0 items-center gap-3">
-            {/* 任务选择器 - 始终显示 */}
-            <Select
-              value={taskId || ''}
-              onValueChange={(value) => {
-                handleTaskChange(value)
-              }}
-            >
-              <SelectTrigger className="w-full min-w-0 sm:w-[300px] [&>span]:min-w-0 [&>span]:truncate">
-                <SelectValue>
-                  {currentTask?.taskName || taskName || taskId}
-                </SelectValue>
+      <header className="border-b border-border bg-card">
+        <div className="flex items-center gap-2 px-4 py-2 sm:px-6 xl:py-3">
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={t.vulnScan.backToList}
+            className="h-8 shrink-0 gap-1.5 px-2"
+            onClick={() => router.push('/scan/vuln-scan')}
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span className="hidden sm:inline">{t.vulnScan.backToList}</span>
+          </Button>
+          <h1 className="sr-only">{displayTaskName}</h1>
+
+          <div className="min-w-0 flex-1 xl:order-3 xl:w-[280px] xl:flex-none">
+            <Select value={taskId} onValueChange={handleTaskChange}>
+              <SelectTrigger
+                aria-label={`${t.vulnScan.history.switchTask}: ${displayTaskName}`}
+                className="h-9 w-full min-w-0 [&>span]:min-w-0 [&>span]:truncate"
+              >
+                <SelectValue>{displayTaskName}</SelectValue>
               </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={taskId || ''} disabled>
-                  {t.vulnScan.taskDetail.currentTask}: {currentTask?.taskName || taskName || taskId}
+              <SelectContent className="min-w-[280px]">
+                <SelectItem value={taskId} disabled>
+                  {t.vulnScan.taskDetail.currentTask}: {displayTaskName}
                 </SelectItem>
                 {availableTasks.map((task) => (
                   <SelectItem key={task.id} value={task.id}>
                     <div className="flex items-center gap-2">
                       {task.scanType === ScanType.Combination ? (
-                        <Layers className="w-3 h-3" />
+                        <Layers className="h-3 w-3" />
                       ) : task.scanType === ScanType.WebScan ? (
-                        <Globe className="w-3 h-3" />
+                        <Globe className="h-3 w-3" />
                       ) : (
-                        <Server className="w-3 h-3" />
+                        <Server className="h-3 w-3" />
                       )}
                       <span>
-                        {task.taskName || task.id} ({getStatusText(task.status)})
+                        {task.taskName || task.id} (
+                        {(statusLabels as Record<string, string>)[task.status] ||
+                          task.status}
+                        )
                       </span>
                     </div>
                   </SelectItem>
@@ -469,170 +370,278 @@ export default function ScanHistoryClient() {
               </SelectContent>
             </Select>
           </div>
-        </div>
-      </div>
 
-      {/* 内容区域 */}
-      <div className="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">
-        <div className="flex min-w-0 flex-col gap-4 sm:gap-6">
-          {/* 趋势图 */}
-          {versions.length > 1 && (
-            <Card className="min-w-0 flex-shrink-0 p-4 sm:p-6">
-              <div className="flex items-center gap-2 mb-4">
-                <TrendingUp className="w-5 h-5 text-primary" />
-                <h2 className="text-lg font-semibold">{t.vulnScan.history.trendTitle}</h2>
-              </div>
-              <div style={{ height: TREND_CHART_HEIGHT }}>
-                <ResponsiveContainer width="100%" height={TREND_CHART_HEIGHT}>
-                  <AreaChart data={trendData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="historyTrendBlue" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.45} />
-                        <stop offset="100%" stopColor="#3b82f6" stopOpacity={0} />
-                      </linearGradient>
-                      <linearGradient id="historyTrendGreen" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#22c55e" stopOpacity={0.45} />
-                        <stop offset="100%" stopColor="#22c55e" stopOpacity={0} />
-                      </linearGradient>
-                      <linearGradient id="historyTrendOrange" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#f97316" stopOpacity={0.45} />
-                        <stop offset="100%" stopColor="#f97316" stopOpacity={0} />
-                      </linearGradient>
-                      <linearGradient id="historyTrendCyan" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#06b6d4" stopOpacity={0.45} />
-                        <stop offset="100%" stopColor="#06b6d4" stopOpacity={0} />
-                      </linearGradient>
-                      <linearGradient id="historyTrendTeal" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#14b8a6" stopOpacity={0.45} />
-                        <stop offset="100%" stopColor="#14b8a6" stopOpacity={0} />
-                      </linearGradient>
-                      <linearGradient id="historyTrendPurple" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#8b5cf6" stopOpacity={0.45} />
-                        <stop offset="100%" stopColor="#8b5cf6" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" opacity={0.2} vertical={false} />
-                    <XAxis
-                      dataKey="version"
-                      tick={{ fontSize: 11 }}
-                      axisLine={false}
-                      tickLine={false}
-                    />
-                    <YAxis
-                      tick={{ fontSize: 11 }}
-                      axisLine={false}
-                      tickLine={false}
-                      allowDecimals={false}
-                    />
-                    <RechartsTooltip
-                      contentStyle={{
-                        backgroundColor: 'hsl(var(--popover))',
-                        border: '1px solid hsl(var(--border))',
-                        borderRadius: '8px',
-                        boxShadow: '0 4px 12px rgba(0,0,0,0.3)',
-                      }}
-                      itemStyle={{ color: 'hsl(var(--foreground))', fontSize: 12 }}
-                      labelStyle={{ color: 'hsl(var(--foreground))', fontWeight: 600, marginBottom: 4 }}
-                    />
-                    <Legend wrapperStyle={{ fontSize: 12 }} content={renderTrendLegend} />
-                    {trendMetrics.map((metric) => (
-                      <Area
-                        key={metric.key}
-                        type="monotone"
-                        dataKey={metric.key}
-                        name={metric.label}
-                        stroke={metric.stroke}
-                        strokeWidth={2}
-                        fill={metric.fill}
-                        hide={hiddenTrendMetricKeys.has(metric.key)}
-                      />
-                    ))}
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            </Card>
-          )}
-
-          {/* 扫描历史列表 */}
-          <div className="space-y-4">
-            {loading && versions.length === 0 ? (
-              <div className="text-center py-8 text-muted-foreground">{t.vulnScan.history.loading}</div>
-            ) : versions.length === 0 ? (
-              <div className="text-center py-8 text-muted-foreground">{t.vulnScan.history.noHistory}</div>
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label={t.vulnScan.history.exportRecords}
+            className="h-9 w-9 shrink-0 xl:hidden"
+            disabled={exporting || sortedVersions.length === 0}
+            onClick={handleExport}
+          >
+            {exporting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              [...versions].sort((a, b) => b.version - a.version).map((version) => {
-                const versionMetrics = getVersionMetrics(version)
-                return (
-                  <Card key={version.version} className="p-4">
-                    <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-0">
-                      <div className="w-full min-w-0 flex-1">
-                        <div className="flex items-center gap-3 mb-2">
-                          <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-start">
-                            <span className="font-semibold whitespace-nowrap">{t.vulnScan.history.scanNumber.replace('{n}', String(version.version))}</span>
-                            <div className="shrink-0 sm:ml-2">
-                              {getStatusBadge(version.status, taskStatusLabels)}
-                            </div>
-                          </div>
-                        </div>
+              <Download className="h-4 w-4" />
+            )}
+          </Button>
 
-                        <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 md:grid-cols-4 md:gap-4">
-                          {versionMetrics.map((metric) => {
-                            const Icon = metric.icon
-                            return (
-                              <div key={metric.key} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                                <span className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-sm text-muted-foreground">
-                                  <Icon className="h-4 w-4 shrink-0" />
-                                  {metric.label}:
-                                </span>
-                                <span className="min-w-0 break-all text-sm font-medium tabular-nums">{metric.value}</span>
-                              </div>
-                            )
-                          })}
-                          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className="whitespace-nowrap text-sm text-muted-foreground">{t.vulnScan.history.progress}:</span>
-                            <span className="text-sm font-medium tabular-nums">{version.progress}%</span>
-                          </div>
-                        </div>
+          <div className="hidden xl:order-2 xl:ml-auto xl:flex xl:items-center xl:gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={exporting || sortedVersions.length === 0}
+              onClick={handleExport}
+            >
+              {exporting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="h-4 w-4" />
+              )}
+              {t.vulnScan.history.exportRecords}
+            </Button>
+            <Button
+              size="sm"
+              disabled={rescanning || !canRescan}
+              title={canRescan ? undefined : t.vulnScan.history.reScanDisabled}
+              onClick={handleRescan}
+            >
+              <RefreshCw className={cnSpinner(rescanning)} />
+              {t.vulnScan.history.reScan}
+            </Button>
+          </div>
+        </div>
+      </header>
 
-                        {version.vulnCount > 0 && (
-                          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
-                            {version.criticalCount > 0 && (
-                              <span className="text-xs text-red-400">{t.vulnScan.severity.critical}: {version.criticalCount}</span>
-                            )}
-                            {version.highCount > 0 && (
-                              <span className="text-xs text-orange-400">{t.vulnScan.severity.high}: {version.highCount}</span>
-                            )}
-                            {version.mediumCount > 0 && (
-                              <span className="text-xs text-yellow-400">{t.vulnScan.severity.medium}: {version.mediumCount}</span>
-                            )}
-                          </div>
-                        )}
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+        <div className="px-4 py-3 xl:hidden">
+          {loading && sortedVersions.length === 0 ? (
+            <div className="flex flex-col gap-3">
+              <div className="h-[220px] animate-pulse rounded-xl border border-border bg-muted/20" />
+              <div className="h-[250px] animate-pulse rounded-xl border border-border bg-muted/20" />
+              <div className="h-[140px] animate-pulse rounded-xl border border-border bg-muted/20" />
+            </div>
+          ) : loadError ? (
+            <Card className="flex flex-col items-center justify-center gap-3 p-8">
+              <AlertCircle className="h-6 w-6 text-muted-foreground" />
+              <p className="text-sm text-muted-foreground">
+                {t.vulnScan.history.loadFailed}
+              </p>
+              <Button variant="outline" size="sm" onClick={() => void loadHistory()}>
+                {t.vulnScan.history.retry}
+              </Button>
+            </Card>
+          ) : sortedVersions.length === 0 ? (
+            <Card className="flex flex-col items-center justify-center gap-3 p-8">
+              <Clock3 className="h-6 w-6 text-muted-foreground" />
+              <p className="text-sm text-muted-foreground">{t.vulnScan.history.noHistory}</p>
+              <Button size="sm" disabled={rescanning || !canRescan} onClick={handleRescan}>
+                <RefreshCw className={cnSpinner(rescanning)} />
+                {t.vulnScan.history.reScan}
+              </Button>
+            </Card>
+          ) : (
+            <>
+              {sortedVersions.length > 1 ? (
+                <div className="sticky top-0 z-10 -mx-4 mb-2 border-b border-border/60 bg-background/95 px-4 pb-2 pt-1 backdrop-blur">
+                  <MobileVersionSwitcher
+                    activeVersion={active?.version ?? null}
+                    onSelect={setActiveVersion}
+                    versions={sortedVersions}
+                  />
+                </div>
+              ) : null}
+              {active ? (
+                <MobileVersionReport
+                  isLatest={active.version === latestVersion?.version}
+                  onViewFindings={
+                    findingsTab ? () => openDetail(findingsTab) : undefined
+                  }
+                  previousVersion={previousVersion}
+                  scanType={scanType || currentTask?.scanType}
+                  version={active}
+                />
+              ) : null}
+            </>
+          )}
+        </div>
 
-                        <div className="mt-3 flex flex-col gap-1.5 text-xs text-muted-foreground sm:mt-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4 sm:gap-y-1">
-                          <span>{t.vulnScan.history.created}: {formatDate(version.createdAt)}</span>
-                          {version.completedAt && (
-                            <span>{t.vulnScan.history.completed}: {formatDate(version.completedAt)}</span>
-                          )}
-                        </div>
-                      </div>
-
-                      <Button
-                        variant="default"
-                        size="sm"
-                        onClick={() => handleViewVersionDetails(version.version)}
-                        className="h-11 w-full shrink-0 sm:ml-4 sm:h-8 sm:w-auto"
-                      >
-                        <Eye className="w-4 h-4 mr-1" />
-                        {t.vulnScan.history.viewDetail}
-                      </Button>
-                    </div>
-                  </Card>
-                )
-              })
+        <div className="hidden p-6 xl:block">
+          <div className="mx-auto flex min-h-full w-full max-w-[1680px] flex-col">
+            {loading && sortedVersions.length === 0 ? (
+              <div className="grid flex-1 grid-cols-1 gap-4 xl:grid-cols-[300px_minmax(0,1fr)] xl:gap-5">
+                <Card className="h-[420px] animate-pulse bg-muted/30 p-0" />
+                <Card className="h-[720px] animate-pulse bg-muted/30 p-0" />
+              </div>
+            ) : loadError ? (
+              <Card className="flex flex-col items-center justify-center gap-3 p-10">
+                <AlertCircle className="h-6 w-6 text-muted-foreground" />
+                <p className="text-sm text-muted-foreground">
+                  {t.vulnScan.history.loadFailed}
+                </p>
+                <Button variant="outline" size="sm" onClick={() => void loadHistory()}>
+                  {t.vulnScan.history.retry}
+                </Button>
+              </Card>
+            ) : sortedVersions.length === 0 ? (
+              <Card className="flex flex-1 flex-col items-center justify-center gap-3 p-10">
+                <Clock3 className="h-6 w-6 text-muted-foreground" />
+                <p className="text-sm text-muted-foreground">{t.vulnScan.history.noHistory}</p>
+                <Button size="sm" disabled={rescanning || !canRescan} onClick={handleRescan}>
+                  <RefreshCw className={cnSpinner(rescanning)} />
+                  {t.vulnScan.history.reScan}
+                </Button>
+              </Card>
+            ) : (
+              <div className="grid min-h-0 flex-1 grid-cols-1 items-start gap-4 xl:grid-cols-[300px_minmax(0,1fr)] xl:gap-5">
+                <VersionListCard
+                  activeVersion={active?.version ?? null}
+                  currentTask={currentTask}
+                  latestVersion={latestVersion?.version ?? null}
+                  onSelect={setActiveVersion}
+                  scanType={scanType || currentTask?.scanType}
+                  taskId={taskId}
+                  versions={sortedVersions}
+                />
+                {active ? (
+                  <VersionDetailCard
+                    isLatest={active.version === latestVersion?.version}
+                    onViewDetail={() => openDetail()}
+                    onViewFindings={
+                      findingsTab ? () => openDetail(findingsTab) : undefined
+                    }
+                    previousVersion={previousVersion}
+                    scanType={scanType || currentTask?.scanType}
+                    version={active}
+                  />
+                ) : null}
+              </div>
             )}
           </div>
         </div>
       </div>
+
+      {sortedVersions.length > 0 ? (
+        <div className="flex shrink-0 gap-2 border-t border-border bg-card px-4 py-3 xl:hidden">
+          <Button
+            variant="outline"
+            className="h-11 flex-1"
+            disabled={rescanning || !canRescan}
+            title={canRescan ? undefined : t.vulnScan.history.reScanDisabled}
+            onClick={handleRescan}
+          >
+            <RefreshCw className={cnSpinner(rescanning)} />
+            {t.vulnScan.history.reScan}
+          </Button>
+          <Button
+            className="h-11 flex-[1.35]"
+            disabled={!active}
+            onClick={() => openDetail()}
+          >
+            <Eye className="h-4 w-4" />
+            {t.vulnScan.history.viewDetail}
+          </Button>
+        </div>
+      ) : null}
     </div>
   )
+}
+
+function MobileVersionSwitcher({
+  activeVersion,
+  onSelect,
+  versions,
+}: {
+  activeVersion: number | null
+  onSelect: (version: number) => void
+  versions: ScanVersion[]
+}) {
+  const { t } = useI18n()
+  const statusLabels = getStatusLabels(t)
+  if (versions.length <= 1) return null
+
+  if (versions.length > 3) {
+    const current =
+      versions.find((version) => version.version === activeVersion) ||
+      versions[versions.length - 1]
+    return (
+      <div>
+        <Select
+          value={String(current.version)}
+          onValueChange={(value) => onSelect(Number(value))}
+        >
+          <SelectTrigger
+            aria-label={t.vulnScan.history.versions}
+            className="h-9 w-full min-w-0 [&>span]:min-w-0 [&>span]:truncate"
+          >
+            <SelectValue>
+              {t.vulnScan.history.scanNumber.replace('{n}', String(current.version))}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {[...versions].reverse().map((version) => (
+              <SelectItem key={version.version} value={String(version.version)}>
+                <div className="flex items-center gap-2">
+                  <span>
+                    {t.vulnScan.history.scanNumber.replace(
+                      '{n}',
+                      String(version.version),
+                    )}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground">
+                    {(statusLabels as Record<string, string>)[version.status] ||
+                      version.status}
+                  </span>
+                </div>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex gap-[3px] rounded-[10px] bg-muted p-[3px]">
+      {[...versions].reverse().map((version) => {
+        const active = version.version === activeVersion
+        const dot =
+          version.status === 'completed'
+            ? 'bg-tone-green'
+            : version.status === 'failed'
+              ? 'bg-tone-red'
+              : version.status === 'paused'
+                ? 'bg-tone-amber'
+                : version.status === 'cancelled'
+                  ? 'bg-muted-foreground/40'
+                  : 'bg-primary'
+        return (
+          <button
+            key={version.version}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onSelect(version.version)}
+            className={cn(
+              'flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg text-xs transition-colors',
+              active
+                ? 'bg-card font-semibold text-foreground shadow-sm'
+                : 'text-muted-foreground',
+            )}
+          >
+            <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dot)} />
+            <span>
+              {t.vulnScan.history.scanNumber.replace('{n}', String(version.version))}
+            </span>
+            <span className="text-[10px] font-normal text-muted-foreground">
+              {(statusLabels as Record<string, string>)[version.status] || version.status}
+            </span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function cnSpinner(spinning: boolean) {
+  return cn('h-4 w-4', spinning && 'animate-spin')
 }
