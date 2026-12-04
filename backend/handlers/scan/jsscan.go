@@ -340,6 +340,35 @@ type updateJSScanVulnerabilityDisposalStatusRequest struct {
 	DisposalStatus string `json:"disposalStatus"`
 }
 
+// findJSScanVulnerability builds the lookup statement for one JS scan finding.
+// Callers must not reuse the returned statement for a write: GORM keeps the
+// SELECT's FROM clause on the statement, and an UPDATE built on top of it turns
+// into `UPDATE x ... FROM x`, which PostgreSQL rejects with SQLSTATE 42712
+// (table name specified more than once).
+func findJSScanVulnerability(db *gorm.DB, taskID, vulnID string, version int) *gorm.DB {
+	query := db.Model(&database.VulnScanJSVulnerability{}).Where("task_id = ? AND id = ?", taskID, vulnID)
+	if version > 0 {
+		query = query.Where("version = ?", version)
+	}
+	return query
+}
+
+// updateJSScanVulnerabilityDisposalStatus writes the disposal status with a
+// fresh statement, never by extending a lookup chain (see findJSScanVulnerability).
+func updateJSScanVulnerabilityDisposalStatus(db *gorm.DB, vuln *database.VulnScanJSVulnerability, status string) error {
+	if vuln == nil || strings.TrimSpace(vuln.ID) == "" {
+		return gorm.ErrRecordNotFound
+	}
+	update := db.Model(&database.VulnScanJSVulnerability{}).Where("id = ?", vuln.ID)
+	if taskID := strings.TrimSpace(vuln.TaskID); taskID != "" {
+		update = update.Where("task_id = ?", taskID)
+	}
+	if vuln.Version > 0 {
+		update = update.Where("version = ?", vuln.Version)
+	}
+	return update.Update("disposal_status", status).Error
+}
+
 func UpdateJSScanVulnerabilityDisposalStatusHandler(c *gin.Context) {
 	db, err := database.GetDB()
 	if err != nil {
@@ -382,13 +411,8 @@ func UpdateJSScanVulnerabilityDisposalStatusHandler(c *gin.Context) {
 		return
 	}
 
-	query := db.Model(&database.VulnScanJSVulnerability{}).Where("task_id = ? AND id = ?", taskID, vulnID)
-	if req.Version > 0 {
-		query = query.Where("version = ?", req.Version)
-	}
-
 	var vuln database.VulnScanJSVulnerability
-	if err := query.First(&vuln).Error; err != nil {
+	if err := findJSScanVulnerability(db, taskID, vulnID, req.Version).First(&vuln).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{
 				"success": false,
@@ -403,7 +427,7 @@ func UpdateJSScanVulnerabilityDisposalStatusHandler(c *gin.Context) {
 		return
 	}
 
-	if err := query.Update("disposal_status", status).Error; err != nil {
+	if err := updateJSScanVulnerabilityDisposalStatus(db, &vuln, status); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"success": false,
 			"error":   "更新漏洞处置状态失败: " + err.Error(),
