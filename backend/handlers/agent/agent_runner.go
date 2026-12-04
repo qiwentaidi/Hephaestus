@@ -57,3 +57,8 @@ func EnsureAgentTaskItems(db *gorm.DB, task *database.VulnScanTask) error {
 func ResetAgentTaskItems(db *gorm.DB, task *database.VulnScanTask) error {
 	return agentruntime.ResetAgentTaskItems(db, task)
 }
+
+// ResetAgentBatchTaskItem queues one batch item for the whole target list.
+func ResetAgentBatchTaskItem(db *gorm.DB, task *database.VulnScanTask) error {
+	return agentruntime.ResetAgentBatchTaskItem(db, task)
+}

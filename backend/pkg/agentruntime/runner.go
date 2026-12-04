@@ -264,17 +264,13 @@ func EnsureAgentTaskItems(db *gorm.DB, task *database.VulnScanTask) error {
 		return nil
 	}
 
-	var targets []string
-	if err := json.Unmarshal([]byte(task.Targets), &targets); err != nil {
-		return fmt.Errorf("解析任务目标失败: %w", err)
+	targets, err := decodeTaskTargets(task.Targets)
+	if err != nil {
+		return err
 	}
 	now := time.Now()
 	items := make([]database.VulnScanTaskItem, 0, len(targets))
 	for _, target := range targets {
-		target = strings.TrimSpace(target)
-		if target == "" {
-			continue
-		}
 		items = append(items, database.VulnScanTaskItem{
 			TaskID:     task.ID,
 			Version:    task.Version,
@@ -316,6 +312,101 @@ func ResetAgentTaskItems(db *gorm.DB, task *database.VulnScanTask) error {
 		return err
 	}
 	return EnsureAgentTaskItems(db, task)
+}
+
+// EnsureAgentBatchTaskItem creates one work item that carries the task's whole
+// target set. Combination modules use it so a module keeps its batch semantics
+// on the worker queue: one fingerprint/nuclei pass over the module targets
+// instead of one pipeline run per target. The claim payload already exposes the
+// expanded target list, so distributed workers need no protocol change.
+func EnsureAgentBatchTaskItem(db *gorm.DB, task *database.VulnScanTask) error {
+	if db == nil || task == nil {
+		return fmt.Errorf("任务不能为空")
+	}
+	if !usesWorkerScanQueue(db, task.ScanMode) {
+		return nil
+	}
+
+	var existing int64
+	if err := db.Model(&database.VulnScanTaskItem{}).
+		Where("task_id = ? AND version = ?", task.ID, task.Version).
+		Count(&existing).Error; err != nil {
+		return err
+	}
+	if existing > 0 {
+		return nil
+	}
+
+	targets, err := decodeTaskTargets(task.Targets)
+	if err != nil {
+		return err
+	}
+	if len(targets) == 0 {
+		return fmt.Errorf("任务目标为空")
+	}
+	encoded, err := json.Marshal(targets)
+	if err != nil {
+		return fmt.Errorf("编码任务目标失败: %w", err)
+	}
+	now := time.Now()
+	item := database.VulnScanTaskItem{
+		TaskID:     task.ID,
+		Version:    task.Version,
+		ScanType:   strings.ToLower(strings.TrimSpace(task.ScanType)),
+		Target:     targets[0],
+		Targets:    string(encoded),
+		Status:     "pending",
+		MaxRetries: defaultTaskItemMaxRetries,
+		CreatedAt:  now,
+		UpdatedAt:  now,
+	}
+	// total_count stays the number of scan targets, not the number of items, so
+	// the task keeps reporting the workload size the user submitted.
+	return db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&item).Error; err != nil {
+			return err
+		}
+		return tx.Model(&database.VulnScanTask{}).
+			Where("id = ? AND version = ?", task.ID, task.Version).
+			Updates(map[string]interface{}{
+				"total_count": len(targets),
+				"updated_at":  now,
+			}).Error
+	})
+}
+
+// ResetAgentBatchTaskItem replaces any queued work with a single batch item.
+// The caller is responsible for providing the module target list in task.Targets.
+func ResetAgentBatchTaskItem(db *gorm.DB, task *database.VulnScanTask) error {
+	if db == nil || task == nil {
+		return fmt.Errorf("任务不能为空")
+	}
+	if !usesWorkerScanQueue(db, task.ScanMode) {
+		return nil
+	}
+	if err := db.Where("task_id = ? AND version = ?", task.ID, task.Version).
+		Delete(&database.VulnScanTaskItem{}).Error; err != nil {
+		return err
+	}
+	return EnsureAgentBatchTaskItem(db, task)
+}
+
+// decodeTaskTargets parses the JSON target list stored on a scan task and drops
+// blank entries so an empty payload is treated as an error by the callers.
+func decodeTaskTargets(raw string) ([]string, error) {
+	var targets []string
+	if err := json.Unmarshal([]byte(raw), &targets); err != nil {
+		return nil, fmt.Errorf("解析任务目标失败: %w", err)
+	}
+	out := make([]string, 0, len(targets))
+	for _, target := range targets {
+		target = strings.TrimSpace(target)
+		if target == "" {
+			continue
+		}
+		out = append(out, target)
+	}
+	return out, nil
 }
 
 func ensureNextPendingAgentTaskItems(db *gorm.DB, agentID string, supportedTypes []string) (bool, error) {
@@ -387,6 +478,7 @@ func claimNextAgentTaskWithDB(db *gorm.DB, node database.ScanAgentNode, supporte
 		Generation int64
 		ScanType   string
 		Target     string
+		Targets    string
 		Config     string
 	}
 	var claimed claimedItem
@@ -413,7 +505,7 @@ func claimNextAgentTaskWithDB(db *gorm.DB, node database.ScanAgentNode, supporte
 				}
 			}
 			query := tx.Table("vul_scan_task_item AS item").
-				Select("item.id AS item_id, task.id AS task_id, task.version, task.task_name, item.scan_type, item.target, task.config, item.worker_generation AS generation").
+				Select("item.id AS item_id, task.id AS task_id, task.version, task.task_name, item.scan_type, item.target, item.targets, task.config, item.worker_generation AS generation").
 				Joins("JOIN vul_scan_task AS task ON task.id = item.task_id AND task.version = item.version").
 				Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
 				Where("task.scan_mode IN ?", workerScanModes(tx, agentID)).
@@ -536,9 +628,35 @@ func claimNextAgentTaskWithDB(db *gorm.DB, node database.ScanAgentNode, supporte
 		AgentID:    agentID,
 		TaskName:   claimed.TaskName,
 		ScanType:   claimed.ScanType,
-		Targets:    []string{claimed.Target},
+		Targets:    claimTargets(claimed.Target, claimed.Targets),
 		Config:     config,
 	}, nil
+}
+
+// claimTargets expands a batch item back into its target list. Legacy rows only
+// carry Target; a malformed batch payload degrades to that single target so a
+// worker never silently scans nothing.
+func claimTargets(target, encoded string) []string {
+	target = strings.TrimSpace(target)
+	encoded = strings.TrimSpace(encoded)
+	if encoded == "" {
+		return []string{target}
+	}
+	var batch []string
+	if err := json.Unmarshal([]byte(encoded), &batch); err != nil {
+		logger.Warning("[agent] 分片批量目标解析失败，按单目标执行: %v", err)
+		return []string{target}
+	}
+	targets := make([]string, 0, len(batch))
+	for _, item := range batch {
+		if item = strings.TrimSpace(item); item != "" {
+			targets = append(targets, item)
+		}
+	}
+	if len(targets) == 0 {
+		return []string{target}
+	}
+	return targets
 }
 
 func ClaimPendingAgentCommands(agentID string, limit int) ([]CommandPayload, error) {
@@ -721,9 +839,16 @@ func AggregateAgentTaskProgress(db *gorm.DB, taskID string, version int) error {
 			}
 		}
 		if combination {
+			// A batch module has a single item, so "every item failed" means the
+			// module itself failed. Reporting it as completed would silently
+			// finish the combination step without any scan results.
+			allFailed := terminal >= total && failed > 0 && completed == 0
 			stage := current.StepModule + ":agent"
 			if terminal >= total {
 				stage = current.StepModule + ":completed"
+			}
+			if allFailed {
+				stage = current.StepModule + ":failed"
 			}
 			meta := map[string]interface{}{
 				"totalCount": total, "currentCount": terminal, "errorCount": failed,
@@ -731,7 +856,20 @@ func AggregateAgentTaskProgress(db *gorm.DB, taskID string, version int) error {
 			if finalCheckpoint != nil {
 				meta["stageEvents"] = finalCheckpoint.Meta["stageEvents"]
 			}
-			return taskstate.SaveCombinationCheckpoint(db, taskID, version, current.StepModule, stage, progress, meta)
+			if err := taskstate.SaveCombinationCheckpoint(db, taskID, version, current.StepModule, stage, progress, meta); err != nil {
+				return err
+			}
+			if !allFailed {
+				return nil
+			}
+			return db.Model(&database.VulnScanTask{}).
+				Where("id = ? AND version = ?", taskID, version).
+				Updates(map[string]interface{}{
+					"status":       "failed",
+					"error_msg":    fmt.Sprintf("模块 %s 全部 %d 个分片执行失败", current.StepModule, failed),
+					"completed_at": &now,
+					"updated_at":   now,
+				}).Error
 		}
 
 		updates := map[string]interface{}{

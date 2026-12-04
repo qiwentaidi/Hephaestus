@@ -473,7 +473,9 @@ func ExecuteLocalScanWithContext(ctx context.Context, taskID string, targets []s
 		}
 
 		// 提取所有目标和标签
-		fpm, wafTargets := loadFingerprintScanContext(db, taskID, currentVersion, options.Target)
+		// A worker item owns only its own targets: other items of the same task
+		// may have stored fingerprints for URLs this item must not rescan.
+		fpm, wafTargets := loadFingerprintScanContext(db, taskID, currentVersion, options.Target, isAgentItemTask)
 		if len(fpm) == 0 && engine != nil {
 			fpm = engine.URLWithFingerprintMap()
 		}
@@ -1220,7 +1222,12 @@ func saveFingerprintResult(db *gorm.DB, taskID string, version int, result types
 	}
 }
 
-func loadFingerprintScanContext(db *gorm.DB, taskID string, version int, inputTargets []string) (map[string][]string, map[string]types.Tag) {
+// loadFingerprintScanContext merges stored fingerprint rows into the nuclei
+// target plan. When restrictToInputTargets is set (worker item runs), rows that
+// belong to other items of the same task/version are ignored: without the
+// filter every item rescans all previously fingerprinted targets of the task,
+// which turns a task into a quadratic amount of nuclei work.
+func loadFingerprintScanContext(db *gorm.DB, taskID string, version int, inputTargets []string, restrictToInputTargets bool) (map[string][]string, map[string]types.Tag) {
 	var rows []database.FingerprintInfo
 	if err := db.Where("task_id = ? AND version = ?", taskID, version).Find(&rows).Error; err != nil {
 		logger.Warning("加载已保存指纹结果失败: %v", err)
@@ -1230,8 +1237,15 @@ func loadFingerprintScanContext(db *gorm.DB, taskID string, version int, inputTa
 	result := make(map[string][]string, len(rows))
 	wafTargets := make(map[string]types.Tag, len(rows))
 	targetMatcher := buildUserTargetMatcher(inputTargets)
+	var allowedHosts map[string]struct{}
+	if restrictToInputTargets {
+		allowedHosts = inputTargetHosts(inputTargets)
+	}
 	for _, row := range rows {
 		if strings.TrimSpace(row.URL) == "" {
+			continue
+		}
+		if allowedHosts != nil && !fingerprintRowHostAllowed(row, allowedHosts) {
 			continue
 		}
 		var tags []string
@@ -1252,6 +1266,50 @@ func loadFingerprintScanContext(db *gorm.DB, taskID string, version int, inputTa
 		}
 	}
 	return result, wafTargets
+}
+
+// inputTargetHosts normalizes the hosts of a run's input targets. Host-level
+// scoping keeps redirect-discovered URLs of the same host (e.g. http:80 ->
+// https:443) in the item while excluding unrelated targets of the task.
+func inputTargetHosts(inputTargets []string) map[string]struct{} {
+	hosts := make(map[string]struct{}, len(inputTargets))
+	for _, target := range inputTargets {
+		raw := strings.TrimSpace(target)
+		if raw == "" {
+			continue
+		}
+		if !strings.Contains(raw, "://") {
+			raw = "http://" + raw
+		}
+		parsed, err := url.Parse(raw)
+		if err != nil || parsed.Hostname() == "" {
+			continue
+		}
+		hosts[strings.ToLower(parsed.Hostname())] = struct{}{}
+	}
+	return hosts
+}
+
+func fingerprintRowHostAllowed(row database.FingerprintInfo, allowed map[string]struct{}) bool {
+	if len(allowed) == 0 {
+		return false
+	}
+	host := ""
+	if parsed, err := url.Parse(strings.TrimSpace(row.URL)); err == nil {
+		host = parsed.Hostname()
+	}
+	if host == "" {
+		host = strings.TrimSpace(row.Host)
+		if trimmed, _, err := net.SplitHostPort(host); err == nil {
+			host = trimmed
+		}
+	}
+	host = strings.ToLower(strings.Trim(strings.TrimSpace(host), "[]"))
+	if host == "" {
+		return false
+	}
+	_, ok := allowed[host]
+	return ok
 }
 
 func isWAFAssetTag(tag types.Tag) bool {

@@ -36,12 +36,16 @@ func dispatchCombinationModuleToAgent(
 		"worker_agent_id":   "",
 		"lease_expires_at":  nil,
 		"targets":           string(targetsJSON),
+		"total_count":       len(targets),
 		"config":            string(configJSON),
-		"status":            "pending",
-		"error_msg":         "",
-		"step_index":        nodeIndex + 1,
-		"step_module":       node.ModuleID,
-		"updated_at":        now,
+		// Keep the parent running while the module item waits in the queue:
+		// the worker claim defers tasks that only have a scan_schedule row
+		// until they are running, which would stall a scheduled combination.
+		"status":      "running",
+		"error_msg":   "",
+		"step_index":  nodeIndex + 1,
+		"step_module": node.ModuleID,
+		"updated_at":  now,
 	}
 	if parentTask.StartedAt == nil {
 		updates["started_at"] = &now
@@ -71,7 +75,10 @@ func dispatchCombinationModuleToAgent(
 		if err := tx.Model(&database.VulnScanTask{}).Where("id = ? AND version = ?", parentTask.ID, parentTask.Version).Updates(updates).Error; err != nil {
 			return err
 		}
-		return agent.ResetAgentTaskItems(tx, &itemTask)
+		// Combination modules keep batch semantics: one work item for the whole
+		// module target list. Splitting them per target made every item reload
+		// the task fingerprint set and rescan other items' targets.
+		return agent.ResetAgentBatchTaskItem(tx, &itemTask)
 	}); err != nil {
 		return fmt.Errorf("下发组合任务模块到 Agent 失败: %w", err)
 	}
@@ -105,8 +112,15 @@ func dispatchCombinationModuleToAgent(
 			if err := db.Select("status", "error_msg", "checkpoint_json").Where("id = ? AND version = ?", parentTask.ID, parentTask.Version).First(&current).Error; err != nil {
 				return fmt.Errorf("轮询组合任务模块状态失败: %w", err)
 			}
-			if taskstate.ScanCheckpoint(current, node.ModuleID, true).Stage == node.ModuleID+":completed" {
+			checkpoint := taskstate.ScanCheckpoint(current, node.ModuleID, true)
+			switch checkpoint.Stage {
+			case node.ModuleID + ":completed":
 				return nil
+			case node.ModuleID + ":failed":
+				if strings.TrimSpace(current.ErrorMsg) == "" {
+					return fmt.Errorf("模块 %s 执行失败", node.ModuleID)
+				}
+				return errors.New(current.ErrorMsg)
 			}
 			switch strings.ToLower(strings.TrimSpace(current.Status)) {
 			case "completed":

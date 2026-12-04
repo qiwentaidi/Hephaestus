@@ -1098,6 +1098,9 @@ func (VulnScanTask) TableName() string {
 }
 
 // VulnScanTaskItem is the target-level work unit used by distributed Agent scans.
+// A batch item stores its complete target list in Targets (JSON array) and keeps
+// Target as the first target for display/search; combination modules use batch
+// items so one module stays one unit of work instead of one item per target.
 type VulnScanTaskItem struct {
 	WorkerGeneration int64      `gorm:"column:worker_generation;default:0" json:"workerGeneration"`
 	ID               uint       `gorm:"primaryKey;autoIncrement" json:"id"`
@@ -1105,6 +1108,7 @@ type VulnScanTaskItem struct {
 	Version          int        `gorm:"column:version;default:1;not null;index:idx_vul_scan_task_item_task_version,priority:2" json:"version"`
 	ScanType         string     `gorm:"column:scan_type;type:varchar(50);default:'webscan';index" json:"scanType"`
 	Target           string     `gorm:"column:target;type:text;not null" json:"target"`
+	Targets          string     `gorm:"column:targets;type:text" json:"targets,omitempty"`
 	Status           string     `gorm:"column:status;type:varchar(20);default:'pending';index:idx_vul_scan_task_item_task_status,priority:2" json:"status"`
 	WorkerAgentID    string     `gorm:"column:worker_agent_id;type:varchar(100);index" json:"workerAgentId"`
 	LeaseExpiresAt   *time.Time `gorm:"column:lease_expires_at;index" json:"leaseExpiresAt,omitempty"`

@@ -35,6 +35,12 @@ Web and Desktop ship from one tag and one release; see [docs/release.md](docs/re
 - At startup, finalize local and combination tasks with `pause_requested = true` as `paused` before interrupted-task recovery. Exclude them from automatic re-enqueue.
 - Regression tests must cover the pause request, context cancellation, worker exit acknowledgement, final parent state, and service-restart recovery.
 
+### Combination scan dispatch
+
+- Dispatch each combination module as one batch work item (`ResetAgentBatchTaskItem`); never split a module into one target item per target. Per-target items made every worker reload the task fingerprint set and rescan other items' targets, so a module cost O(targets²) nuclei work.
+- Worker item runs must keep their scan plan scoped to their own targets. `loadFingerprintScanContext` does this with `restrictToInputTargets`; keep it when adding new item-level executors.
+- A combination module whose items all failed must finalize as `failed` (`<module>:failed` checkpoint), never as completed.
+
 ### AI Workbench
 
 - For standalone pentest dialogue, follow [the AI Workbench design](docs/ai-workbench-design.md) and use the local ARTEX project as the behavior reference. Adapt tools, APIs, and storage to Hephaestus while preserving its authorization boundaries.

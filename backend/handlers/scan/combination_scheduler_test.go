@@ -2,6 +2,7 @@ package scan
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"testing"
@@ -409,9 +410,10 @@ func TestDispatchCombinationModuleToAgentCreatesModuleTypedItems(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
+	moduleTargets := []string{"192.168.1.10", "192.168.1.11", "192.168.1.12"}
 	done := make(chan error, 1)
 	go func() {
-		done <- dispatchCombinationModuleToAgent(ctx, db, &parentTask, node, 0, []string{"192.168.1.10"}, map[string]interface{}{"isCombination": true})
+		done <- dispatchCombinationModuleToAgent(ctx, db, &parentTask, node, 0, moduleTargets, map[string]interface{}{"isCombination": true})
 	}()
 
 	deadline := time.Now().Add(2 * time.Second)
@@ -425,13 +427,20 @@ func TestDispatchCombinationModuleToAgentCreatesModuleTypedItems(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if len(items) == 0 {
-		t.Fatal("expected agent task items to be created")
+	// One module must stay one batch item: per-target items made every worker
+	// reload the task fingerprint set and rescan other items' targets.
+	if len(items) != 1 {
+		t.Fatalf("expected one batch item for the module, got %d", len(items))
 	}
-	for _, item := range items {
-		if item.ScanType != "portscan" {
-			t.Fatalf("expected item scan_type to be module id %q, got %q", "portscan", item.ScanType)
-		}
+	if items[0].ScanType != "portscan" {
+		t.Fatalf("expected item scan_type to be module id %q, got %q", "portscan", items[0].ScanType)
+	}
+	var storedTargets []string
+	if err := json.Unmarshal([]byte(items[0].Targets), &storedTargets); err != nil {
+		t.Fatalf("decode batch item targets: %v", err)
+	}
+	if !reflect.DeepEqual(storedTargets, moduleTargets) {
+		t.Fatalf("batch item targets = %v, want %v", storedTargets, moduleTargets)
 	}
 
 	var gotTask database.VulnScanTask
@@ -441,8 +450,8 @@ func TestDispatchCombinationModuleToAgentCreatesModuleTypedItems(t *testing.T) {
 	if gotTask.ScanType != "combination" {
 		t.Fatalf("expected parent scan_type to stay combination, got %q", gotTask.ScanType)
 	}
-	if gotTask.Status != taskstate.StatusPending {
-		t.Fatalf("expected dispatched task status pending, got %q", gotTask.Status)
+	if gotTask.Status != taskstate.StatusRunning {
+		t.Fatalf("expected dispatched task status running, got %q", gotTask.Status)
 	}
 
 	if err := db.Model(&database.VulnScanTaskItem{}).
