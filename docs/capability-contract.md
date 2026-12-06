@@ -223,6 +223,34 @@ Scenario {
   搬进 norma 会让它重新变回一个渗透框架。
 - 领域节点类型（intent/fact/finding）与验收谓词。
 
+### 样板：web_search 作为「默认能力包」
+
+DSH 把 web_search 做成默认开启的**插件包**，而不是内核硬编码，也不是宿主临时代码：
+
+| DSH 包 | 职责 |
+|---|---|
+| `dsh-tool-web` | 工具契约：schema、描述、参数上限、结果格式化、presentation |
+| `dsh-web-search-deepseek` | 检索 provider：端点、鉴权、结果解析（另有直连 Search/Fetch API 的实现） |
+| `dsh-client-ui-settings-web-search` | 设置页：启用、后端选择、Base URL |
+
+默认开启但模块化：契约归能力包，provider 可替换，开关在设置。这一模式可以直接对应到 norma：
+
+| norma 现状 | 缺什么 |
+|---|---|
+| `tool.NewWebSearch(cfg)`（`tool/websearch.go:84`） | 输出是裸 JSON `{backend,query,results}`，无 summary、无引用指令 |
+| `agentcore.Options.EnableWebSearch`（`agentcore.go:300-310`） | 默认开启策略在宿主，不在能力包；工具描述是负面口径 |
+| `WebSearchProbe`（已导出，`websearch.go:182`） | `searchProvider` 是包内私有接口，第三方无法注册新后端 |
+
+**决策：web_search 属于 norma 的默认能力集，不属于场景包，也不做宿主自建工具。**
+理由是它跨场景复用（代码审计同样要查 CVE/用法），自建会和 `EnableWebSearch` 重复、把契约拆散在两处。
+
+代价要认：`DecorateTool` 只能换描述与 schema（`agent/toolcatalog.go:21-29`，`Run` 仍委托原工具），
+所以**输出格式化必须改 norma**——这是选择"能力包"路线的唯一额外成本。
+
+宿主侧顺带修一个现存缺陷：`agent.ToolResolve` 被置为 `nil`（`coordinator.go:96`），
+导致"按 agent 覆写工具描述/schema"的通道完全失效（`assembly.go:66-68`）。
+web_search 的描述口径本该走这条通道定制，现在走不通。
+
 ### 判定标准
 
 - `grep -ri "pentest\|vuln\|exploit" norma/` 应为空 ⇒ 内核干净。
