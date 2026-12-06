@@ -26,7 +26,20 @@ import {
 import { useI18n } from '@/lib/i18n'
 import toast from '@/lib/toast'
 
-const BACKENDS: AIWebSearchBackend[] = ['ddgs', 'brave-free', 'tavily', 'deepseek']
+const BACKENDS: AIWebSearchBackend[] = [
+  // Retrieval backends first: deepseek-search is a plain HTTP Search API (no model
+  // turn per search) and returns summaries, so it is the recommended source when
+  // the active LLM profile is DeepSeek.
+  'deepseek-search',
+  'ddgs',
+  'brave-free',
+  'tavily',
+  'deepseek',
+  'qwen-search',
+]
+
+// Backends that borrow the active LLM profile's credentials instead of their own key.
+const PROFILE_BACKENDS = new Set<AIWebSearchBackend>(['deepseek', 'deepseek-search', 'qwen-search'])
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -72,6 +85,10 @@ export function AIWebSearchCard() {
         return t.aiConfig.webSearchBackendTavily
       case 'deepseek':
         return t.aiConfig.webSearchBackendDeepSeek
+      case 'deepseek-search':
+        return t.aiConfig.webSearchBackendDeepSeekSearch
+      case 'qwen-search':
+        return t.aiConfig.webSearchBackendQwenSearch
       default:
         return t.aiConfig.webSearchBackendDDGS
     }
@@ -171,8 +188,13 @@ export function AIWebSearchCard() {
                 </SelectItem>
               ))}
             </SelectContent>
+
           </Select>
         </div>
+
+        {PROFILE_BACKENDS.has(settings.backend) ? (
+          <p className="text-xs text-muted-foreground">{t.aiConfig.webSearchProfileBackendHint}</p>
+        ) : null}
 
         {settings.backend === 'brave-free' ? (
           <div className="grid gap-1.5">

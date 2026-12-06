@@ -1,6 +1,12 @@
 import { fetchWithAuth } from '@/lib/api'
 
-export type AIWebSearchBackend = 'ddgs' | 'brave-free' | 'tavily' | 'deepseek'
+export type AIWebSearchBackend =
+  | 'ddgs'
+  | 'brave-free'
+  | 'tavily'
+  | 'deepseek'
+  | 'deepseek-search'
+  | 'qwen-search'
 
 export interface AIWebSearchSettings {
   enabled: boolean
