@@ -263,7 +263,26 @@ web_search 的描述口径本该走这条通道定制，现在走不通。
 3. Hephaestus 抽 `Scenario` 接口，把渗透变成第一个 pack（行为不变）。
 4. 用第二个 pack（代码审计）验证扩展点；验证不过再回头改，而不是提前设计通用框架。
 
-## 11. 明确不做
+## 11. 实现状态
+
+| 项 | 位置 | 状态 |
+|---|---|---|
+| 证据契约：`confidence` 三值 + 工具调用校验 | `agent/tools.go` `recordOneFact`/`checkFactEvidence`，`db/evidence.go` 新增 `SuccessfulToolCalls` | 已实现 |
+| 元工具不算证据（防"写两遍自证"） | `agent/tools.go` `factConfidenceMetaTools` | 已实现 |
+| 态势证据配比 `facts_evidence` | `agent/tools.go` `graphOverviewData` | 已实现 |
+| `prove_goal` 拒绝 inferred 证据 | `agent/tools.go` `proveGoal` | 已实现 |
+| web_search 契约对齐（queries 数组、MaxResults/MaxQueries/SummaryMaxChars、Count、SearchTimeoutMs） | norma v0.7.0（`go.mod` replace） | 已发布 |
+| WebFetch 上限可配（TimeoutMs / MaxOutputChars） | norma v0.7.0 | 已发布 |
+| 后端可选性 + auto 显示修正 | `taskengine/websearch_settings.go` | 已实现 |
+| 设置页后端枚举 | `frontend/.../AIWebSearchCard.tsx`、`lib/api/ai-web-search.ts` | 已实现 |
+| 效果测试（SQLite + PostgreSQL 双引擎） | `taskengine/evidence_contract_test.go`、`runtime_integration_test.go` | 通过 |
+| 按步准入 / 工具产出率 / Scenario 接口 | — | 未开始 |
+
+`ToolResolve` 接线未做，且不该当成小修：本仓库没有它依赖的 agent-tools 表，
+注释指向的 `server/assembly.go` 也不存在。场景化描述覆写应走
+`DecorateTool` 的后装配通道（`findingWorkflowTools` 就是范例），不要复活这个死钩子。
+
+## 12. 明确不做
 
 - **不靠加提示词**：搜索提示词缺失已经证明了这条路的上限。
 - **不强制每步搜索**：浪费调用，且破坏模型对"该不该搜"的判断。
