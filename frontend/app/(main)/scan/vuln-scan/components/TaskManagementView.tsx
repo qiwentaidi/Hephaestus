@@ -23,7 +23,7 @@ import {
 	TableRow,
 } from '@/components/ui/table'
 import { PaginationPro } from '@/components/ui/pagination-pro'
-import { Plus, Trash2, Globe, Clock, Search, Target, Play, Pause, Square, Eye, RotateCcw, AlertTriangle, Server, FolderTree, Code2, FolderSearch, FileCode, Layers, Loader2, Captions, Bot, Pencil, MoreHorizontal } from 'lucide-react'
+import { Plus, Trash2, Globe, Clock, CalendarClock, Search, Target, Play, Pause, Square, Eye, RotateCcw, AlertTriangle, Server, FolderTree, Code2, FolderSearch, FileCode, Layers, Loader2, Captions, Bot, Pencil, MoreHorizontal } from 'lucide-react'
 import {
 	Tooltip,
 	TooltipContent,
@@ -158,12 +158,9 @@ export function TaskManagementView({
 		}
 	}
 
-	const formatTaskSchedule = (task: WebScanTaskSummary) => {
-		if (!task.scheduleSpec || task.scheduleEnabled === false) {
-			return task.scanType === ScanType.Combination ? t.vulnScan.newScan.scheduleModes.manual : null
-		}
-		return formatSchedule(task.scheduleSpec, t)
-	}
+	// 计划任务只在启用时以图标出现在任务名右侧；未启用（含组合任务默认的手动状态）
+	// 不再渲染第二行文本。
+	const hasEnabledSchedule = (task: WebScanTaskSummary) => Boolean(task.scheduleSpec) && task.scheduleEnabled !== false
 
 	// 处理筛选变化
 	const handleFilterChange = (newFilters: { search?: string; status?: string; scanMode?: string }) => {
@@ -439,19 +436,34 @@ export function TaskManagementView({
               <TooltipContent>{t.vulnScan.taskManagement.editTaskName}</TooltipContent>
             </Tooltip>
           )}
+          {hasEnabledSchedule(task) && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span
+                  role="img"
+                  tabIndex={0}
+                  aria-label={`${t.vulnScan.taskManagement.schedule}: ${formatSchedule(task.scheduleSpec, t)}`}
+                  className="inline-flex h-11 w-11 md:h-5 md:w-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>
+                <div className="space-y-0.5">
+                  <p className="font-medium">{t.vulnScan.taskManagement.schedule}</p>
+                  <p>{formatSchedule(task.scheduleSpec, t)}</p>
+                  {task.nextRunAt && (
+                    <p className="text-muted-foreground">
+                      {t.vulnScan.taskManagement.nextRunAt}：{formatScheduleTimestamp(task.nextRunAt)}
+                    </p>
+                  )}
+                </div>
+              </TooltipContent>
+            </Tooltip>
+          )}
         </>
       )}
-    </div>
-    {formatTaskSchedule(task) && (
-      <div className="mt-1 text-xs text-muted-foreground truncate max-w-[320px] mx-auto" title={formatTaskSchedule(task) || undefined}>
-        {t.vulnScan.taskManagement.schedule}: {formatTaskSchedule(task)}
-      </div>
-    )}
-    {task.nextRunAt && (
-      <div className="mt-0.5 text-[11px] text-muted-foreground truncate max-w-[320px] mx-auto" title={formatScheduleTimestamp(task.nextRunAt)}>
-        {t.vulnScan.taskManagement.nextRunAt}: {formatScheduleTimestamp(task.nextRunAt)}
-      </div>
-    )}</>
+    </div></>
   const taskTypes = {
     [ScanType.Subdomain]: { icon: Captions, label: t.vulnScan.taskManagement.subdomain },
     [ScanType.WebScan]: { icon: Globe, label: t.vulnScan.taskManagement.webscan },
