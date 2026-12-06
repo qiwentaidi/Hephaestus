@@ -1,7 +1,10 @@
 package webscan
 
 import (
+	"fmt"
 	"io"
+	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -108,7 +111,8 @@ func (t *stageTracker) Status() (serial uint64, floor int) {
 }
 
 // stageLogWriter 包装 fingers SDK 的日志输出：
-// 逐块匹配关键日志行识别阶段切换，其余内容原样转发给平台日志。
+// 逐块匹配关键日志行识别阶段切换，其余内容转发给平台日志；
+// 截屏失败日志会先做合并/去重（见 rewriteScreenshotFailure），其余日志原样转发。
 // 解决 SDK 前置阶段（回调未触发）期间进度条静止在初始值的问题。
 //
 // FIX(阶段事件失效): 原实现匹配 "Starting live detection" 等三条日志文本，
@@ -127,10 +131,33 @@ func (t *stageTracker) Status() (serial uint64, floor int) {
 type stageLogWriter struct {
 	tracker *stageTracker
 	sink    io.Writer
+
+	// 截屏失败日志按目标去重：任务被停止/暂停时，取消会同时废掉 preflight、
+	// tab、live/stopped 截图与 HTTP 兜底的 context，正在收尾的每个页面都会在
+	// 毫秒级失败一次；截图浏览器上下文失效时，后续页面也会持续失败。
+	// 逐条落盘只会把日志刷满。
+	mu                   sync.Mutex
+	screenshotFailHosts  map[string]struct{}
+	screenshotSuppressed int
 }
 
+const (
+	// fingers v0.3.1 之前：调用侧输出 "截屏失败: %v"，而 Capture 返回的错误
+	// 又以 "截图失败: %v" 开头，同一条失败带两个中文前缀。v0.3.1 起 SDK 已去掉
+	// 内层前缀，这里保留归一化，作为旧版 SDK 的兼容。
+	screenshotFailMarker   = "截屏失败"
+	screenshotDoublePrefix = "截屏失败: 截图失败:"
+	screenshotKeepPrefix   = "截屏失败:"
+	screenshotAttemptMark  = "[screenshot] attempt"
+	screenshotCancelCause  = "context canceled"
+	screenshotTimeoutCause = "context deadline exceeded"
+)
+
+var logURLPattern = regexp.MustCompile(`https?://[^\s"']+`)
+
 func (w *stageLogWriter) Write(p []byte) (int, error) {
-	line := strings.ToLower(string(p))
+	text := string(p)
+	line := strings.ToLower(text)
 	switch {
 	// 引擎创建完成（NewScanner 加载指纹库后立即输出），时间线首事件，进度下限 2%
 	case strings.Contains(line, "fingerprint repository fingersized"):
@@ -138,7 +165,104 @@ func (w *stageLogWriter) Write(p []byte) (int, error) {
 	case strings.Contains(line, "progress stage="):
 		w.recordStage(line)
 	}
-	return w.sink.Write(p)
+
+	for _, entry := range splitLogLines(text) {
+		rewritten, keep := w.rewriteScreenshotFailure(entry)
+		if !keep {
+			continue
+		}
+		if _, err := io.WriteString(w.sink, rewritten); err != nil {
+			return 0, err
+		}
+	}
+	return len(p), nil
+}
+
+// splitLogLines 按行切分且保留行尾换行符，保证未处理的日志逐字节原样转发。
+func splitLogLines(text string) []string {
+	if text == "" {
+		return nil
+	}
+	lines := strings.SplitAfter(text, "\n")
+	if len(lines) > 0 && lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	return lines
+}
+
+// rewriteScreenshotFailure 处理 SDK 截屏失败日志：
+//   - 合并 "截屏失败: 截图失败:" 双重前缀，同一条失败只保留一个中文前缀；
+//   - context canceled/deadline exceeded 属于同一个全局原因（任务停止/暂停时
+//     在途截图收尾，或截图浏览器上下文失效），同一目标只保留首条，其余计数后
+//     在扫描结束时汇总，避免日志被同一原因刷屏。
+func (w *stageLogWriter) rewriteScreenshotFailure(line string) (string, bool) {
+	line = strings.Replace(line, screenshotDoublePrefix, screenshotKeepPrefix, 1)
+	if !isCanceledScreenshotFailure(line) {
+		return line, true
+	}
+	// SDK 先输出 "[screenshot] attempt N failed ..."，随后再输出
+	// "<url> 截屏失败: ..."，两条是同一个失败的两份记录，只保留后者。
+	if strings.Contains(strings.ToLower(line), screenshotAttemptMark) {
+		w.countSuppressedScreenshotFailure()
+		return "", false
+	}
+	if !w.claimScreenshotFailureHost(screenshotFailureHost(line)) {
+		return "", false
+	}
+	return line, true
+}
+
+func isCanceledScreenshotFailure(line string) bool {
+	lower := strings.ToLower(line)
+	if !strings.Contains(lower, screenshotFailMarker) && !strings.Contains(lower, screenshotAttemptMark) {
+		return false
+	}
+	return strings.Contains(lower, screenshotCancelCause) || strings.Contains(lower, screenshotTimeoutCause)
+}
+
+func screenshotFailureHost(line string) string {
+	raw := logURLPattern.FindString(line)
+	if raw == "" {
+		return "unknown"
+	}
+	if parsed, err := url.Parse(raw); err == nil && parsed.Host != "" {
+		return parsed.Host
+	}
+	return raw
+}
+
+// claimScreenshotFailureHost 为首次出现的目标主机返回 true；重复目标计入抑制数并返回 false。
+func (w *stageLogWriter) claimScreenshotFailureHost(host string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.screenshotFailHosts == nil {
+		w.screenshotFailHosts = make(map[string]struct{})
+	}
+	if _, ok := w.screenshotFailHosts[host]; ok {
+		w.screenshotSuppressed++
+		return false
+	}
+	w.screenshotFailHosts[host] = struct{}{}
+	return true
+}
+
+func (w *stageLogWriter) countSuppressedScreenshotFailure() {
+	w.mu.Lock()
+	w.screenshotSuppressed++
+	w.mu.Unlock()
+}
+
+// FlushScreenshotFailures 在扫描结束时输出一条汇总，说明被抑制的重复截屏失败。
+func (w *stageLogWriter) FlushScreenshotFailures() {
+	w.mu.Lock()
+	suppressed := w.screenshotSuppressed
+	w.mu.Unlock()
+	if suppressed == 0 {
+		return
+	}
+	_, _ = fmt.Fprintf(w.sink,
+		"[WRN] 已抑制 %d 条重复的截屏失败日志：同一目标只保留首条（context canceled/deadline exceeded 通常表示截图浏览器实例已失效或任务已取消）\n",
+		suppressed)
 }
 
 // recordStage 解析 stage 进度日志行并记录对应阶段事件。

@@ -2,6 +2,7 @@ package webscan
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 	"time"
 )
@@ -167,4 +168,95 @@ func TestStageLogWriterSequentialStages(t *testing.T) {
 		t.Fatalf("期望最终进度下限 8，实际 %d", floor)
 	}
 	_ = time.Now
+}
+
+// SDK 的截屏失败同时带调用侧 "截屏失败: " 与 Capture 返回的 "截图失败: " 两个前缀，
+// 平台日志只应保留一个，避免同一条失败显示成 "截屏失败: 截图失败: ..."。
+func TestStageLogWriterCollapsesDuplicateScreenshotPrefix(t *testing.T) {
+	tracker := newStageTracker()
+	var sink bytes.Buffer
+	w := &stageLogWriter{tracker: tracker, sink: &sink}
+
+	line := "[WRN] http://qms.example.com 截屏失败: 截图失败: live capture failed: net::ERR_TIMED_OUT\n"
+	if _, err := w.Write([]byte(line)); err != nil {
+		t.Fatalf("Write() error = %v", err)
+	}
+
+	want := "[WRN] http://qms.example.com 截屏失败: live capture failed: net::ERR_TIMED_OUT\n"
+	if got := sink.String(); got != want {
+		t.Fatalf("期望 %q，实际 %q", want, got)
+	}
+}
+
+// 截图浏览器上下文失效后，SDK 会对之后发现的每个页面重复截屏失败；
+// 同一主机只保留首条 "截屏失败" 记录，[screenshot] attempt 视为同一条失败的重复记录，
+// 其余条数在扫描结束时汇总输出。
+func TestStageLogWriterSuppressesCanceledScreenshotFailureFlood(t *testing.T) {
+	tracker := newStageTracker()
+	var sink bytes.Buffer
+	w := &stageLogWriter{tracker: tracker, sink: &sink}
+
+	chain := `live capture failed: context canceled; stopped capture failed: context canceled; fetched HTML capture failed: fetch fallback HTML: Get "http://qms.example.com/manage": context canceled`
+	lines := []string{
+		"[WRN] [screenshot] attempt 1 failed for http://qms.example.com/manage: " + chain + "\n",
+		"[WRN] http://qms.example.com 截屏失败: 截图失败: " + chain + "\n",
+		"[WRN] [screenshot] attempt 1 failed for http://qms.example.com/report/: " + chain + "\n",
+		"[WRN] http://qms.example.com 截屏失败: 截图失败: " + chain + "\n",
+		"[WRN] http://qms.example.com 截屏失败: 截图失败: " + chain + "\n",
+	}
+	for _, line := range lines {
+		if _, err := w.Write([]byte(line)); err != nil {
+			t.Fatalf("Write() error = %v", err)
+		}
+	}
+
+	got := sink.String()
+	if strings.Contains(got, "截图失败") {
+		t.Fatalf("重复的 \"截图失败\" 前缀应被合并，实际日志: %q", got)
+	}
+	if strings.Contains(got, "[screenshot] attempt") {
+		t.Fatalf("[screenshot] attempt 与 截屏失败 是同一条失败，应只保留其一，实际日志: %q", got)
+	}
+	if n := strings.Count(got, "截屏失败"); n != 1 {
+		t.Fatalf("同一主机只应保留 1 条截屏失败记录，实际 %d 条: %q", n, got)
+	}
+
+	w.FlushScreenshotFailures()
+	summary := sink.String()
+	if !strings.Contains(summary, "已抑制 4 条重复的截屏失败日志") {
+		t.Fatalf("汇总应报告被抑制的条数，实际日志: %q", summary)
+	}
+}
+
+// 不同目标主机的截屏失败各自保留首条；与取消无关的截屏失败（例如页面导航超时）
+// 仍逐条原样转发，便于定位具体页面。
+func TestStageLogWriterKeepsFirstFailurePerHostOnly(t *testing.T) {
+	tracker := newStageTracker()
+	var sink bytes.Buffer
+	w := &stageLogWriter{tracker: tracker, sink: &sink}
+
+	canceled := "live capture failed: context deadline exceeded; stopped capture failed: context deadline exceeded"
+	lines := []string{
+		"[WRN] http://a.example.com 截屏失败: 截图失败: " + canceled + "\n",
+		"[WRN] http://a.example.com/admin 截屏失败: 截图失败: " + canceled + "\n",
+		"[WRN] http://b.example.com 截屏失败: 截图失败: " + canceled + "\n",
+		"[WRN] http://c.example.com 截屏失败: 截图失败: live capture failed: net::ERR_CONNECTION_RESET\n",
+		"[WRN] http://c.example.com/login 截屏失败: 截图失败: live capture failed: net::ERR_CONNECTION_RESET\n",
+	}
+	for _, line := range lines {
+		if _, err := w.Write([]byte(line)); err != nil {
+			t.Fatalf("Write() error = %v", err)
+		}
+	}
+
+	got := sink.String()
+	if n := strings.Count(got, "a.example.com"); n != 1 {
+		t.Fatalf("同一主机（含其路径）只应保留首条，实际 %d 条: %q", n, got)
+	}
+	if !strings.Contains(got, "b.example.com") {
+		t.Fatalf("不同主机的失败应各自保留，实际日志: %q", got)
+	}
+	if n := strings.Count(got, "c.example.com"); n != 2 {
+		t.Fatalf("非取消类截屏失败应逐条保留，实际 %d 条: %q", n, got)
+	}
 }

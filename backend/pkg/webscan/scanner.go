@@ -169,6 +169,13 @@ func ExecuteLocalScanWithContext(ctx context.Context, taskID string, targets []s
 	// 现在由阶段事件驱动进度下限推进，并把事件时间线写入 checkpoint 供前端悬停展示。
 	stageTracker := newStageTracker()
 	stageTracker.SetReporter(func(stage, label string) { _ = taskstate.ReportStage(ctx, stage, label) })
+	// FINGERS 日志出口同时负责截屏失败日志的合并与去重（见 stageLogWriter）。
+	// 汇总在扫描结束后输出，因此在这里 defer，早退路径也会打印。
+	fingerLogWriter := &stageLogWriter{
+		tracker: stageTracker,
+		sink:    logger.NewSourceWriter("FINGERS", logger.INFO),
+	}
+	defer fingerLogWriter.FlushScreenshotFailures()
 	if len(options.Target) > 0 {
 		sdkOptions := []fingerssdk.FingersSDKOptions{
 			fingerssdk.WithTargets(options.Target...),
@@ -188,10 +195,7 @@ func ExecuteLocalScanWithContext(ctx context.Context, taskID string, targets []s
 					BaseDir: configpkg.GetDataDir(),
 				},
 			}),
-			fingerssdk.WithLogOutput(&stageLogWriter{
-				tracker: stageTracker,
-				sink:    logger.NewSourceWriter("FINGERS", logger.INFO),
-			}),
+			fingerssdk.WithLogOutput(fingerLogWriter),
 			fingerssdk.WithDefaultOutput(true),
 		}
 

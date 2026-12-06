@@ -876,8 +876,8 @@ github.com/qiwentaidi/Norma v0.5.1 h1:c+nE5gtW0DfQLwV75axFsGAJFda6/b0ITgeWMP9ZQ4
 github.com/qiwentaidi/Norma v0.5.1/go.mod h1:BudWrf7iHl96FgHqFr/HwN3mKYmGjJDt+xL2ZHXfFZw=
 github.com/qiwentaidi/clients v0.0.7 h1:mYawy0QGEikPxyzGiEqCfOkYRlV7Wu1oBn2M+NvxpXw=
 github.com/qiwentaidi/clients v0.0.7/go.mod h1:SW/Qn8/jtuMvifNju8BhRSCHkzqsYmrDNrf2f0VoaXA=
-github.com/qiwentaidi/fingers v0.3.0 h1:6JwzPSZtBpVy54zZVkJ2uy8jJ8/th6xIzxnjMgs03ZU=
-github.com/qiwentaidi/fingers v0.3.0/go.mod h1:ISQ15hyu5/RXr7awDy96vD1+35Xali5aAZwFSfBl8KY=
+github.com/qiwentaidi/fingers v0.3.1 h1:NLp/T8QCty25CDKJSi28jTkJieohM6aLeCs4WDquqrM=
+github.com/qiwentaidi/fingers v0.3.1/go.mod h1:ISQ15hyu5/RXr7awDy96vD1+35Xali5aAZwFSfBl8KY=
 github.com/qiwentaidi/gonmap v0.1.6 h1:IQt0kEB+GpDPyWNdtUBDe/EcxTFkMDMYHfW/m2J06+Y=
 github.com/qiwentaidi/gonmap v0.1.6/go.mod h1:bMhp5I58FwK1TcjZD/44bTl+79mI2VND4xOX2C0CPDY=
 github.com/qiwentaidi/gozero v0.0.1-hephaestus h1:c+Im6ZuIcznVpjeNUnvlJpDpwzarK2pnA6nKWBAP55U=

@@ -34,7 +34,7 @@ require (
 	github.com/projectdiscovery/nuclei/v3 v3.8.0
 	github.com/projectdiscovery/utils v0.11.3
 	github.com/qiwentaidi/clients v0.0.7
-	github.com/qiwentaidi/fingers v0.3.0
+	github.com/qiwentaidi/fingers v0.3.1
 	github.com/qiwentaidi/gonmap v0.1.6
 	github.com/qiwentaidi/telnet v0.0.2
 	github.com/qiwentaidi/trailblazer v0.3.0
