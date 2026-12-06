@@ -1,0 +1,202 @@
+# 能力契约：让"用没用工具"成为可判定的事
+
+> 目标：用一个机制同时解决「web_search 调用率低」「工具调用积极性低」「多场景复用」，而不是每个问题单独打补丁。
+> 依据：本仓库 `backend/lib/pentest/taskengine/**`、`db/schema.sql`、norma v0.5.1。
+
+## 1. 三个问题其实是一个
+
+现状：引擎只约束**结论能不能提交**（`prove_goal` 两道闸），不约束**结论拿什么支撑**。
+工具用不用、证据够不够，全在模型的自由裁量里，而这件事恰恰是**可判定**的：
+`activity` 表已经有 `tool / tool_use_id / is_error / node_id`（`db/schema.sql:299-316`），
+`record_fact` 已经有 `confidence: observed|inferred`（`agent/tools.go:1559-1561`）。
+
+也就是说：**能判的东西没判，靠提示词去劝。**
+
+模型不用工具的四个真实原因，对应四层机制：
+
+| 原因 | 表现 | 现状 | 机制 |
+|---|---|---|---|
+| 看不见 | 工具不在该角色工具集 | 角色白名单静态删除 | L1 准入 |
+| 不会用 | 描述只讲"是什么"，不讲"何时用" | `web_search` 描述是负面口径 | L2 契约 |
+| 用了没收益 | 返回不可消费（`deepseek` 后端只有 URL） | 无输出形状约定 | L2 契约 |
+| 用了没人管 | 不调也能交差 | 无义务、无度量 | L3 义务 / L4 度量 |
+
+## 2. L1 准入：按步组装，而不是按角色删除
+
+现在 `resolveExecutionTools` 只能删（`execution_policy.go:27-46`）；DSH 的做法是每步按 readiness 组装，
+"声明 / 描述 / 分发"同源（`dsh-tool-web` 的 `searchReady`）。
+
+移植过来就是一个函数：
+
+```
+Admit(step) = Role allows
+            ∧ capability ready   // 凭据/拓扑/范围可用
+            ∧ phase allows       // 终局收尾不探测
+```
+
+价值：**消除"给了工具但一调就错"的负反馈**。工具不可用时它根本不出现，模型不会学到"这个工具没用"。
+
+## 3. L2 契约：每个工具声明四件事
+
+```
+Capability {
+  when      // 触发线索：自然语言 + 可选结构化谓词
+  cost      // 延迟 / 费用 / 副作用等级
+  yields    // 输出形状：哪些字段可被下游消费
+  evidence_for // 它能支撑哪类结论（关键）
+}
+```
+
+两个直接落点：
+
+1. `web_search` 描述从 "metadata only … makes an external network request" 改为
+   "获取当前信息"，输出强制 `sources[].summary` + 末尾引用指令（照抄 DSH 的结果形态即可，
+   `dsh-tool-web/src/search.ts:85-107`）。**负面口径改成成本口径**（"一次搜索消耗一次外部请求"），
+   而不是警告。
+2. `evidence_for: external_fact`。这就是搜索和"外部事实"这类结论之间的绑定点，也是 L3 的输入。
+
+同时把"收益"做出来：低质量后端（`deepseek` legacy 的 URL-only 结果）不该出现在默认路径上——
+义务门再硬，如果每次搜都拿不到东西，模型会学会把所有结论降级成 `inferred`（见 §6 风险）。
+
+## 4. L3 义务：把 `prove_goal` 的原则下沉到 artifact 层
+
+这是核心。现在 `prove_goal` 要求"结论必须有证据"（`db/completion.go:77-124`），
+但证据本身可以是**凭空写的文本**：`record_fact` 只校验 summary 非空（`agent/tools.go:1549-1551`），
+`confidence` 是自由文本，不校验枚举、不关联任何调用记录。
+
+### 规则
+
+| basis | 引擎校验 | 豁免 |
+|---|---|---|
+| `observed` | 必须关联到本任务一次成功工具调用（按 `node_id` 或时间窗查 `activity`） | — |
+| `external` | 必须关联到一次成功的 `web_search` 调用 | — |
+| `inferred` | 免证据 | 在态势里标黄，计入 inferred 比例 |
+
+### 已核实的关联路径（无需迁移）
+
+`worker.go:489-494` 的 `emitWrap` 在每条 activity 上写入 `NodeID = 意图 id`，`Worker = worker 名`：
+
+```go
+emitWrap := func(r db.Activity) {
+    if emit != nil {
+        r.NodeID, r.Worker = &intentID, name
+        emit(r)
+    }
+}
+```
+
+于是义务门就是一条查询，不需要新表、不需要改 schema：
+
+```sql
+SELECT count(*) FROM activity
+WHERE exploration_id=$1 AND node_id=$2      -- 意图 id
+  AND tool='web_search' AND is_error=false
+```
+
+落点：`recordOneFact`（`agent/tools.go:1548-1582`）在写节点前拿到当前意图 id 就能判定；
+mainagent 的直投事实没有意图上下文（`node_id` 为空），退化为"允许但强制标 `inferred`"。
+另注意：`observed` 不能只认 `traffic_*`（该工具在当前装配点可能未注入），应按"任意非 web 的成功工具调用"判定。
+
+### 关键设计：**必须有降级路径**
+
+模型可以选择把结论标成 `inferred` 来绕过证据要求——这是**故意的**。
+理由：强制搜索会在明显不需要搜的问题上浪费调用；而"我判断这是 CVE-2021-44228"这种话，
+标成 inferred 是诚实的。代价由交付质量承担：`prove_goal` 要求关键目标的支撑证据是
+`observed`/`external`，inferred 比例会进态势和看板。
+
+于是"搜索"从**被命令的动作**变成**结论的货币**：想下这个结论，就得先付证据。
+
+### 与"工具积极性"的同一性
+
+这条规则不针对搜索。任何场景下，"我确认了 X"都必须能指到"我是怎么知道的"。
+搜索只是 `external_fact` 这一类结论的证据来源。**同一套规则同时治两种积极性。**
+
+## 5. L4 度量：`activity` 表已经是现成的埋点
+
+`activity(tool, tool_use_id, is_error, node_id, worker)` 可以直接算出：
+
+- 每工具：调用数 / 成功率 / **产出率**（调用后 N 秒内产生 fact 或 finding 的比例）
+- 每角色：工具面覆盖（用了几类能力）
+- 每任务：inferred 比例、无证据结论数
+
+三个用途：① 低产出工具自动降级（或提示"近期不可靠"）；② 场景包调参（换 provider / 改描述）；
+③ 交付时给用户看证据链。这层不需要新表。
+
+## 6. 风险：只加义务不加收益，会被绕过
+
+- 模型会学会把所有结论标 `inferred` → 义务门形同虚设。
+- 对策必须成对：L2 的结果质量 + L4 的 inferred 比例可见 + `prove_goal` 对证据等级的硬要求。
+- 另外要防"为过闸而搜索"：一次搜索就为了拿一个 tool_use_id，结果没人读——
+  用产出率看板抓这种空转，而不是加更多提示词。
+
+## 7. 多场景：把内核和场景包分开
+
+现在 `taskengine` 里混了三层：
+
+| 层 | 内容 | 例子 |
+|---|---|---|
+| 通用内核 | frontier、claim CAS、状态机、两道闸、触发唤醒、失败迁移 | `engine.go`、`db/exploration.go` |
+| 领域语义 | 节点类型、边、验收谓词 | intent/fact/finding、scope/asset、`GoalReview` 六段文本 |
+| 角色提示词 | 决策策略 | `plannerDefaultTmpl` 等 |
+
+抽成一个接口，内核不认识"渗透"：
+
+```
+Scenario {
+  NodeKinds   // 渗透: intent/fact/finding；审计: finding/rule；应急: alert/timeline
+  Edges       // derived_from / yields / proves ...
+  Capabilities// 该领域的能力清单（含 evidence_for）
+  Obligations // 哪类结论必须有哪类证据
+  Acceptance  // 领域验收谓词，替代写死的 prove_goal 六段文本
+  Roles       // 角色 + 工具白名单 + 提示词
+}
+```
+
+**迁移顺序（低风险，不要先做框架）**：
+
+1. 把 `KindIntent/KindFact/KindFinding` 收敛到常量表 + `Scenario` 结构体（不改行为，只改引用）。
+2. 把 `prove_goal` 的六段校验抽成 `Acceptance` 的默认实现（渗透 pack 用它）。
+3. 新增第二个场景包（合规核查或代码审计），只用现有 kernel，验证抽象够不够。
+4. 最后才谈拆包/多租户。
+
+## 8. 但别把所有任务都塞进状态机
+
+"多场景"的另一半是**任务形态**，不是领域。三档，按复杂度选：
+
+| 档位 | 适用 | 状态载体 | 现有能力 |
+|---|---|---|---|
+| L0 对话 | 一次性问答、查资料 | 对话 | mainagent 直接支持 |
+| L1 harness | 单目标短任务（≤10 步） | 对话 + 少量文件 | norma `agentcore` + 本套能力契约 |
+| L2 图编排 | 长任务、多方向、要交付审计 | Postgres 图 | ARTEX |
+
+判据：目标是否可量化、是否跨会话、是否需要审计追溯。
+大多数新场景其实是 L0/L1——硬上 L2 就会重演"适配成本高"的老问题。
+
+## 9. 落地清单
+
+**P0（不动 schema，一周量级）**
+
+- `web_search`：改描述口径；输出强制 summary；默认后端从 `deepseek` legacy 切到 `deepseek-search`，
+  并放开设置白名单（`websearch_settings.go:55`、`AIWebSearchCard.tsx:29`）。
+- `record_fact`：`confidence` 收成枚举（observed/external/inferred，缺省 inferred）；
+  `observed`/`external` 校验能关联到 `activity` 里的成功调用。
+- `planner` 态势加两项：inferred 比例、近 N 条无证据结论。
+
+**P1**
+
+- 工具产出率查询 + 设置页看板（纯 SQL，无迁移）。
+- `Scenario` 常量表与 `Acceptance` 接口（行为不变）。
+- 按步准入（L1）接到 `resolveExecutionTools`。
+
+**P2**
+
+- 第二个场景包验证内核抽象。
+- L1 harness 档位（短任务跳过图，直接跑一个带契约的 agent）。
+- 动态深挖：给 planner 一个起临时 subagent 的工具，产出必须回图成 fact（用 norma 现成的 `subagent` 包）。
+
+## 10. 明确不做
+
+- **不靠加提示词**：搜索提示词缺失已经证明了这条路的上限。
+- **不强制每步搜索**：浪费调用，且破坏模型对"该不该搜"的判断。
+- **不立刻重写成通用编排框架**：先抽接口、跑通第二个场景，再决定要不要拆包。
+- **不用"审批"当积极性手段**：`ModeBypass` 已经说明这条不成立，反而制造摩擦。
