@@ -194,7 +194,48 @@ Scenario {
 - L1 harness 档位（短任务跳过图，直接跑一个带契约的 agent）。
 - 动态深挖：给 planner 一个起临时 subagent 的工具，产出必须回图成 fact（用 norma 现成的 `subagent` 包）。
 
-## 10. 明确不做
+## 10. norma 作为通用内核：边界与扩展点
+
+### 现状：已经基本干净
+
+- norma 的 `tool` 包全是通用能力（文件、Bash、shell session、ripgrep、web、sleep、task、todo、ask、memory），
+  `DefaultTools()` 只有 `Read/Write/Edit/MultiEdit/LS/Glob/Grep/Bash/Sleep`（`tool/registry.go:62-67`）。
+- 渗透语义的工具（`record_fact`、`report_finding`、`traffic_*`、`add_intent`、`prove_goal`）
+  全部在 Hephaestus 侧注入（`agent/tools.go`、`tools_insert.go`）。
+- 结论：**"工具只承担渗透场景"不是 norma 的问题，而是现在只有一份场景包。**
+
+### 三个要补的扩展点（增量，不动现有工具）
+
+1. **Capability 元数据**。`Spec`（`tool/tool.go:103-126`）目前只有
+   `Name/Description/Prompt/Schema/ReadOnly/Concurrent/Permissions/Run`，缺：
+   `Risk`（read/write/exec/network）、`Evidence`（能支撑哪类结论）、`Cost`、`When`（触发线索）。
+   场景包据此声明能力，宿主据此做准入、义务校验和产出率统计。
+2. **Prompt 通道**。`Registry.Schemas()` 把 `Prompt` 直接拼进 description（`tool/registry.go:44-58`），
+   没有条件渲染、没有顺序、没有"工具不可见时一并消失"。要么给 `Prompt` 加 `When` 条件，
+   要么升级成可注册的 prompt section（DSH 的做法）。
+3. **Policy 抽象**。`Permissions` 回调把语义写死在工具内部
+   （`permission.AskUser("web search: " + query)`）。通用做法是工具只声明 `Risk`，
+   由宿主提供策略（范围外拒绝 / 网络需审批 / 写操作留痕）。
+
+### 不要搬进去的
+
+- 图与状态机（frontier、`ClaimIntent`、`prove_goal`、两道闸）。那是**编排**，不是运行时；
+  搬进 norma 会让它重新变回一个渗透框架。
+- 领域节点类型（intent/fact/finding）与验收谓词。
+
+### 判定标准
+
+- `grep -ri "pentest\|vuln\|exploit" norma/` 应为空 ⇒ 内核干净。
+- 新增一个场景不需要改 norma，只新增一个 provider 包 ⇒ 扩展点够用。
+
+### 迁移顺序
+
+1. norma 增量加 Capability 字段（给默认值，现有工具零改动）。
+2. norma 加 `Policy` 接口（`Risk → Decision`），保留 `Permissions` 作为兼容路径。
+3. Hephaestus 抽 `Scenario` 接口，把渗透变成第一个 pack（行为不变）。
+4. 用第二个 pack（代码审计）验证扩展点；验证不过再回头改，而不是提前设计通用框架。
+
+## 11. 明确不做
 
 - **不靠加提示词**：搜索提示词缺失已经证明了这条路的上限。
 - **不强制每步搜索**：浪费调用，且破坏模型对"该不该搜"的判断。
