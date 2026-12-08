@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方案 A · 审计报告式</title>
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="caption">
+    <span class="tag">方案 A · 推荐</span>
+    <span><b>审计报告式（推荐）</b> · 结论卡 + 攻击路径 + 编号章节</span>
+    <span class="dim">仅重做左侧正文列 · 820px</span>
+  </div>
+
+  <article class="report sev-medium">
+    <!-- verdict -->
+    <div class="verdict">
+      <div class="vtop">
+        <span class="pill sev-medium"><span class="dot"></span>中危</span>
+        <span class="chip">硬编码凭据 / 敏感信息泄露</span>
+        <span class="chip">CWE-798</span>
+        <span class="chip"><span class="dot" style="color:#46a758"></span>源码已验证</span>
+        <span class="grow"></span>
+        <span class="stamp">2026-12-07 11:24 发现</span>
+      </div>
+      <p class="lead">
+        公开仓库的 <code>appsettings.json</code> 以明文保存 MySQL <code>root</code> 口令及 JWT、Redis、七牛密钥；
+        一旦部署沿用默认配置，数据库与后台账号即可被直接接管。
+      </p>
+      <div class="path">
+        <div class="path-cap">攻击路径</div>
+        <div class="path-row">
+          <div class="pnode"><div class="lbl">入口</div><div class="val">appsettings.json:3</div></div>
+          <div class="parrow">→</div>
+          <div class="pnode"><div class="lbl">数据流</div><div class="val">ConnectionString</div></div>
+          <div class="parrow">→</div>
+          <div class="pnode"><div class="lbl">汇聚点</div><div class="val">MySQL root 直连</div></div>
+          <div class="parrow">→</div>
+          <div class="pnode sink"><div class="lbl">后果</div><div class="val">后台接管</div></div>
+        </div>
+      </div>
+      <dl class="vgrid">
+        <div><dt>影响对象</dt><dd>数据库 · 后台账号 · 对象存储</dd></div>
+        <div><dt>可达性</dt><dd>静态可判定，无需运行实例</dd></div>
+        <div><dt>触发条件</dt><dd>部署沿用仓库默认配置</dd></div>
+        <div><dt>证据位置</dt><dd class="mono">2 个文件 · 6 处密钥</dd></div>
+      </dl>
+    </div>
+
+    <div class="body">
+      <!-- 01 -->
+      <section class="sec">
+        <div class="sec-head"><span class="num">01</span><h2>影响与后果</h2><span class="sp"></span><button class="ghost">复制本节</button></div>
+        <div class="split">
+          <div>
+            <h4><span class="dot ok"></span>已证实（源码可复核）</h4>
+            <ul>
+              <li>数据库连接串为 <code>root</code>，权限覆盖 <code>fyt_cms</code> 全库，可读取 <code>sys_admin</code> 全部账号与密文。</li>
+              <li>后台口令可用仓库内硬编码 DES3 密钥还原，形成「直连 DB → 还原口令 → 接管后台」完整链路。</li>
+              <li>七牛 <code>AccessKey / SecretKey</code> 泄露，可读写甚至删除对象存储数据。</li>
+            </ul>
+          </div>
+          <div>
+            <h4><span class="dot warn"></span>未验证边界</h4>
+            <ul>
+              <li>真实部署是否仍使用 <code>123456</code>——本次仅源码审计，未连库验证。</li>
+              <li>MySQL 3306 是否对攻击者网络可达——需部署环境确认。</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- 02 -->
+      <section class="sec">
+        <div class="sec-head"><span class="num">02</span><h2>触发条件</h2><span class="sp"></span><button class="ghost">复制本节</button></div>
+        <ul class="checks">
+          <li><span class="ic yes">✓</span>仓库公开可访问<span class="note">已确认 · GitHub 公共仓库</span></li>
+          <li><span class="ic yes">✓</span>部署沿用仓库内 <code>appsettings.json</code><span class="note">已确认 · 未见环境变量覆盖</span></li>
+          <li><span class="ic no">?</span>攻击者网络可达 MySQL 端口<span class="note">未验证 · 需运行时确认</span></li>
+        </ul>
+      </section>
+
+      <!-- 03 -->
+      <section class="sec">
+        <div class="sec-head"><span class="num">03</span><h2>复现步骤</h2><span class="sp"></span><button class="ghost">复制本节</button></div>
+        <ol class="steps">
+          <li>
+            <div class="txt">克隆仓库，打开 <code>FytSoa.Web/appsettings.json</code> 第 3 行与 <code>FytSoa.Api/appsettings.json</code> 第 3 行。</div>
+            <div class="expect">预期：两处 <b>DBConnection</b> 均为明文 <b>uid=root;pwd=123456;SslMode=None</b>。</div>
+          </li>
+          <li>
+            <div class="txt">在沿用默认配置的实例上，以 <code>root / 123456</code> 直连 MySQL。</div>
+            <div class="expect">预期：获得 <b>fyt_cms</b> 全库读写权限。</div>
+          </li>
+          <li>
+            <div class="txt">读取 <code>sys_admin</code> 密文，用仓库内硬编码 DES3 密钥还原明文口令。</div>
+            <div class="expect">预期：以管理员身份登录后台。</div>
+          </li>
+        </ol>
+      </section>
+
+      <!-- 04 -->
+      <section class="sec">
+        <div class="sec-head"><span class="num">04</span><h2>证据</h2><span class="sp"></span><button class="ghost">复制本节</button></div>
+        <figure class="code">
+          <figcaption class="code-head">
+            <span class="path">FytSoa.Web/appsettings.json</span>
+            <span class="ln">L3</span>
+            <span>JSON</span>
+            <span class="sp"></span>
+            <button class="mini">复制</button>
+          </figcaption>
+          <ol class="lines">
+            <li><span><span class="tok-p">{</span></span></li>
+            <li><span>  <span class="tok-k">"ConnectionStrings"</span><span class="tok-p">:</span> <span class="tok-p">{</span></span></li>
+            <li class="hl"><span>    <span class="tok-k">"DBConnection"</span><span class="tok-p">:</span> <span class="tok-s">"server=localhost;database=fyt_cms;uid=root;pwd=123456;
+                    charset=utf8;SslMode=None"</span><span class="tok-p">,</span></span></li>
+            <li><span>    <span class="tok-k">"Redis"</span><span class="tok-p">:</span> <span class="tok-s">"127.0.0.1:6379,password=…"</span></span></li>
+            <li><span>  <span class="tok-p">},</span></span></li>
+            <li><span>  <span class="tok-k">"JwtAuth"</span><span class="tok-p">:</span> <span class="tok-p">{</span> <span class="tok-k">"SecurityKey"</span><span class="tok-p">:</span> <span class="tok-s">"FytSoa_2023_…"</span> <span class="tok-p">}</span></span></li>
+            <li><span><span class="tok-p">}</span></span></li>
+          </ol>
+        </figure>
+        <div class="ann"><span class="a">▸</span><span><code>uid=root</code> 与 <code>pwd=123456</code> 同时出现在公开提交历史中；<code>SslMode=None</code> 关闭传输加密，同网段即可嗅探。</span></div>
+
+        <table class="tbl" style="margin-top:18px">
+          <thead><tr><th style="width:34%">泄露配置项</th><th style="width:26%">位置</th><th>可直接造成的后果</th><th style="width:64px">风险</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">DBConnection</td><td class="mono">Web · Api :3</td><td>数据库 root 直连，全库读写</td><td><span class="risk risk-hi">高</span></td></tr>
+            <tr><td class="mono">JwtAuth.SecurityKey</td><td class="mono">Web :6</td><td>伪造任意用户令牌，绕过登录</td><td><span class="risk risk-hi">高</span></td></tr>
+            <tr><td class="mono">Qiniu.AccessKey / SecretKey</td><td class="mono">Web :9–10</td><td>对象存储读写与删除</td><td><span class="risk risk-md">中</span></td></tr>
+            <tr><td class="mono">Redis.password</td><td class="mono">Web :4</td><td>会话缓存读写</td><td><span class="risk risk-lo">低</span></td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- 05 -->
+      <section class="sec">
+        <div class="sec-head"><span class="num">05</span><h2>修复建议</h2><span class="sp"></span><button class="ghost">复制本节</button></div>
+        <ul class="ladder">
+          <li><div class="when"><b>立即</b>24 小时内</div><p>轮换数据库、JWT 与七牛全部密钥；用 <code>git filter-repo</code> 清除历史提交中的明文。</p></li>
+          <li><div class="when"><b>本迭代</b>代码修复</div><p>应用改用最小权限账号 <code>fyt_app</code>，连接串由环境变量或密钥管理注入，<code>SslMode=Required</code>。</p></li>
+          <li><div class="when"><b>长期</b>流程加固</div><p>生产配置与仓库配置分离；CI 接入 <code>gitleaks</code> 等 secret scanning，阻止再次入库。</p></li>
+        </ul>
+        <figure class="code" style="margin-top:6px">
+          <figcaption class="code-head">
+            <span class="path">FytSoa.Web/appsettings.json</span>
+            <span>DIFF</span>
+            <span class="sp"></span>
+            <button class="mini">复制</button>
+          </figcaption>
+          <ol class="lines">
+            <li class="del"><span>- <span class="tok-s">"DBConnection"</span><span class="tok-p">:</span> <span class="tok-s">"server=localhost;database=fyt_cms;uid=root;pwd=123456;
+                     charset=utf8;SslMode=None"</span></span></li>
+            <li class="add"><span>+ <span class="tok-s">"DBConnection"</span><span class="tok-p">:</span> <span class="tok-s">"server=${DB_HOST};database=fyt_cms;uid=fyt_app;pwd=${DB_PASSWORD};
+                     charset=utf8;SslMode=Required"</span></span></li>
+          </ol>
+        </figure>
+        <p style="margin-top:12px;font-size:12.6px;color:#9aa0a8">验证：轮换后旧口令 <code>123456</code> 连接应被拒绝；仓库全历史检索不再命中 <code>pwd=123456</code>。</p>
+      </section>
+
+      <!-- 06 -->
+      <section class="sec">
+        <div class="sec-head"><span class="num">06</span><h2>复测与处置</h2><span class="sp"></span><button class="ghost">复制本节</button></div>
+        <ul class="tl">
+          <li>
+            <div class="row"><span class="t">12-07 11:24</span><span class="what">发现 · AI 代码审计</span></div>
+            <div class="sub">读取 2 个配置文件，命中 6 处明文凭据（意图 i24）</div>
+          </li>
+          <li>
+            <div class="row"><span class="t">12-07 11:26</span><span class="what">状态 待处理 → 确认</span></div>
+            <div class="sub">admin</div>
+          </li>
+        </ul>
+        <div class="pending"><span>尚无复测记录</span><button>独立复测</button></div>
+      </section>
+    </div>
+  </article>
+</div>
+</body>
+</html>
