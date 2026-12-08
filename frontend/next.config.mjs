@@ -9,7 +9,7 @@ const localDevOrigins = Object.values(os.networkInterfaces())
   .map((address) => address.address)
 
 const nextConfig = {
-  allowedDevOrigins: localDevOrigins,
+  allowedDevOrigins: [...localDevOrigins, '127.0.0.1', 'localhost'],
 
   experimental: {
     agentUpgrade: 'security',
