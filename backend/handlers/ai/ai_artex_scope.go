@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -17,10 +18,11 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// AIPlanScopeRow is one asset row of a run's test scope. The native engine
-// registers these rows from the objective (goalsScopeTail/add_task_scope), from
-// assets it inserts, and from the operator through the task UI; they are the
-// run's authorization boundary and the coverage denominator, so the UI shows
+// AIPlanScopeRow is one row of a run's test scope. The native engine registers
+// live-target rows from the objective (goalsScopeTail/add_task_scope), from the
+// assets it inserts, and from the operator through the task UI; a static review
+// gets one repo/app row describing the material it was created with. They are
+// the run's authorization boundary and the coverage denominator, so the UI shows
 // them instead of a create-time target list.
 type AIPlanScopeRow struct {
 	ID     int64  `json:"id"`
@@ -30,8 +32,46 @@ type AIPlanScopeRow struct {
 	Reason string `json:"reason,omitempty"`
 }
 
+// staticScenario reports whether the run reviews material instead of live
+// targets. Static review has no network boundary: its scope is the repository or
+// package the operator supplied.
+func staticScenario(scenario string) bool {
+	return scenario == "codeaudit" || scenario == "apkaudit"
+}
+
+// materialScopeKind maps a static scenario to the kind that stores its material.
+func materialScopeKind(scenario string) string {
+	if scenario == "apkaudit" {
+		return "app"
+	}
+	return "repo"
+}
+
+func isMaterialScopeKind(kind string) bool {
+	return kind == "repo" || kind == "app"
+}
+
+// runScenario resolves the run's scenario from the native task row. Scenario is
+// not persisted on the plan run and the scope read path does not run the
+// list/detail projection, so an empty field must not be mistaken for a pentest
+// run when the filter decides what counts as scope.
+func runScenario(rt *taskengine.Runtime, run pentest.PlanRun) string {
+	if run.Scenario != "" || rt == nil {
+		return run.Scenario
+	}
+	taskID, err := nativeTaskInt64(run)
+	if err != nil {
+		return ""
+	}
+	task, err := rt.DB.GetTask(taskID)
+	if err != nil || task == nil {
+		return ""
+	}
+	return task.Scenario
+}
+
 // planScopeRow projects a stored row onto the value the UI displays. Company
-// rows carry a resolved name; ICP and keyword rows live in Value.
+// rows carry a resolved name; ICP, keyword, repository and app rows live in Value.
 func planScopeRow(row artexdb.TaskScope) AIPlanScopeRow {
 	value := row.Value
 	switch row.Kind {
@@ -68,10 +108,92 @@ func planScopeRows(rt *taskengine.Runtime, run pentest.PlanRun) ([]AIPlanScopeRo
 		return nil, err
 	}
 	rows := make([]AIPlanScopeRow, 0, len(stored))
+	static := staticScenario(runScenario(rt, run))
 	for _, row := range stored {
+		// Runs created before static review registered its material can still
+		// carry asset-derived host rows. Nobody may be authorized for a whole
+		// code-hosting domain, so they never reach the panel.
+		if static && !isMaterialScopeKind(row.Kind) {
+			continue
+		}
 		rows = append(rows, planScopeRow(row))
 	}
 	return rows, nil
+}
+
+// addMaterialScope registers the task material as the run's authorization
+// boundary. A code audit is authorized for one repository or source tree and an
+// APK review for one package; deriving a host from a repository URL would
+// authorize every repository on that host.
+func addMaterialScope(rt *taskengine.Runtime, taskID, kind, value, reason string) error {
+	if rt == nil {
+		return fmt.Errorf("orchestration runtime unavailable")
+	}
+	id, err := strconv.ParseInt(taskID, 10, 64)
+	if err != nil || id <= 0 {
+		return fmt.Errorf("invalid orchestration task id: %s", taskID)
+	}
+	_, err = rt.DB.Assets().AddAgentScope(id, kind, value, reason, "auto")
+	return err
+}
+
+// ensureStaticMaterialScope repairs runs created before the material scope was
+// registered. Without it those runs show only stale host rows, which are hidden
+// for static review, leaving the panel empty. The material is recovered from the
+// run's declared scope, the stored APK report or the native task description;
+// when it cannot be recovered the run is left alone rather than guessed.
+func ensureStaticMaterialScope(rt *taskengine.Runtime, run pentest.PlanRun) {
+	scenario := runScenario(rt, run)
+	if rt == nil || !staticScenario(scenario) {
+		return
+	}
+	taskID, err := nativeTaskInt64(run)
+	if err != nil {
+		return
+	}
+	stored, err := rt.DB.Assets().ListTaskScope(taskID)
+	if err != nil {
+		return
+	}
+	for _, row := range stored {
+		if isMaterialScopeKind(row.Kind) {
+			return
+		}
+	}
+	kind := materialScopeKind(scenario)
+	value := ""
+	if scenario == "apkaudit" {
+		if report, reportErr := rt.Engine.HostAPKReport(nativeTaskID(run.ID)); reportErr == nil {
+			value = strings.TrimSpace(report.Package)
+		}
+	} else {
+		// A code-audit run's declared scope is the repository URL or source
+		// directory it was created with. Read it verbatim: NormalizeScope drops
+		// local paths, and the value must stay whole either way.
+		var declared []string
+		if json.Unmarshal([]byte(strings.TrimSpace(run.ScopeJSON)), &declared) == nil {
+			for _, candidate := range declared {
+				if candidate = strings.TrimSpace(candidate); candidate != "" {
+					value = candidate
+					break
+				}
+			}
+		}
+		if value == "" {
+			if task, _, taskErr := rt.Engine.HostTask(nativeTaskID(run.ID)); taskErr == nil {
+				for _, prefix := range []string{"源码材料：", "源码目录："} {
+					if spec := strings.TrimSpace(strings.TrimPrefix(task.Description, prefix)); spec != task.Description {
+						value = spec
+						break
+					}
+				}
+			}
+		}
+	}
+	if value == "" {
+		return
+	}
+	_, _ = rt.DB.Assets().AddAgentScope(taskID, kind, value, "任务材料", "auto")
 }
 
 // addPlanScopeRow records an operator-authored scope row. source="manual" keeps
@@ -236,6 +358,7 @@ func ListAIPlanScopeHandler(c *gin.Context) {
 	if !ok {
 		return
 	}
+	ensureStaticMaterialScope(rt, run)
 	rows, err := planScopeRows(rt, run)
 	if err != nil {
 		nativeError(c, http.StatusInternalServerError, err)

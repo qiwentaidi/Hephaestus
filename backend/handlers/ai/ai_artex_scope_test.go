@@ -14,6 +14,7 @@ import (
 	"hephaestus-backend/lib/pentest"
 	"hephaestus-backend/lib/pentest/taskengine"
 	"hephaestus-backend/lib/pentest/taskengine/db"
+	"hephaestus-backend/pkg/auditmaterial"
 )
 
 func TestOrchestrationTaskDescription(t *testing.T) {
@@ -207,4 +208,98 @@ func TestOrchestrationProjectScopeMergesRegisteredHosts(t *testing.T) {
 			t.Fatalf("unexpected project scope value %q (all: %v)", value, scope)
 		}
 	}
+}
+
+// A static review is authorized for the material it was given, never for the
+// host that material happens to live on. Legacy host rows stay hidden and the
+// material is recovered so the panel is not left empty.
+func TestStaticScopeUsesMaterialNotHost(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "orchestration.db")
+	ctx := context.Background()
+	rt, err := taskengine.OpenSQLite(ctx, path, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		shutdown, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		if err := rt.Close(shutdown); err != nil {
+			t.Error(err)
+		}
+	}()
+	profile := db.LLMProfile{Name: "static scope fixture", Format: "openai", BaseURL: "http://127.0.0.1:1/v1", APIKey: "fixture", Model: "fixture", PoolExclude: true}
+
+	t.Run("code audit", func(t *testing.T) {
+		const repo = "https://github.com/feiyit/fytsoaoms"
+		task, err := rt.Engine.PrepareHostTask(taskengine.HostTaskOptions{Name: "repo audit", Description: "源码目录：" + repo, Goal: "审计该仓库", Planner: profile, Worker: profile, Workers: 1, Scenario: "codeaudit"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = rt.Engine.DeleteHostTask(ctx, task.ID) }()
+		taskID, err := strconv.ParseInt(task.ID, 10, 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A row left by an older build that derived scope from the URL host.
+		if _, err = rt.DB.Assets().AddAgentScope(taskID, "subdomain", "github.com", "旧版本推断", "auto"); err != nil {
+			t.Fatal(err)
+		}
+		run := pentest.PlanRun{ID: pentest.OrchestrationRunPrefix + task.ID, Objective: "审计该仓库", ScopeJSON: marshalPlanScope([]string{repo})}
+		rows, err := planScopeRows(rt, run)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rows) != 0 {
+			t.Fatalf("host rows leaked into a static scope: %+v", rows)
+		}
+		ensureStaticMaterialScope(rt, run)
+		ensureStaticMaterialScope(rt, run) // idempotent
+		if rows, err = planScopeRows(rt, run); err != nil || len(rows) != 1 {
+			t.Fatalf("material rows = %+v, err = %v", rows, err)
+		}
+		if rows[0].Kind != "repo" || rows[0].Value != repo {
+			t.Fatalf("repo row = %+v", rows[0])
+		}
+		if host := scopeHostValue(rows[0]); host != "" {
+			t.Fatalf("material row leaked into the host projection: %q", host)
+		}
+	})
+
+	t.Run("code audit local source", func(t *testing.T) {
+		const dir = "/srv/app/source"
+		task, err := rt.Engine.PrepareHostTask(taskengine.HostTaskOptions{Name: "local audit", Description: "源码材料：" + dir, Goal: "审计源码", Planner: profile, Worker: profile, Workers: 1, Scenario: "codeaudit"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = rt.Engine.DeleteHostTask(ctx, task.ID) }()
+		run := pentest.PlanRun{ID: pentest.OrchestrationRunPrefix + task.ID, Objective: "审计源码"}
+		ensureStaticMaterialScope(rt, run)
+		rows, err := planScopeRows(rt, run)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("material rows = %+v, err = %v", rows, err)
+		}
+		if rows[0].Kind != "repo" || rows[0].Value != dir {
+			t.Fatalf("repo row = %+v", rows[0])
+		}
+	})
+
+	t.Run("apk review", func(t *testing.T) {
+		task, err := rt.Engine.PrepareHostTask(taskengine.HostTaskOptions{Name: "apk audit", Description: "APK 已解包", Goal: "复核安装包", Planner: profile, Worker: profile, Workers: 1, Scenario: "apkaudit"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = rt.Engine.DeleteHostTask(ctx, task.ID) }()
+		if err = rt.Engine.SaveHostAPKReport(task.ID, auditmaterial.APKReport{Package: "com.cacapp.comforthome"}); err != nil {
+			t.Fatal(err)
+		}
+		run := pentest.PlanRun{ID: pentest.OrchestrationRunPrefix + task.ID, Objective: "复核安装包"}
+		ensureStaticMaterialScope(rt, run)
+		rows, err := planScopeRows(rt, run)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("material rows = %+v, err = %v", rows, err)
+		}
+		if rows[0].Kind != "app" || rows[0].Value != "com.cacapp.comforthome" {
+			t.Fatalf("app row = %+v", rows[0])
+		}
+	})
 }

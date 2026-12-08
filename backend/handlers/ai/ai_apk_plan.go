@@ -113,7 +113,7 @@ func createAPKPlan(c *gin.Context, req createPlanRunRequest, upload *multipart.F
 			return
 		}
 	}
-	project, run, err := publishAPKPlan(ctx, store, rt, project, objective, sources, material, report, planner, worker, workers, fallbackProfiles)
+	project, run, err := publishAPKPlan(ctx, store, rt, project, objective, sources, material, appName, report, planner, worker, workers, fallbackProfiles)
 	if err != nil {
 		nativeError(c, http.StatusInternalServerError, err)
 		return
@@ -129,7 +129,7 @@ func createAPKPlan(c *gin.Context, req createPlanRunRequest, upload *multipart.F
 // publishes its plan run. APK packages additionally persist the deterministic
 // manifest report for the evidence panel; IPA packages are only unpacked and the
 // agent decides what to inspect.
-func publishAPKPlan(ctx context.Context, store *pentest.SQLStore, rt *taskengine.Runtime, project pentest.Project, objective string, sources []int64, material *auditmaterial.File, report *auditmaterial.APKReport, planner, worker artexdb.LLMProfile, workers int, fallbacks []artexdb.LLMProfile) (pentest.Project, pentest.PlanRun, error) {
+func publishAPKPlan(ctx context.Context, store *pentest.SQLStore, rt *taskengine.Runtime, project pentest.Project, objective string, sources []int64, material *auditmaterial.File, appName string, report *auditmaterial.APKReport, planner, worker artexdb.LLMProfile, workers int, fallbacks []artexdb.LLMProfile) (pentest.Project, pentest.PlanRun, error) {
 	if project.ID == "" {
 		var err error
 		project, err = store.UpsertProject(ctx, pentest.Project{Name: project.Name, Description: objective, Status: "active"})
@@ -168,6 +168,20 @@ func publishAPKPlan(ctx context.Context, store *pentest.SQLStore, rt *taskengine
 			cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			return pentest.Project{}, pentest.PlanRun{}, errors.Join(err, rt.Engine.DeleteHostTask(cleanupCtx, t.ID))
+		}
+	}
+	// The package the operator supplied is the whole authorization boundary of a
+	// mobile review. Register it before planning so the run never falls back to a
+	// network host.
+	scopeValue := appName
+	if report != nil {
+		scopeValue = report.Package
+	}
+	if scopeValue != "" {
+		if scopeErr := addMaterialScope(rt, t.ID, "app", scopeValue, "移动端安装包"); scopeErr != nil {
+			cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			return pentest.Project{}, pentest.PlanRun{}, errors.Join(scopeErr, rt.Engine.DeleteHostTask(cleanupCtx, t.ID))
 		}
 	}
 	run := pentest.PlanRun{

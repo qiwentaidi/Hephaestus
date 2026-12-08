@@ -391,6 +391,19 @@ func createARTEXPlan(c *gin.Context) {
 		nativeError(c, 500, err)
 		return
 	}
+	// A code audit is authorized for the repository/source tree it was given — not
+	// for the code-hosting domain that URL happens to live on. Register the whole
+	// material as the boundary before planning starts, so nothing downstream
+	// (scope panel, coverage, linked tasks) can widen it to a host.
+	if scenario == "codeaudit" {
+		if scopeErr := addMaterialScope(rt, t.ID, "repo", sourceLabel, "代码审计材料"); scopeErr != nil {
+			cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			_ = rt.Engine.DeleteHostTask(cleanupCtx, t.ID)
+			nativeError(c, 500, scopeErr)
+			return
+		}
+	}
 	run := pentest.PlanRun{ID: pentest.OrchestrationRunPrefix + t.ID, ProjectID: project.ID, Objective: objective, ScopeJSON: marshalPlanScope(scope), Status: "planning", PlannerProviderID: req.PlannerProviderID, PlannerModel: planner.Model, WorkerProviderID: req.WorkerProviderID, WorkerModel: worker.Model, MaxWorkers: workers}
 	run, projectionPending, err := publishPreparedPlan(ctx, store, rt, project, t, run, targets, objective)
 	if err != nil {

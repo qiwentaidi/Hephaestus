@@ -66,7 +66,7 @@ func TestAPKPlanRunsPlannerWorkerReview(t *testing.T) {
 	report := auditmaterial.APKReport{Name: "test.apk", Package: "local.example.fixture", SHA256: material.SHA256}
 
 	rt := open(t)
-	_, source, err := publishAPKPlan(ctx, store, rt, pentest.Project{Name: "Source"}, "Source review", nil, material, &report, profile, profile, 2, nil)
+	_, source, err := publishAPKPlan(ctx, store, rt, pentest.Project{Name: "Source"}, "Source review", nil, material, "", &report, profile, profile, 2, nil)
 	if err != nil {
 		closeRuntime(t, rt)
 		t.Fatal(err)
@@ -77,7 +77,7 @@ func TestAPKPlanRunsPlannerWorkerReview(t *testing.T) {
 		closeRuntime(t, rt)
 		t.Fatal(err)
 	}
-	project, run, err := publishAPKPlan(ctx, store, rt, pentest.Project{Name: "Mobile"}, "Mobile review", sourceIDs, material, &report, profile, profile, 3, nil)
+	project, run, err := publishAPKPlan(ctx, store, rt, pentest.Project{Name: "Mobile"}, "Mobile review", sourceIDs, material, "", &report, profile, profile, 3, nil)
 	closeRuntime(t, rt)
 	if err != nil {
 		t.Fatal(err)
@@ -159,7 +159,7 @@ func TestIPAPlanLeavesReviewToTheAgent(t *testing.T) {
 	if kind != "ipa" || app != "Demo" {
 		t.Fatalf("package layout = %q/%q", kind, app)
 	}
-	project, run, err := publishAPKPlan(ctx, store, rt, pentest.Project{Name: "IPAMobile"}, "iOS review", nil, material, nil, profile, profile, 2, nil)
+	project, run, err := publishAPKPlan(ctx, store, rt, pentest.Project{Name: "IPAMobile"}, "iOS review", nil, material, app, nil, profile, profile, 2, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
