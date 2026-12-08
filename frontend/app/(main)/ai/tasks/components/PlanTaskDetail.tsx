@@ -21,7 +21,6 @@ import { canPausePlanRun, canResumePlanRun, planItemInstruction, planItemTarget,
 import { cn } from '@/lib/utils'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { ReportContent } from '../../../vulnerabilities/detail/ReportContent'
-import { APKMaterialReport } from './APKMaterialReport'
 
 const detailTriggerClass = 'cursor-pointer flex-row-reverse justify-end gap-1.5 rounded-sm py-0 hover:no-underline focus-visible:border-transparent focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-foreground [&>svg]:translate-y-0 [&>svg]:-rotate-90 [&[data-state=open]>svg]:rotate-0'
 
@@ -80,7 +79,11 @@ export function PlanTaskDetail({ item, rows, error, refreshing, onRefresh, proje
   const sheetId = useId()
   const locale = language === 'zh' ? 'zh-CN' : 'en-US'
   const { run } = item
-  const mobile = run.scenario === 'apkaudit'
+  const staticScope = run.scenario === 'codeaudit' || run.scenario === 'apkaudit'
+  // The stored target is empty for static review, and the pentest fallback would
+  // shrink a repository URL to its host — the same over-broad signal the scope
+  // panel avoids. Show the raw target instead; the title already names the repo.
+  const target = (row: AIPlanItem | AIPlanItemRow) => staticScope ? row.target.trim() : planItemTarget(row)
   const items = rows?.items || []
   const needle = query.trim()
   const result = searchResult?.query === needle ? searchResult : undefined
@@ -126,7 +129,7 @@ export function PlanTaskDetail({ item, rows, error, refreshing, onRefresh, proje
   useEffect(() => {
     // Legacy (artex:) runs have no native task and therefore no test scope; the
     // panel is hidden for them, so there is nothing to fetch.
-    if (run.readOnly || mobile) return
+    if (run.readOnly) return
     const controller = new AbortController()
     void listAIPlanScope(run.id, controller.signal).then(rows => {
       if (!controller.signal.aborted) { setScopeRows(rows); setScopeError('') }
@@ -134,7 +137,7 @@ export function PlanTaskDetail({ item, rows, error, refreshing, onRefresh, proje
       if (!controller.signal.aborted) setScopeError(reason instanceof Error ? reason.message : String(reason))
     })
     return () => controller.abort()
-  }, [run.id, run.status, run.readOnly, scopeAttempt, mobile])
+  }, [run.id, run.status, run.readOnly, scopeAttempt])
   const statusCounts = items.reduce<Record<string, number>>((counts, value) => {
     counts[value.status] = (counts[value.status] || 0) + 1
     return counts
@@ -219,34 +222,34 @@ export function PlanTaskDetail({ item, rows, error, refreshing, onRefresh, proje
         </div>
       </div>
       {run.objective && <p className="mt-2 max-h-24 overflow-y-auto whitespace-pre-wrap break-words text-sm text-muted-foreground">{run.objective}</p>}
-      {!run.readOnly && !mobile && <details className="mt-2 rounded-lg border" aria-label={text.scopeTitle}>
-        <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2 text-sm">
+      {!run.readOnly && <section className="mt-2 rounded-lg border" aria-label={text.scopeTitle}>
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
           <span className="font-medium">{text.scopeTitle}</span>
           <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">{scopeRows?.length ?? 0}</span>
-          <span className="min-w-0 text-xs font-normal text-muted-foreground">{text.scopeHint}</span>
-        </summary>
+          <span className="min-w-0 text-xs font-normal text-muted-foreground">{staticScope ? text.scopeMaterialHint : text.scopeHint}</span>
+        </div>
         <div className="space-y-2 border-t px-3 py-2">
           {scopeError && <p role="alert" className="flex flex-wrap items-center gap-2 text-xs text-destructive"><span className="min-w-0 break-words">{scopeError}</span><Button variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={() => setScopeAttempt(value => value + 1)}>{t.aiBatch.retryLoad}</Button></p>}
           {scopeRows === undefined ? (scopeError ? null : <span role="status" className="inline-flex items-center gap-2 text-xs text-muted-foreground"><Spinner aria-hidden="true" className="size-3 motion-reduce:animate-none" />{t.aiBatch.loading}</span>)
-            : scopeRows.length === 0 ? <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span className="min-w-0">{text.scopeEmpty}</span><Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => setScopeAttempt(value => value + 1)}>{t.aiPlan.refresh}</Button></p>
+            : scopeRows.length === 0 ? <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span className="min-w-0">{staticScope ? text.scopeMaterialEmpty : text.scopeEmpty}</span><Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => setScopeAttempt(value => value + 1)}>{t.aiPlan.refresh}</Button></p>
             : <ul className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
               {scopeRows.map(row => <li key={row.id} className="flex max-w-full items-center gap-1 rounded border border-border/70 bg-muted/30 py-0.5 pr-1 pl-2 text-xs">
                 <span className="rounded bg-background/60 px-1 text-[10px] text-muted-foreground">{scopeKindLabel(row.kind)}</span>
                 <span className="min-w-0 truncate font-mono" title={row.reason || row.value}>{row.value}</span>
                 <span className="text-[10px] text-muted-foreground">{scopeSourceLabel(row.source)}</span>
-                <button type="button" disabled={scopeBusy} aria-label={`${text.scopeDelete} ${row.value}`} title={row.reason || undefined} className="rounded p-0.5 text-muted-foreground transition-colors hover:text-destructive focus-visible:outline-2 focus-visible:outline-foreground disabled:opacity-50" onClick={() => void removeScope(row.id)}><X className="size-3" /></button>
+                {!staticScope && <button type="button" disabled={scopeBusy} aria-label={`${text.scopeDelete} ${row.value}`} title={row.reason || undefined} className="rounded p-0.5 text-muted-foreground transition-colors hover:text-destructive focus-visible:outline-2 focus-visible:outline-foreground disabled:opacity-50" onClick={() => void removeScope(row.id)}><X className="size-3" /></button>}
               </li>)}
             </ul>}
-          <form onSubmit={event => void submitScope(event)} className="flex flex-wrap items-center gap-1.5">
+          {!staticScope && <form onSubmit={event => void submitScope(event)} className="flex flex-wrap items-center gap-1.5">
             <Select value={scopeKind} onValueChange={setScopeKind} disabled={scopeBusy}>
               <SelectTrigger className="h-8 w-28 text-xs" aria-label={text.scopeKind}><SelectValue /></SelectTrigger>
               <SelectContent>{SCOPE_KINDS.map(kind => <SelectItem key={kind} value={kind} className="text-xs">{scopeKindLabel(kind)}</SelectItem>)}</SelectContent>
             </Select>
             <Input className="h-8 min-w-40 flex-1 text-xs" value={scopeValue} onChange={event => setScopeValue(event.target.value)} placeholder={text.scopePlaceholder} aria-label={text.scopeValue} disabled={scopeBusy} />
             <Button size="sm" type="submit" className="h-8" disabled={scopeBusy || !scopeValue.trim()}><Plus className="size-3" />{text.scopeAdd}</Button>
-          </form>
+          </form>}
         </div>
-      </details>}
+      </section>}
       {item.sourceTaskIds?.length ? (
         <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           <span>{text.sourceTasks}</span>
@@ -265,16 +268,6 @@ export function PlanTaskDetail({ item, rows, error, refreshing, onRefresh, proje
       {rows.error && <p role={run.status === 'failed' ? 'alert' : 'status'} className={cn('mt-2 max-h-32 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border p-3 text-sm', run.status === 'failed' ? 'border-destructive/30 text-destructive' : 'border-amber-500/30 text-amber-700 dark:text-amber-300')}>{rows.error}</p>}
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
     </header>
-    {mobile && rows.apkReport && <details className="mt-3 shrink-0 rounded-lg border" data-slot="apk-manifest-evidence">
-      <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2 text-sm">
-        <span className="font-medium">{text.apkResult}</span>
-        <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{rows.apkReport.package}</span>
-      </summary>
-      <div className="max-h-72 overflow-y-auto border-t p-3">
-        <APKMaterialReport report={rows.apkReport} />
-      </div>
-    </details>}
-    <>
     <div className="mt-4 flex shrink-0 flex-col gap-3">
       <div role="group" aria-label={text.statusFilter} className="flex min-w-0 max-w-full gap-3 overflow-x-auto border-b">
         {['all', ...filters].map(value => {
@@ -296,7 +289,7 @@ export function PlanTaskDetail({ item, rows, error, refreshing, onRefresh, proje
           setSelectedId(planItem.id)
         }}>
           <td className={cn('border-l-2 px-2 py-3 text-xs tabular-nums text-muted-foreground', selectedId === planItem.id ? 'border-l-foreground' : 'border-l-transparent')}>{planItem.seq}</td>
-          <td className="min-w-0 px-2 py-3"><p className="truncate font-medium" title={planItem.title || planItem.instruction}>{planItemTitle(planItem) || `${text.items} #${planItem.seq}`}</p><p className="mt-1 truncate font-mono text-xs text-muted-foreground" title={planItemTarget(planItem)}>{planItemTarget(planItem) || '—'}</p></td>
+          <td className="min-w-0 px-2 py-3"><p className="truncate font-medium" title={planItem.title || planItem.instruction}>{planItemTitle(planItem) || `${text.items} #${planItem.seq}`}</p><p className="mt-1 truncate font-mono text-xs text-muted-foreground" title={target(planItem)}>{target(planItem) || '—'}</p></td>
           <td className="px-2 py-3"><PlanStatusBadge status={planItem.status} /></td>
           <td className="px-2 py-3 text-right"><button type="button" className="inline-flex items-center gap-0.5 rounded px-1 py-1 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-foreground" aria-label={`${text.viewItem} #${planItem.seq}`} aria-haspopup="dialog" aria-expanded={selectedId === planItem.id} aria-controls={selectedId === planItem.id ? sheetId : undefined} onClick={event => { triggerRef.current = event.currentTarget; setSelectedId(planItem.id) }}>{text.view}<ChevronRight className="size-3" /></button></td>
         </tr>)}</tbody>
@@ -328,7 +321,7 @@ export function PlanTaskDetail({ item, rows, error, refreshing, onRefresh, proje
           </div>}
           {selectedItem && <>
             <div key={selectedItem.id} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
-              <section><h3 className="mb-2 text-sm font-medium">{text.target}</h3><p className="break-all font-mono text-xs leading-5 text-muted-foreground">{planItemTarget(selectedItem) || '—'}</p></section>
+              <section><h3 className="mb-2 text-sm font-medium">{text.target}</h3><p className="break-all font-mono text-xs leading-5 text-muted-foreground">{target(selectedItem) || '—'}</p></section>
               <Accordion type="multiple" defaultValue={['summary']} className="min-w-0 space-y-4 motion-reduce:[&_[data-slot=accordion-content]]:animate-none motion-reduce:[&_[data-slot=accordion-trigger]>svg]:transition-none">
                 <AccordionItem value="instruction" className="min-w-0 border-0">
                   <AccordionTrigger className={detailTriggerClass}>{text.fullInstruction}</AccordionTrigger>
@@ -360,7 +353,6 @@ export function PlanTaskDetail({ item, rows, error, refreshing, onRefresh, proje
         </>}
       </SheetContent>
     </Sheet>
-    </>
   </div>
 }
 

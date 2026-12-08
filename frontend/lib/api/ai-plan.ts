@@ -256,13 +256,15 @@ export async function deleteAIPlanRun(id: string): Promise<void> {
 }
 
 /**
- * One row of a run's test scope. The native engine registers the rows the agent
- * inferred (`agent`), assets it inserted (`auto`), and the operator's additions
- * (`manual`); together they are the run's authorization boundary.
+ * One row of a run's test scope. Static review (code audit / APK review) carries
+ * a single repo/app row describing its material, never a network host. The native
+ * engine registers the rows the agent inferred (`agent`), the material or assets
+ * it inserted (`auto`), and the operator's additions (`manual`); together they
+ * are the run's authorization boundary.
  */
 export interface AIPlanScopeRow {
   id: number
-  kind: 'root_domain' | 'subdomain' | 'ip' | 'cidr' | 'company' | 'icp' | 'keyword' | string
+  kind: 'root_domain' | 'subdomain' | 'ip' | 'cidr' | 'company' | 'icp' | 'keyword' | 'repo' | 'app' | string
   value: string
   source: 'agent' | 'auto' | 'manual' | string
   reason?: string
