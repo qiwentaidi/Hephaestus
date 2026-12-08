@@ -912,7 +912,7 @@ function VulnerabilityManagementContent() {
               ref={tableHostRef}
               className="hidden overflow-hidden rounded-lg border border-border bg-card md:block"
             >
-              <Table className="min-w-[1460px]">
+              <Table className="min-w-[1260px]">
                 <TableHeader className="bg-muted/35 text-xs text-muted-foreground">
                   <TableRow>
                     <TableHead className="w-12 px-4">
@@ -940,7 +940,6 @@ function VulnerabilityManagementContent() {
                     <TableHead className="w-[24%] px-4 py-3">{l.target}</TableHead>
                     <TableHead className="w-[108px] px-4 py-3">{l.status}</TableHead>
                     <TableHead className="w-[180px] px-4 py-3">{l.discovered}</TableHead>
-                    <TableHead className="w-[200px] px-4 py-3">{l.sourceScope}</TableHead>
                     <TableHead className="w-[180px] px-4 py-3">{l.sourceSession}</TableHead>
                     <TableHead
                       className={cn(
@@ -957,7 +956,7 @@ function VulnerabilityManagementContent() {
                   {loading ? (
                     <TableRow>
                       <TableCell
-                        colSpan={9}
+                        colSpan={8}
                         className="px-4 py-16 text-center text-muted-foreground"
                       >
                         <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin" />
@@ -967,7 +966,7 @@ function VulnerabilityManagementContent() {
                   ) : !findings.length ? (
                     <TableRow>
                       <TableCell
-                        colSpan={9}
+                        colSpan={8}
                         className="px-4 py-16 text-center text-muted-foreground"
                       >
                         {l.empty}
@@ -981,7 +980,7 @@ function VulnerabilityManagementContent() {
                         className="group cursor-pointer hover:bg-muted/35 data-[state=selected]:bg-muted/60"
                         onClick={() => { if (!busy) openDetail(f) }}
                       >
-                        <TableCell className="px-4 py-4 align-top" onClick={(event) => event.stopPropagation()}>
+                        <TableCell className="px-4 py-2 align-middle" onClick={(event) => event.stopPropagation()}>
                           <Checkbox
                             checked={selected.has(f.id)}
                             disabled={busy}
@@ -993,26 +992,23 @@ function VulnerabilityManagementContent() {
                             }
                           />
                         </TableCell>
-                        <TableCell className="max-w-[380px] px-4 py-4 align-top whitespace-normal">
-                          <div
-                            className={cn(
-                              'font-medium leading-5',
-                              f.source === 'ai' ? 'wrap-anywhere' : 'line-clamp-2',
-                            )}
-                          >
-                            {f.name || l.unnamed}
+                        <TableCell className="max-w-[380px] px-4 py-2 align-middle">
+                          <div className="flex min-w-0 items-center gap-1">
+                            <span
+                              className="truncate font-medium leading-5"
+                              title={f.name || l.unnamed}
+                            >
+                              {f.name || l.unnamed}
+                            </span>
                             {f.source === 'ai' && (
-                              <>
-                                {'\u00a0'}
-                                <Bot
-                                  className="inline-block size-3.5 align-middle text-muted-foreground/70"
-                                  aria-hidden="true"
-                                />
-                              </>
+                              <Bot
+                                className="size-3.5 shrink-0 text-muted-foreground/70"
+                                aria-hidden="true"
+                              />
                             )}
                           </div>
                         </TableCell>
-                        <TableCell className="px-4 py-4 align-top">
+                        <TableCell className="px-4 py-2 align-middle">
                           <Badge
                             variant="outline"
                             className={findingSeverityBadgeClassName(
@@ -1022,7 +1018,7 @@ function VulnerabilityManagementContent() {
                             {labels.severity[f.severity] || f.severity}
                           </Badge>
                         </TableCell>
-                        <TableCell className="max-w-[360px] px-4 py-4 align-top">
+                        <TableCell className="max-w-[360px] px-4 py-2 align-middle">
                           <div
                             className="truncate font-mono text-xs"
                             title={f.url}
@@ -1030,7 +1026,7 @@ function VulnerabilityManagementContent() {
                             {f.url || '-'}
                           </div>
                         </TableCell>
-                        <TableCell className="px-4 py-4 align-top">
+                        <TableCell className="px-4 py-2 align-middle">
                           <Badge
                             variant="outline"
                             className={findingStatusBadgeClassName(f.status)}
@@ -1038,22 +1034,19 @@ function VulnerabilityManagementContent() {
                             {labels.status[f.status] || f.status}
                           </Badge>
                         </TableCell>
-                        <TableCell className="px-4 py-4 align-top">
+                        <TableCell className="px-4 py-2 align-middle">
                           <div className="whitespace-nowrap font-mono text-xs text-muted-foreground">
                             {formatDateTime(f.createdAt)}
                           </div>
                         </TableCell>
-                        <TableCell className="max-w-[200px] px-4 py-4 align-top">
-                          {origin(f)}
-                        </TableCell>
-                        <TableCell className="max-w-40 px-4 py-4 align-top">
+                        <TableCell className="max-w-40 px-4 py-2 align-middle">
                           <div className="truncate text-xs text-muted-foreground" title={f.taskName || f.taskId || undefined}>
                             {f.taskName || f.taskId || '-'}
                           </div>
                         </TableCell>
                         <TableCell
                           className={cn(
-                            'sticky right-0 z-10 border-l border-border bg-card px-3 py-4 text-center group-hover:bg-muted group-data-[state=selected]:bg-muted',
+                            'sticky right-0 z-10 border-l border-border bg-card px-3 py-2 text-center group-hover:bg-muted group-data-[state=selected]:bg-muted',
                             showRightFixedShadow &&
                               'table-fixed-column-shadow-left',
                           )}
