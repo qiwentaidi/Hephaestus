@@ -313,7 +313,7 @@ func LoadExternalMCPServers() ([]mcpclient.Server, error) {
 }
 
 func externalMCPView(s mcpclient.Server) gin.H {
-	return gin.H{"scope": s.Scope, "transport": s.Mode(), "command": s.Command, "args": s.Args, "workDir": s.WorkDir, "hasEnv": len(s.Env) > 0, "disabledTools": s.DisabledTools, "id": s.ID, "name": s.Name, "url": s.URL, "enabled": s.Enabled, "insecure": s.Insecure, "hasHeaders": len(s.Headers) > 0, "tools": s.Tools, "checkedAt": s.CheckedAt, "lastError": s.LastError}
+	return gin.H{"transport": s.Mode(), "command": s.Command, "args": s.Args, "workDir": s.WorkDir, "hasEnv": len(s.Env) > 0, "disabledTools": s.DisabledTools, "id": s.ID, "name": s.Name, "url": s.URL, "enabled": s.Enabled, "insecure": s.Insecure, "hasHeaders": len(s.Headers) > 0, "tools": s.Tools, "checkedAt": s.CheckedAt, "lastError": s.LastError}
 }
 
 func ListExternalMCPServersHandler(c *gin.Context) {
@@ -340,7 +340,6 @@ func SaveExternalMCPServerHandler(c *gin.Context) {
 		DisabledTools *[]string          `json:"disabledTools"`
 		URL           string             `json:"url"`
 		Enabled       bool               `json:"enabled"`
-		Scope         *string            `json:"scope"`
 		Insecure      *bool              `json:"insecure"`
 		Headers       *map[string]string `json:"headers"`
 	}
@@ -377,9 +376,6 @@ func SaveExternalMCPServerHandler(c *gin.Context) {
 	}
 	oldConnection := connectionFingerprint(s)
 	s.Name, s.URL, s.Enabled = strings.TrimSpace(req.Name), strings.TrimSpace(req.URL), req.Enabled
-	if req.Scope != nil {
-		s.Scope = strings.ToLower(strings.TrimSpace(*req.Scope))
-	}
 	if req.Insecure != nil {
 		s.Insecure = *req.Insecure
 	}

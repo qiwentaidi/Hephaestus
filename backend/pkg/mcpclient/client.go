@@ -69,11 +69,6 @@ func Validate(s Server) error {
 	if strings.TrimSpace(s.Name) == "" || len(s.Name) > 100 {
 		return fmt.Errorf("service name is required (maximum 100 characters)")
 	}
-	switch strings.ToLower(strings.TrimSpace(s.Scope)) {
-	case "", "all", "mobile":
-	default:
-		return fmt.Errorf("unknown MCP scope %q (all or mobile)", s.Scope)
-	}
 	if s.Mode() == "stdio" {
 		if strings.TrimSpace(s.Command) == "" || strings.ContainsRune(s.Command, 0) {
 			return fmt.Errorf("local MCP command is required")

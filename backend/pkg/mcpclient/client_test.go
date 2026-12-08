@@ -215,17 +215,3 @@ func TestAliasLabelKeepsLongNamesResolvable(t *testing.T) {
 		t.Fatal("alias label is not deterministic")
 	}
 }
-
-func TestValidateMCPScope(t *testing.T) {
-	base := Server{Name: "jadx", Transport: "stdio", Command: "jadx-mcp"}
-	for _, scope := range []string{"", "all", "mobile"} {
-		base.Scope = scope
-		if err := Validate(base); err != nil {
-			t.Fatalf("scope %q rejected: %v", scope, err)
-		}
-	}
-	base.Scope = "pentest"
-	if err := Validate(base); err == nil {
-		t.Fatal("unknown scope accepted")
-	}
-}

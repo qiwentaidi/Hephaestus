@@ -13,7 +13,6 @@ import (
 
 	"hephaestus-backend/lib/pentest"
 	"hephaestus-backend/pkg/mcpclient"
-	"hephaestus-backend/pkg/mcpscope"
 	"hephaestus-backend/pkg/mcptools"
 	"hephaestus-backend/pkg/toolpolicy"
 )
@@ -116,7 +115,7 @@ func visibleMCPToolNames(ctx context.Context, role string) []string {
 	seen := make(map[string]bool, len(servers))
 	out := make([]string, 0, len(servers))
 	for _, server := range servers {
-		if !mcpServerVisible(ctx, server) {
+		if !server.Enabled {
 			continue
 		}
 		for _, tool := range server.Tools {
@@ -202,7 +201,7 @@ var engineNativeTools = map[string]bool{
 func Tools(ctx context.Context, runtime Runtime, agentKey string) []Tool {
 	disabled := DisabledTools(ctx, agentKey)
 	native := nativeTools(agentKey, disabled)
-	mcp := mcpTools(ctx, agentKey, disabled)
+	mcp := mcpTools(agentKey, disabled)
 	out := append(native, mcp...)
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
@@ -228,7 +227,7 @@ func OpenTools(ctx context.Context, runtime Runtime, agentKey string) ([]Tool, f
 		}
 	}
 	for _, server := range servers {
-		if !mcpServerVisible(ctx, server) {
+		if !server.Enabled {
 			continue
 		}
 		visible := make([]mcpclient.Tool, 0, len(server.Tools))
@@ -312,26 +311,14 @@ func nativeReadOnly(name string) bool {
 	return false
 }
 
-// mcpServerVisible applies the per-server scope: a "mobile" server (for example
-// a jadx MCP) is only visible to the mobile-package review run.
-func mcpServerVisible(ctx context.Context, server mcpclient.Server) bool {
-	if !server.Enabled {
-		return false
-	}
-	if strings.EqualFold(strings.TrimSpace(server.Scope), "mobile") && !mcpscope.Mobile(ctx) {
-		return false
-	}
-	return true
-}
-
-func mcpTools(ctx context.Context, agentKey string, disabled map[string]bool) []Tool {
+func mcpTools(agentKey string, disabled map[string]bool) []Tool {
 	servers, err := mcptools.LoadServers()
 	if err != nil {
 		return nil
 	}
 	out := []Tool{}
 	for _, server := range servers {
-		if !mcpServerVisible(ctx, server) {
+		if !server.Enabled {
 			continue
 		}
 		for _, remote := range server.Tools {
