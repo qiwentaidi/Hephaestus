@@ -1000,6 +1000,7 @@ export const en: Locale = {
     materialRequired: "Choose or enter task material.",
     materialFailed: "Unable to prepare the task material. Please retry.",
     materialAPKHint: "Choose a non-empty APK or IPA file up to 256 MiB.",
+    apkJadxHint: "Mobile testing relies on an MCP decompiler to read Java sources. Configure and enable the jadx MCP under “MCP Service” first; without it the review is limited to the manifest, resources and strings.",
     materialZIPHint: "Choose a non-empty ZIP file up to 256 MiB.",
     sourceObjectivePlaceholder: "Audit a repository URL or an uploaded source archive",
     scenarioPentestHint: "Run an authorized penetration test against targets; the planner derives the test scope from the objective.",

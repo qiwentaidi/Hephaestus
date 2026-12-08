@@ -998,6 +998,7 @@ export const zh = {
     materialRequired: "请选择或填写任务材料。",
     materialFailed: "准备任务材料失败，请重试。",
     materialAPKHint: "请选择不超过 256 MiB 的非空 APK 或 IPA 文件。",
+    apkJadxHint: "移动端测试依赖 MCP 反编译查看 Java 源码。请先在「MCP 服务」中配置并启用 jadx MCP；未配置时只能基于清单、资源和字符串证据复核，覆盖会受限。",
     materialZIPHint: "请选择不超过 256 MiB 的非空 ZIP 文件。",
     sourceObjectivePlaceholder: "对仓库地址 / 代码压缩包进行代码审计",
     scenarioPentestHint: "对目标资产做授权渗透测试；测试范围由 Planner 从目标中识别。",

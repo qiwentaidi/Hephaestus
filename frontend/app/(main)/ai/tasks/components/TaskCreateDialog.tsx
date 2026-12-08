@@ -19,7 +19,7 @@ import { listAIWorkbenchModelOptions, listAllAIWorkbenchPenTestProjects, type AI
 import { parseBatchInstructions, type InstructionMode } from '@/lib/ai-batch-view'
 import { cn } from '@/lib/utils'
 import { AIProjectSelection, matchingAIProjects } from '@/components/ai-project-selection'
-import { Crosshair, FileSearch, LoaderCircle, MessageSquare, Smartphone, Workflow } from 'lucide-react'
+import { Crosshair, FileSearch, Info, LoaderCircle, MessageSquare, Smartphone, Workflow } from 'lucide-react'
 import { isHTTPSMaterialURL, TaskObjectiveComposer, type TaskMaterial, type TaskTargetList } from './TaskObjectiveComposer'
 
 interface Props {
@@ -422,6 +422,10 @@ export function TaskCreateDialog({ projects, source, planSource, initialMode, in
             </SelectContent>
           </Select>
         </div>
+        {apk && <Alert className="border-border/70 bg-muted/30 py-2.5" data-slot="apk-jadx-hint">
+          <Info className="h-4 w-4 text-primary/70" />
+          <AlertDescription className="text-xs leading-relaxed">{p.apkJadxHint}</AlertDescription>
+        </Alert>}
         <TaskObjectiveComposer
           key={scenario}
           id={`${id}-plan-objective`}
