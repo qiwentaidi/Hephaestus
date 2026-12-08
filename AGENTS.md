@@ -54,6 +54,11 @@ Web and Desktop ship from one tag and one release; see [docs/release.md](docs/re
 - For UI, layout, theme, or interaction changes, present a visual proposal first and wait for explicit user approval before editing.
 - Use Ego Lite first for screenshot, visual state, and browser flow verification. If the target page is unauthenticated in Ego Lite, hand off the task space to the user and resume after they confirm login is complete.
 
+### Interface copy and guidance
+
+- Let controls, short labels, placeholders, and visible states guide the user. Remove decorative badges and persistent explanations that repeat what the interface already communicates.
+- Show format requirements with the relevant action. Surface validation, limits, and recovery guidance where the user needs to act. Keep essential labels and accessible names for icon-only buttons.
+
 ### Fixed table columns
 
 - Apply `sticky right-0` to both the action header and its corresponding body cell. Layer the header above body cells and keep the fixed cell background in sync with row hover and selection. Use an opaque table surface for standard themes.
