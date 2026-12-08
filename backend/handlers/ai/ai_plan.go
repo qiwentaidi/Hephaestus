@@ -13,8 +13,12 @@ import (
 )
 
 type createPlanRunRequest struct {
-	ProjectID         string   `json:"projectId"`
-	Objective         string   `json:"objective"`
+	ProjectID string `json:"projectId"`
+	Objective string `json:"objective"`
+	// Targets and Scope are optional for a pentest run: the native goal
+	// decomposer lifts the test scope out of Objective via add_task_scope, so an
+	// objective that names a finding or a system is enough to start. Callers that
+	// already have an asset list (asset center) still pass one.
 	Targets           []string `json:"targets"`
 	ProjectName       string   `json:"projectName"`
 	Scope             []string `json:"scope"`
@@ -28,6 +32,13 @@ type createPlanRunRequest struct {
 	// this run inherits (decimal strings; legacy runs have no native task and are
 	// rejected). Bounded by db.MaxTaskSourceCount.
 	SourceTaskIDs []string `json:"sourceTaskIds"`
+	// Scenario selects the task's tool surface and prompts: pentest (default),
+	// codeaudit or apkaudit. A code-audit run needs SourcePath — an absolute
+	// directory on the server — instead of targets; an APK review needs an uploaded
+	// package (or MaterialURL) and no targets.
+	Scenario    string `json:"scenario"`
+	SourcePath  string `json:"sourcePath"`
+	MaterialURL string `json:"materialURL"`
 }
 
 func CreateAIPlanRunHandler(c *gin.Context) { createARTEXPlan(c) }
@@ -151,7 +162,7 @@ func ListAIPlanRunsHandler(c *gin.Context) {
 			return
 		}
 		for i := range items {
-			items[i].SourceTaskIDs = planRunSourceTaskIDs(ctx, items[i].Run.ID)
+			items[i].SourceTaskIDs = projectNativePlanTask(ctx, &items[i].Run)
 		}
 		c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"items": items}})
 		return
@@ -178,7 +189,8 @@ func ListAIPlanRunsHandler(c *gin.Context) {
 		if controller, ok := planControllerConversation(ctx, store, run); ok {
 			run.ControllerConversationID = controller.ID
 		}
-		items = append(items, map[string]any{"run": run, "project": planProjectDTO(project), "items": runItems, "sourceTaskIds": planRunSourceTaskIDs(ctx, run.ID)})
+		sources := projectNativePlanTask(ctx, &run)
+		items = append(items, map[string]any{"run": run, "project": planProjectDTO(project), "items": runItems, "sourceTaskIds": sources})
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{
 		"items":    items,
@@ -213,6 +225,14 @@ func ListAIPlanItemRowsHandler(c *gin.Context) {
 	if search == "" {
 		data["summary"] = run.Summary
 		data["error"] = run.Error
+		// 移动端测试的清单证据独立于 AI 复核结果：任务运行时也要能查看。
+		if pentest.IsOrchestrationRun(run.ID) {
+			if rt, rtErr := taskengine.Get(ctx); rtErr == nil && rt.Engine.HostTaskScenario(nativeTaskID(run.ID)) == taskengine.APKAuditScenario {
+				if report, reportErr := rt.Engine.HostAPKReport(nativeTaskID(run.ID)); reportErr == nil {
+					data["apkReport"] = report
+				}
+			}
+		}
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": data})
 }
@@ -242,11 +262,13 @@ func GetAIPlanRunHandler(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"success": false, "error": err.Error()})
 		return
 	}
-	if err := syncARTEXConversation(c.Request.Context(), store, run.PlannerConversationID); err != nil {
-		nativeError(c, 503, err)
-		return
+	if run.PlannerConversationID != "" {
+		if err := syncARTEXConversation(c.Request.Context(), store, run.PlannerConversationID); err != nil {
+			nativeError(c, 503, err)
+			return
+		}
+		run, _ = store.GetPlanRun(c.Request.Context(), run.ID)
 	}
-	run, _ = store.GetPlanRun(c.Request.Context(), run.ID)
 	snapshot, err := planRunSnapshot(c.Request.Context(), store, run)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})

@@ -11,7 +11,7 @@ export function matchingAIProjects(projects: AIWorkbenchProject[], name: string)
   return normalized ? projects.filter(project => project.name.trim() === normalized) : []
 }
 
-export function AIProjectSelection({ id, projects, projectId, onChange, orchestration, name, disabled }: {
+export function AIProjectSelection({ id, projects, projectId, onChange, orchestration, name, disabled, showOrchestrationHint = true }: {
   id: string
   projects: AIWorkbenchProject[]
   projectId: string
@@ -19,12 +19,14 @@ export function AIProjectSelection({ id, projects, projectId, onChange, orchestr
   orchestration: boolean
   name: string
   disabled?: boolean
+  showOrchestrationHint?: boolean
 }) {
   const { t } = useI18n()
   if (orchestration) {
     const matches = matchingAIProjects(projects, name)
+    if (!showOrchestrationHint && matches.length === 0) return null
     return <div className="space-y-2 text-sm text-muted-foreground">
-      <p>{t.aiPlan.newProjectOnly}</p>
+      {showOrchestrationHint && <p>{t.aiPlan.newProjectOnly}</p>}
       {matches.length > 0 && <div role="alert" className="space-y-2 rounded-md border border-amber-500/30 bg-amber-500/5 p-3">
         <p>{t.aiPlan.existingProjectHint}</p>
         {matches.map(project => <Link key={project.id} className="block underline underline-offset-4" href={`/ai/workbench/project?project=${encodeURIComponent(project.id)}&tab=plan`}>

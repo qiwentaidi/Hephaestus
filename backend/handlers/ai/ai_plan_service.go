@@ -72,10 +72,11 @@ func planRunSnapshot(ctx context.Context, store *pentest.SQLStore, run pentest.P
 		run.ControllerConversationID = controller.ID
 	}
 	directives, _ := store.ListPlanDirectives(ctx, run.ID, false)
+	sources := projectNativePlanTask(ctx, &run)
 	return map[string]any{
 		"run":                    run,
 		"items":                  items,
-		"sourceTaskIds":          planRunSourceTaskIDs(ctx, run.ID),
+		"sourceTaskIds":          sources,
 		"plannerConversation":    planConversationDTO(planner),
 		"controllerConversation": planConversationDTO(controller),
 		"directives":             directives,

@@ -12,7 +12,6 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import {
   Sheet,
   SheetContent,
-  SheetDescription,
   SheetFooter,
   SheetHeader,
   SheetTitle,
@@ -29,7 +28,20 @@ import { copyToClipboard } from '@/lib/clipboard'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-const ROLE_ORDER: AgentToolRole[] = ['planner', 'worker', 'controller', 'pentest']
+// Tool visibility mirrors the prompt scenario tabs: each scenario owns its own
+// three role rows. Pentest keeps the legacy shared keys.
+const SCENARIO_ROLES: Record<string, readonly string[]> = {
+  pentest: ['planner', 'worker', 'controller', 'pentest'],
+  codeaudit: ['codeaudit_planner', 'codeaudit_worker', 'codeaudit_mainagent'],
+  apkaudit: ['apkaudit_planner', 'apkaudit_worker', 'apkaudit_mainagent'],
+}
+type ScenarioKey = keyof typeof SCENARIO_ROLES
+const SCENARIO_KEYS = Object.keys(SCENARIO_ROLES) as ScenarioKey[]
+
+function scenarioForRole(role?: string): ScenarioKey | undefined {
+  if (!role) return undefined
+  return SCENARIO_KEYS.find((scene) => SCENARIO_ROLES[scene].includes(role))
+}
 const SOURCES: AgentToolSource[] = ['platform', 'system', 'mcp']
 
 // A binding only means something when the tool is enabled globally and exists
@@ -42,16 +54,19 @@ export default function AgentToolVisibilitySheet({
   open,
   onOpenChange,
   initialRole,
+  scenario: initialScenario,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   initialRole?: AgentToolRole
+  scenario?: ScenarioKey
 }) {
   const { t } = useI18n()
   const copy = t.agentPrompts
   const [config, setConfig] = useState<AgentToolVisibilityConfig | null>(null)
-  const [role, setRole] = useState<AgentToolRole>(initialRole ?? 'planner')
-  const [disabled, setDisabled] = useState<Partial<Record<AgentToolRole, string[]>>>({})
+  const [scenario, setScenario] = useState<ScenarioKey>(scenarioForRole(initialRole) ?? initialScenario ?? 'pentest')
+  const [role, setRole] = useState<string>(initialRole ?? 'planner')
+  const [disabled, setDisabled] = useState<Record<string, string[]>>({})
   const [query, setQuery] = useState('')
   const [source, setSource] = useState<'all' | AgentToolSource>('all')
   const [loading, setLoading] = useState(false)
@@ -77,10 +92,13 @@ export default function AgentToolVisibilitySheet({
   }, [open, load])
 
   useEffect(() => {
-    if (open && initialRole) setRole(initialRole)
-  }, [open, initialRole])
+    if (!open) return
+    const scene = scenarioForRole(initialRole) ?? initialScenario ?? 'pentest'
+    setScenario(scene)
+    setRole(initialRole && SCENARIO_ROLES[scene].includes(initialRole) ? initialRole : SCENARIO_ROLES[scene][0])
+  }, [open, initialRole, initialScenario])
 
-  const tools = config?.tools ?? []
+  const tools = config?.scenarios?.[scenario] ?? config?.tools ?? []
   const disabledSet = useMemo(() => new Set(disabled[role] ?? []), [disabled, role])
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -143,8 +161,8 @@ export default function AgentToolVisibilitySheet({
     if (!config || saving) return
     setSaving(true)
     try {
-      const visibility = {} as Record<AgentToolRole, string[]>
-      for (const item of ROLE_ORDER) visibility[item] = disabled[item] ?? []
+      const visibility: Record<string, string[]> = {}
+      for (const item of config.roles) visibility[item] = disabled[item] ?? []
       await saveAgentTools(visibility)
       toast.success(copy.toolSaved)
       onOpenChange(false)
@@ -217,11 +235,24 @@ export default function AgentToolVisibilitySheet({
             <ListChecks className="h-4 w-4" />
             {copy.toolTitle}
           </SheetTitle>
-          <SheetDescription>{copy.toolDescription}</SheetDescription>
         </SheetHeader>
 
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-border/70 px-5 py-2">
+          {SCENARIO_KEYS.map((scene) => (
+            <Button
+              key={scene}
+              type="button"
+              size="sm"
+              variant={scenario === scene ? 'secondary' : 'ghost'}
+              className="h-7 px-2.5 text-[11px]"
+              onClick={() => { setScenario(scene); setRole(SCENARIO_ROLES[scene][0]) }}
+            >
+              {(copy.scenarios as Record<string, string>)[scene]}
+            </Button>
+          ))}
+        </div>
         <div className="flex flex-wrap items-center gap-1.5 border-b border-border/70 px-5 py-3">
-          {ROLE_ORDER.map((item) => {
+          {SCENARIO_ROLES[scenario].map((item) => {
             const hidden = new Set(disabled[item] ?? [])
             const available = tools.filter((tool) => usable(tool) && !hidden.has(tool.name)).length
             return (
@@ -233,7 +264,7 @@ export default function AgentToolVisibilitySheet({
                 className="h-7 px-2.5 text-[11px]"
                 onClick={() => setRole(item)}
               >
-                {copy.roles[item].name}
+                {(copy.roles as Record<string, { name: string } | undefined>)[item]?.name ?? item}
                 <span className={cn('ml-1.5 tabular-nums text-[10px]', role === item ? 'opacity-80' : 'text-muted-foreground')}>
                   {available}
                 </span>
@@ -310,8 +341,7 @@ export default function AgentToolVisibilitySheet({
           )}
         </ScrollArea>
 
-        <SheetFooter className="border-t border-border/70 px-5 py-3 sm:flex-row sm:items-center">
-          <p className="mr-auto max-w-md text-[11px] leading-4 text-muted-foreground">{copy.toolHint}</p>
+        <SheetFooter className="border-t border-border/70 px-5 py-3 sm:flex-row sm:items-center sm:justify-end">
           <Button variant="outline" size="sm" disabled={saving} onClick={() => onOpenChange(false)}>{copy.cancel}</Button>
           <Button size="sm" disabled={loading || failed || saving || !tools.length} onClick={() => void save()}>
             {saving ? <><Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />{copy.toolSaving}</> : copy.toolSave}

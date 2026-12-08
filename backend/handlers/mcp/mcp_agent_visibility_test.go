@@ -225,3 +225,22 @@ func containsName(names []string, want string) bool {
 	}
 	return false
 }
+
+func TestScenarioToolVisibilityIsIndependent(t *testing.T) {
+	oldRead, oldWrite := agentToolReadSetting, agentToolWriteSetting
+	defer func() { agentToolReadSetting, agentToolWriteSetting = oldRead, oldWrite }()
+	agentToolReadSetting = func(string) (any, error) {
+		return map[string]any{
+			"worker":          []string{"Bash"},
+			"apkaudit_worker": []string{"add_intent"},
+		}, nil
+	}
+	worker, _, err := AgentToolDisabled("worker")
+	if err != nil || !worker["Bash"] || worker["add_intent"] {
+		t.Fatalf("pentest worker policy leaked: %v %v", worker, err)
+	}
+	mobile, _, err := AgentToolDisabled("apkaudit_worker")
+	if err != nil || mobile["Bash"] || !mobile["add_intent"] {
+		t.Fatalf("mobile worker policy leaked: %v %v", mobile, err)
+	}
+}

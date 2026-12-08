@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"hephaestus-backend/lib/pentest"
+	"hephaestus-backend/lib/pentest/taskengine"
 	aipkg "hephaestus-backend/pkg/ai"
 	reportpkg "hephaestus-backend/pkg/report"
 )
@@ -178,6 +179,13 @@ func loadAIProjectReportData(ctx context.Context, store *pentest.SQLStore, proje
 	project, err := store.GetProject(ctx, projectID)
 	if err != nil {
 		return aiProjectReportData{}, err
+	}
+	// Orchestration runs register their test scope in the native engine, so the
+	// report reads it back instead of relying on a create-time target list.
+	if rt, runtimeErr := taskengine.Get(ctx); runtimeErr == nil {
+		if scope := orchestrationProjectScope(ctx, rt, store, project); len(scope) > 0 {
+			project.ScopeJSON = marshalPlanScope(scope)
+		}
 	}
 	conversations, err := store.ListConversationsByProject(ctx, project.ID, 1000)
 	if err != nil {

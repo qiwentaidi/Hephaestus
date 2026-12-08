@@ -13,7 +13,10 @@ import toast from 'react-hot-toast'
 import {
   AlertTriangle,
   ArrowRight,
+  Bot,
+  Check,
   CheckCircle2,
+  ChevronDown,
   Columns2,
   Copy,
   Crosshair,
@@ -42,6 +45,7 @@ import {
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -50,10 +54,11 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Kbd } from '@/components/ui/kbd'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Separator } from '@/components/ui/separator'
 import AgentToolVisibilitySheet from './components/AgentToolVisibilitySheet'
 import { diffPromptLines, measurePrompt, MAX_AGENT_PROMPT_BYTES } from '@/lib/agent-prompt'
-import { listAgentPrompts, saveAgentPrompt, type AgentPrompt, type AgentPromptRole } from '@/lib/api/agent-prompts'
+import { agentPromptKey, listAgentPrompts, saveAgentPrompt, type AgentPrompt } from '@/lib/api/agent-prompts'
 import { copyToClipboard } from '@/lib/clipboard'
 import { registerNavigationGuard } from '@/lib/navigation-guard'
 import { useI18n } from '@/lib/i18n'
@@ -65,22 +70,41 @@ const PromptEditor = dynamic(() => import('./components/PromptEditor'), {
 })
 
 type AgentPromptCopy = ReturnType<typeof useI18n>['t']['agentPrompts']
-type AgentPromptGroup = 'orchestration' | 'dialogue'
-type AgentRoleFilter = 'all' | AgentPromptGroup
+type AgentRoleCopy = AgentPromptCopy['roles'][keyof AgentPromptCopy['roles']]
+const SHARED_ROLES = ['planner', 'worker', 'controller'] as const
+type SharedRole = (typeof SHARED_ROLES)[number]
 
-const ROLE_ORDER: AgentPromptRole[] = ['planner', 'worker', 'controller', 'pentest']
-const GROUP_ORDER: AgentPromptGroup[] = ['orchestration', 'dialogue']
-const ROLE_GROUP: Record<AgentPromptRole, AgentPromptGroup> = {
-  planner: 'orchestration',
-  worker: 'orchestration',
-  controller: 'orchestration',
-  pentest: 'dialogue',
+const SCENARIO_ROLES = {
+  pentest: { planner: 'planner', worker: 'worker', controller: 'controller' },
+  codeaudit: { planner: 'codeaudit_planner', worker: 'codeaudit_worker', controller: 'codeaudit_mainagent' },
+  apkaudit: { planner: 'apkaudit_planner', worker: 'apkaudit_worker', controller: 'apkaudit_mainagent' },
+} as const satisfies Record<string, Record<SharedRole, string>>
+type Scenario = keyof typeof SCENARIO_ROLES
+const SCENARIOS = Object.keys(SCENARIO_ROLES) as Scenario[]
+const ROLE_BY_PROMPT_KEY = new Map<string, SharedRole>()
+for (const keys of Object.values(SCENARIO_ROLES)) {
+  for (const role of SHARED_ROLES) ROLE_BY_PROMPT_KEY.set(keys[role], role)
 }
-const ROLE_ICONS: Record<AgentPromptRole, LucideIcon> = {
+const ROLE_ORDER: readonly string[] = [...SHARED_ROLES, 'pentest']
+const ROLE_ICONS: Record<string, LucideIcon> = {
   planner: GitBranch,
   worker: Terminal,
   controller: SlidersHorizontal,
   pentest: Crosshair,
+}
+
+function roleForKey(key: string): string {
+  return ROLE_BY_PROMPT_KEY.get(key) ?? key
+}
+
+function roleOrder(key: string): number {
+  const index = ROLE_ORDER.indexOf(roleForKey(key))
+  return index === -1 ? ROLE_ORDER.length : index
+}
+
+function roleCopyFor(copy: AgentPromptCopy, key: string): AgentRoleCopy {
+  const roles = copy.roles as Record<string, AgentRoleCopy | undefined>
+  return roles[key] ?? { name: key, description: '' }
 }
 
 function formatStamp(value: string, language: 'zh' | 'en') {
@@ -100,10 +124,11 @@ export default function AgentManagementPage() {
   const { t, language } = useI18n()
   const copy = t.agentPrompts
   const [items, setItems] = useState<AgentPrompt[]>([])
-  const [selected, setSelected] = useState<AgentPromptRole>('planner')
-  const [drafts, setDrafts] = useState<Partial<Record<AgentPromptRole, string>>>({})
+  const [selected, setSelected] = useState('planner')
+  const [preferredScenario, setPreferredScenario] = useState<Scenario>('pentest')
+  const [sceneOpen, setSceneOpen] = useState(false)
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<AgentRoleFilter>('all')
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -140,38 +165,39 @@ export default function AgentManagementPage() {
     if (!/Mac|iPhone|iPad|iPod/.test(navigator.userAgent)) setModKey('Ctrl')
   }, [])
 
-  const orderedItems = useMemo(
-    () => [...items].sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role)),
-    [items],
+  const availableScenarios = SCENARIOS.filter((scene) =>
+    SHARED_ROLES.some((role) => items.some((entry) => agentPromptKey(entry) === SCENARIO_ROLES[scene][role])),
   )
+  const scenario = availableScenarios.includes(preferredScenario) ? preferredScenario : availableScenarios[0] ?? preferredScenario
+  const scenarioRoles = SCENARIO_ROLES[scenario]
+  const sceneItems = useMemo(() => items.filter((entry) => {
+    const key = agentPromptKey(entry)
+    const role = ROLE_BY_PROMPT_KEY.get(key)
+    return !role || scenarioRoles[role] === key
+  }).sort((a, b) => roleOrder(agentPromptKey(a)) - roleOrder(agentPromptKey(b))), [items, scenarioRoles])
 
   const visibleItems = useMemo(() => {
     const keyword = query.trim().toLowerCase()
-    return orderedItems.filter((entry) => {
-      if (filter !== 'all' && ROLE_GROUP[entry.role] !== filter) return false
-      if (!keyword) return true
-      const roleCopy = copy.roles[entry.role]
-      const text = `${roleCopy.name} ${roleCopy.description} ${drafts[entry.role] ?? entry.prompt}`
+    if (!keyword) return sceneItems
+    return sceneItems.filter((entry) => {
+      const key = agentPromptKey(entry)
+      const roleCopy = roleCopyFor(copy, key)
+      const text = `${roleCopyFor(copy, roleForKey(key)).name} ${roleCopy.name} ${roleCopy.description} ${drafts[key] ?? entry.prompt}`
       return text.toLowerCase().includes(keyword)
     })
-  }, [orderedItems, filter, query, drafts, copy.roles])
+  }, [sceneItems, query, drafts, copy])
 
-  const activeRole = useMemo(() => {
-    if (visibleItems.length > 0 && !visibleItems.some((entry) => entry.role === selected)) {
-      return visibleItems[0].role
-    }
-    return selected
-  }, [selected, visibleItems])
-
-  const item = useMemo(
-    () => items.find((entry) => entry.role === activeRole) ?? items.find((entry) => entry.role === selected) ?? items[0],
-    [activeRole, items, selected],
-  )
-
-  const roleCopy = item ? copy.roles[item.role] : null
-  const prompt = item ? (drafts[item.role] ?? item.prompt) : ''
+  const isSelectedRole = (entry: AgentPrompt) => roleForKey(agentPromptKey(entry)) === selected
+  const item = visibleItems.find(isSelectedRole) ?? visibleItems[0] ?? sceneItems.find(isSelectedRole) ?? sceneItems[0]
+  const itemKey = item ? agentPromptKey(item) : ''
+  const isStandalone = itemKey === 'pentest'
+  const roleCopy = item ? roleCopyFor(copy, itemKey) : null
+  const prompt = item ? (drafts[itemKey] ?? item.prompt) : ''
   const selectedDirty = !!item && prompt !== item.prompt
-  const dirty = items.some((entry) => drafts[entry.role] !== undefined && drafts[entry.role] !== entry.prompt)
+  const dirty = items.some((entry) => {
+    const key = agentPromptKey(entry)
+    return drafts[key] !== undefined && drafts[key] !== entry.prompt
+  })
   const metrics = useMemo(() => measurePrompt(prompt), [prompt])
   const overLimit = metrics.bytes > MAX_AGENT_PROMPT_BYTES
   const invalidPrompt = overLimit || !prompt.trim()
@@ -181,11 +207,6 @@ export default function AgentManagementPage() {
     [item, prompt],
   )
   const diffSame = diff.added === 0 && diff.removed === 0
-  const filterCounts: Record<AgentRoleFilter, number> = {
-    all: items.length,
-    orchestration: items.filter((entry) => ROLE_GROUP[entry.role] === 'orchestration').length,
-    dialogue: items.filter((entry) => ROLE_GROUP[entry.role] === 'dialogue').length,
-  }
 
   const reload = useCallback(() => {
     if (dirty) {
@@ -212,10 +233,11 @@ export default function AgentManagementPage() {
     setSaveError('')
     try {
       const updated = await saveAgentPrompt(item, prompt, reset)
-      setItems((current) => current.map((entry) => (entry.role === updated.role ? updated : entry)))
+      const updatedKey = agentPromptKey(updated)
+      setItems((current) => current.map((entry) => (agentPromptKey(entry) === updatedKey ? updated : entry)))
       setDrafts((current) => {
         const next = { ...current }
-        delete next[updated.role]
+        delete next[updatedKey]
         return next
       })
       setResetOpen(false)
@@ -283,15 +305,25 @@ export default function AgentManagementPage() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [item, selectedDirty, saving, invalidPrompt, save])
 
-  const selectRole = (role: AgentPromptRole) => {
-    setSelected(role)
+  const selectEntry = (key: string) => {
+    setSelected(roleForKey(key))
     setCompare(false)
   }
 
-  const handlePromptChange = useCallback((next: string) => {
-    if (!item) return
-    setDrafts((current) => ({ ...current, [item.role]: next }))
-  }, [item])
+  const selectScenario = (scene: Scenario) => {
+    setSceneOpen(false)
+    if (scene === scenario) return
+    setSelected(roleForKey(itemKey))
+    setPreferredScenario(scene)
+    setQuery('')
+    setCompare(false)
+    setSaveError('')
+  }
+
+  const handlePromptChange = (next: string) => {
+    if (!itemKey) return
+    setDrafts((current) => ({ ...current, [itemKey]: next }))
+  }
 
   const handleCopy = async () => {
     if (!prompt) return
@@ -335,7 +367,7 @@ export default function AgentManagementPage() {
         </div>
       </header>
 
-      <AgentToolVisibilitySheet open={toolsOpen} onOpenChange={setToolsOpen} initialRole={activeRole} />
+      <AgentToolVisibilitySheet open={toolsOpen} onOpenChange={setToolsOpen} initialRole={itemKey} scenario={scenario} />
 
       {saveError && (
         <div
@@ -377,7 +409,7 @@ export default function AgentManagementPage() {
                 <span className="flex items-center gap-1.5 text-xs font-medium">
                   {copy.rolesLabel}
                   <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground">
-                    {items.length}
+                    {sceneItems.length}
                   </span>
                 </span>
               </div>
@@ -408,38 +440,9 @@ export default function AgentManagementPage() {
                   <Kbd className="absolute right-1.5 top-1/2 h-4 min-w-0 -translate-y-1/2 px-1 text-[9px]">{modKey}K</Kbd>
                 )}
               </div>
-
-              <div
-                role="group"
-                aria-label={copy.rolesLabel}
-                className="mt-2 grid grid-cols-3 gap-0.5 rounded-lg border border-border/70 bg-muted/30 p-0.5"
-              >
-                {(['all', 'orchestration', 'dialogue'] as AgentRoleFilter[]).map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    onClick={() => {
-                      setFilter(value)
-                      setCompare(false)
-                    }}
-                    aria-pressed={filter === value}
-                    className={cn(
-                      'flex h-6 items-center justify-center gap-1 rounded-md text-[10.5px] transition-colors',
-                      filter === value
-                        ? 'bg-background text-foreground shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground',
-                    )}
-                  >
-                    {copy.filters[value]}
-                    <span className={cn('text-[9px]', filter === value ? 'text-muted-foreground' : 'text-muted-foreground/60')}>
-                      {filterCounts[value]}
-                    </span>
-                  </button>
-                ))}
-              </div>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 pt-1">
+            <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 pt-2.5">
               {visibleItems.length === 0 ? (
                 <div className="flex flex-col items-center justify-center px-4 py-10 text-center">
                   <SearchX className="h-5 w-5 text-muted-foreground/50" />
@@ -449,36 +452,36 @@ export default function AgentManagementPage() {
                     variant="ghost"
                     size="sm"
                     className="mt-2 h-7 text-[11px]"
-                    onClick={() => {
-                      setQuery('')
-                      setFilter('all')
-                    }}
+                    onClick={() => setQuery('')}
                   >
                     {copy.clearSearch}
                   </Button>
                 </div>
               ) : (
-                GROUP_ORDER.map((group) => {
-                  const groupItems = visibleItems.filter((entry) => ROLE_GROUP[entry.role] === group)
+                (['orchestration', 'dialogue'] as const).map((group) => {
+                  const standalone = group === 'dialogue'
+                  const groupItems = visibleItems.filter((entry) => (agentPromptKey(entry) === 'pentest') === standalone)
                   if (groupItems.length === 0) return null
                   return (
-                    <div key={group} className="mt-2 first:mt-0">
-                      <div className="flex items-center justify-between px-1.5 py-1 text-[10px] tracking-wide text-muted-foreground/70">
-                        <span>{copy.groups[group]}</span>
-                        <span className="font-mono text-[9px]">{groupItems.length}</span>
-                      </div>
+                    <div key={group} className="mt-2 border-t border-border/70 pt-2 first:mt-0 first:border-0 first:pt-0">
+                      {standalone && (
+                        <div className="px-1.5 py-1 text-[10px] text-muted-foreground">{copy.groups.dialogue}</div>
+                      )}
                       <div className="space-y-0.5">
-                        {groupItems.map((entry) => (
-                          <RoleCard
-                            key={entry.role}
-                            item={entry}
-                            copy={copy}
-                            active={entry.role === activeRole}
-                            draft={drafts[entry.role] !== undefined && drafts[entry.role] !== entry.prompt}
-                            disabled={saving}
-                            onSelect={() => selectRole(entry.role)}
-                          />
-                        ))}
+                        {groupItems.map((entry) => {
+                          const key = agentPromptKey(entry)
+                          return (
+                            <RoleCard
+                              key={roleForKey(key)}
+                              item={entry}
+                              copy={copy}
+                              active={key === itemKey}
+                              draft={drafts[key] !== undefined && drafts[key] !== entry.prompt}
+                              disabled={saving}
+                              onSelect={() => selectEntry(key)}
+                            />
+                          )
+                        })}
                       </div>
                     </div>
                   )
@@ -521,14 +524,14 @@ export default function AgentManagementPage() {
           <section className="flex h-[70vh] min-h-[520px] min-w-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-card shadow-sm xl:h-auto xl:min-h-[520px] 2xl:h-auto 2xl:min-h-0">
             <div className="flex shrink-0 items-start gap-3 border-b border-border/70 px-4 pb-3.5 pt-4 md:px-5">
               <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-border bg-muted/50 text-foreground">
-                <RoleIcon role={item.role} className="h-5 w-5" />
+                <RoleIcon role={itemKey} className="h-5 w-5" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <h2 className="text-base font-semibold tracking-tight">{roleCopy.name}</h2>
+                  <h2 className="text-base font-semibold tracking-tight">{roleCopyFor(copy, roleForKey(itemKey)).name}</h2>
                   <Badge variant="outline" className="h-5 px-1.5 text-[9.5px] font-normal">{copy.builtin}</Badge>
                   <Badge variant="outline" className="h-5 px-1.5 text-[9.5px] font-normal">
-                    {copy.roleKinds[ROLE_GROUP[item.role]]}
+                    {copy.roleKinds[isStandalone ? 'dialogue' : scenario === 'codeaudit' ? 'codeaudit' : 'orchestration']}
                   </Badge>
                   <Badge
                     variant="outline"
@@ -611,7 +614,7 @@ export default function AgentManagementPage() {
             <div className="min-h-0 flex-1 p-3">
               <div className="h-full overflow-hidden rounded-lg border border-border/60">
                 <PromptEditor
-                  role={item.role}
+                  role={itemKey}
                   value={prompt}
                   defaultValue={item.defaultPrompt}
                   compare={compare}
@@ -674,6 +677,41 @@ export default function AgentManagementPage() {
           </section>
 
           <aside className="grid min-h-0 gap-3 sm:grid-cols-2 xl:col-span-2 xl:grid-cols-2 2xl:col-span-1 2xl:flex 2xl:flex-col 2xl:overflow-y-auto">
+            {availableScenarios.length > 0 && (
+              <section className="flex shrink-0 items-center justify-between gap-2 rounded-xl border border-border/80 bg-card px-3.5 py-2.5 shadow-sm sm:col-span-2">
+                <h3 className="text-[11px] font-medium">{copy.scenario}</h3>
+                <Popover open={sceneOpen} onOpenChange={setSceneOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 min-w-0 gap-2 px-2.5 text-[11px]"
+                      aria-label={`${copy.scenario}: ${copy.scenarios[scenario]}`}
+                      disabled={saving}
+                    >
+                      <span className="truncate">{copy.scenarios[scenario]}</span>
+                      <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="end" aria-label={copy.scenario} className="w-56 p-0">
+                    <Command>
+                      <CommandInput placeholder={copy.searchScenario} aria-label={copy.searchScenario} />
+                      <CommandList>
+                        <CommandEmpty>{copy.noScenarios}</CommandEmpty>
+                        <CommandGroup>
+                          {availableScenarios.map((scene) => (
+                            <CommandItem key={scene} value={copy.scenarios[scene]} onSelect={() => selectScenario(scene)}>
+                              <span className={cn(scene === scenario && 'font-medium')}>{copy.scenarios[scene]}</span>
+                              {scene === scenario && <Check className="ml-auto h-3.5 w-3.5" aria-label={copy.currentScenario} />}
+                            </CommandItem>
+                          ))}
+                        </CommandGroup>
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                </Popover>
+              </section>
+            )}
             <SidePanel
               title={copy.versionState}
               action={<span className="text-[10px] text-muted-foreground">{selectedDirty ? copy.unsavedShort : item.customized ? copy.customized : copy.default}</span>}
@@ -721,7 +759,7 @@ export default function AgentManagementPage() {
             </SidePanel>
 
             <SidePanel title={copy.delegationTitle}>
-              {ROLE_GROUP[item.role] === 'dialogue' ? (
+              {isStandalone ? (
                 <div className="rounded-lg border border-border/60 bg-muted/15 p-2.5">
                   <div className="flex items-center gap-2">
                     <span className="grid h-6 w-6 place-items-center rounded-md border border-border bg-muted text-foreground">
@@ -736,7 +774,7 @@ export default function AgentManagementPage() {
                 <div>
                   <DelegationNode
                     role="controller"
-                    current={item.role === 'controller'}
+                    current={itemKey === scenarioRoles.controller}
                     label={copy.roles.controller.name}
                     sub={copy.delegationMonitor}
                     currentLabel={copy.delegationCurrent}
@@ -746,7 +784,7 @@ export default function AgentManagementPage() {
                   </div>
                   <DelegationNode
                     role="planner"
-                    current={item.role === 'planner'}
+                    current={itemKey === scenarioRoles.planner}
                     label={copy.roles.planner.name}
                     sub={copy.delegationPlan}
                     currentLabel={copy.delegationCurrent}
@@ -756,7 +794,7 @@ export default function AgentManagementPage() {
                   </div>
                   <DelegationNode
                     role="worker"
-                    current={item.role === 'worker'}
+                    current={itemKey === scenarioRoles.worker}
                     label={copy.roles.worker.name}
                     sub={copy.delegationExecute}
                     currentLabel={copy.delegationCurrent}
@@ -857,7 +895,8 @@ function RoleCard({
   disabled: boolean
   onSelect: () => void
 }) {
-  const roleCopy = copy.roles[item.role]
+  const roleCopy = roleCopyFor(copy, agentPromptKey(item))
+  const role = roleForKey(agentPromptKey(item))
   const status = draft ? copy.unsavedShort : item.customized ? copy.customized : copy.default
   return (
     <button
@@ -878,11 +917,11 @@ function RoleCard({
             : 'border-border/70 bg-background/60 text-muted-foreground',
         )}
       >
-        <RoleIcon role={item.role} className="h-3.5 w-3.5" />
+        <RoleIcon role={role} className="h-3.5 w-3.5" />
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
-          <span className="truncate text-[12.5px] font-medium">{roleCopy.name}</span>
+          <span className="truncate text-[12.5px] font-medium">{roleCopyFor(copy, role).name}</span>
           <span className="shrink-0 rounded border border-border/70 px-1 py-px text-[9px] text-muted-foreground">
             {copy.builtin}
           </span>
@@ -904,8 +943,8 @@ function RoleCard({
   )
 }
 
-function RoleIcon({ role, className }: { role: AgentPromptRole; className?: string }) {
-  const Icon = ROLE_ICONS[role]
+function RoleIcon({ role, className }: { role: string; className?: string }) {
+  const Icon = ROLE_ICONS[roleForKey(role)] ?? Bot
   return <Icon className={className} />
 }
 
@@ -947,7 +986,7 @@ function DelegationNode({
   sub,
   currentLabel,
 }: {
-  role: AgentPromptRole
+  role: string
   current: boolean
   label: string
   sub: string

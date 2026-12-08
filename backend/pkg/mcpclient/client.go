@@ -38,11 +38,15 @@ type Server struct {
 	Name          string            `json:"name"`
 	URL           string            `json:"url"`
 	Enabled       bool              `json:"enabled"`
-	Insecure      bool              `json:"insecure,omitempty"`
-	Headers       map[string]string `json:"headers,omitempty"`
-	Tools         []Tool            `json:"tools"`
-	CheckedAt     string            `json:"checkedAt,omitempty"`
-	LastError     string            `json:"lastError,omitempty"`
+	// Scope limits where the server's tools may be injected. Empty/"all" means
+	// every scenario; "mobile" keeps a decompiler or package tool out of pentest
+	// and code-audit runs.
+	Scope     string            `json:"scope,omitempty"`
+	Insecure  bool              `json:"insecure,omitempty"`
+	Headers   map[string]string `json:"headers,omitempty"`
+	Tools     []Tool            `json:"tools"`
+	CheckedAt string            `json:"checkedAt,omitempty"`
+	LastError string            `json:"lastError,omitempty"`
 }
 
 func (s Server) Mode() string {
@@ -64,6 +68,11 @@ func (s Server) ToolEnabled(name string) bool {
 func Validate(s Server) error {
 	if strings.TrimSpace(s.Name) == "" || len(s.Name) > 100 {
 		return fmt.Errorf("service name is required (maximum 100 characters)")
+	}
+	switch strings.ToLower(strings.TrimSpace(s.Scope)) {
+	case "", "all", "mobile":
+	default:
+		return fmt.Errorf("unknown MCP scope %q (all or mobile)", s.Scope)
 	}
 	if s.Mode() == "stdio" {
 		if strings.TrimSpace(s.Command) == "" || strings.ContainsRune(s.Command, 0) {

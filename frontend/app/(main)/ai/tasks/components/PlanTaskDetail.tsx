@@ -2,8 +2,8 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useId, useRef, useState } from 'react'
-import { ArrowUpRight, ChevronRight, GitBranch, Pause, Play, Search, UserRoundCog } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { ArrowUpRight, ChevronRight, GitBranch, Pause, Play, Plus, Search, UserRoundCog, X } from 'lucide-react'
 
 import { PlanStatusBadge } from '@/components/plan-status-badge'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
@@ -12,16 +12,22 @@ import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
 import { PaginationPro } from '@/components/ui/pagination-pro'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
-import { ensureAIPlanRunController, getAIPlanItem, listAIPlanItemRows, ORCHESTRATION_RUN_PREFIX, type AIPlanItem, type AIPlanItemRow, type AIPlanItemRows, type AIPlanRunSummary } from '@/lib/api/ai-plan'
+import { addAIPlanScope, deleteAIPlanScope, ensureAIPlanRunController, getAIPlanItem, listAIPlanItemRows, listAIPlanScope, ORCHESTRATION_RUN_PREFIX, type AIPlanItem, type AIPlanItemRow, type AIPlanItemRows, type AIPlanRunSummary, type AIPlanScopeRow } from '@/lib/api/ai-plan'
 import { useI18n } from '@/lib/i18n'
 import toast from 'react-hot-toast'
 import { canPausePlanRun, canResumePlanRun, planItemInstruction, planItemTarget, planItemTitle } from '@/lib/ai-plan-view'
 import { cn } from '@/lib/utils'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { ReportContent } from '../../../vulnerabilities/detail/ReportContent'
+import { APKMaterialReport } from './APKMaterialReport'
 
 const detailTriggerClass = 'cursor-pointer flex-row-reverse justify-end gap-1.5 rounded-sm py-0 hover:no-underline focus-visible:border-transparent focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-foreground [&>svg]:translate-y-0 [&>svg]:-rotate-90 [&[data-state=open]>svg]:rotate-0'
+
+// Manual additions cover the host-shaped kinds an operator can type reliably.
+// Company/ICP/keyword rows can still arrive from the agent and are displayed.
+const SCOPE_KINDS = ['subdomain', 'root_domain', 'ip', 'cidr'] as const
 
 function formatDate(value: string | undefined | null, locale: string) {
   if (!value || value.startsWith('0001-')) return '—'
@@ -60,12 +66,21 @@ export function PlanTaskDetail({ item, rows, error, refreshing, onRefresh, proje
   const searchRequest = useRef<AbortController | null>(null)
   const [itemDetail, setItemDetail] = useState<{ id: string; data?: AIPlanItem; error?: string }>()
   const [detailAttempt, setDetailAttempt] = useState(0)
+  // 测试范围由原生引擎登记（目标拆解 add_task_scope + 资产写入 + 人工补充）。
+  // 运行开始后才会有行，所以面板按需拉取，不依赖创建时的目标列表。
+  const [scopeRows, setScopeRows] = useState<AIPlanScopeRow[]>()
+  const [scopeError, setScopeError] = useState('')
+  const [scopeAttempt, setScopeAttempt] = useState(0)
+  const [scopeBusy, setScopeBusy] = useState(false)
+  const [scopeKind, setScopeKind] = useState('subdomain')
+  const [scopeValue, setScopeValue] = useState('')
   const listRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const sheetId = useId()
   const locale = language === 'zh' ? 'zh-CN' : 'en-US'
   const { run } = item
+  const mobile = run.scenario === 'apkaudit'
   const items = rows?.items || []
   const needle = query.trim()
   const result = searchResult?.query === needle ? searchResult : undefined
@@ -108,6 +123,18 @@ export function PlanTaskDetail({ item, rows, error, refreshing, onRefresh, proje
     })
     return () => controller.abort()
   }, [run.id, selectedId, selectedStatus, selectedCompletedAt, detailAttempt])
+  useEffect(() => {
+    // Legacy (artex:) runs have no native task and therefore no test scope; the
+    // panel is hidden for them, so there is nothing to fetch.
+    if (run.readOnly || mobile) return
+    const controller = new AbortController()
+    void listAIPlanScope(run.id, controller.signal).then(rows => {
+      if (!controller.signal.aborted) { setScopeRows(rows); setScopeError('') }
+    }).catch(reason => {
+      if (!controller.signal.aborted) setScopeError(reason instanceof Error ? reason.message : String(reason))
+    })
+    return () => controller.abort()
+  }, [run.id, run.status, run.readOnly, scopeAttempt, mobile])
   const statusCounts = items.reduce<Record<string, number>>((counts, value) => {
     counts[value.status] = (counts[value.status] || 0) + 1
     return counts
@@ -125,6 +152,31 @@ export function PlanTaskDetail({ item, rows, error, refreshing, onRefresh, proje
   }
   const name = item.project?.name || projectName
   const active = run.status === 'planning' || run.status === 'waiting'
+  const scopeKindLabel = (kind: string) => (text.scopeKinds as Record<string, string>)[kind] || kind
+  const scopeSourceLabel = (source: string) => (text.scopeSources as Record<string, string>)[source] || source
+  const submitScope = async (event: FormEvent) => {
+    event.preventDefault()
+    const value = scopeValue.trim()
+    if (!value || scopeBusy) return
+    setScopeBusy(true)
+    try {
+      setScopeRows(await addAIPlanScope(run.id, { kind: scopeKind, value }))
+      setScopeValue('')
+      setScopeError('')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : text.scopeAddFailed)
+    } finally { setScopeBusy(false) }
+  }
+  const removeScope = async (id: number) => {
+    if (scopeBusy) return
+    setScopeBusy(true)
+    try {
+      setScopeRows(await deleteAIPlanScope(run.id, id))
+      setScopeError('')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : text.scopeDeleteFailed)
+    } finally { setScopeBusy(false) }
+  }
   const openController = async () => {
     setOpeningController(true)
     try {
@@ -158,15 +210,43 @@ export function PlanTaskDetail({ item, rows, error, refreshing, onRefresh, proje
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" disabled={openingController} onClick={() => void openController()}><UserRoundCog className="size-3.5" />{openingController ? text.openingController : text.openController}</Button>
+          {!run.readOnly && <Button size="sm" disabled={openingController} onClick={() => void openController()}><UserRoundCog className="size-3.5" />{openingController ? text.openingController : text.openController}</Button>}
           <Button variant="outline" size="sm" asChild><Link href={`/ai/workbench/project?project=${encodeURIComponent(run.projectId)}&tab=plan`}>{text.openProject}<ArrowUpRight className="size-3.5" /></Link></Button>
-          <Button variant="outline" size="sm" asChild><Link href={`/ai/workbench?session=${encodeURIComponent(run.plannerConversationId)}`}>{text.openPlanner}<ArrowUpRight className="size-3.5" /></Link></Button>
+          {run.plannerConversationId && <Button variant="outline" size="sm" asChild><Link href={`/ai/workbench?session=${encodeURIComponent(run.plannerConversationId)}`}>{text.openPlanner}<ArrowUpRight className="size-3.5" /></Link></Button>}
           {canPausePlanRun(run) && <Button variant="outline" size="sm" disabled={busy} onClick={onPause}><Pause className="size-3.5" />{action === 'pause' ? text.statuses.pausing : text.pause}</Button>}
           {canResumePlanRun(run) && <Button variant="outline" size="sm" disabled={busy} onClick={onResume}><Play className="size-3.5" />{action === 'resume' ? text.resuming : text.resume}</Button>}
           {run.status === 'pausing' && <Button variant="outline" size="sm" disabled><Pause className="size-3.5" />{text.statuses.pausing}</Button>}
         </div>
       </div>
       {run.objective && <p className="mt-2 max-h-24 overflow-y-auto whitespace-pre-wrap break-words text-sm text-muted-foreground">{run.objective}</p>}
+      {!run.readOnly && !mobile && <details className="mt-2 rounded-lg border" aria-label={text.scopeTitle}>
+        <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2 text-sm">
+          <span className="font-medium">{text.scopeTitle}</span>
+          <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">{scopeRows?.length ?? 0}</span>
+          <span className="min-w-0 text-xs font-normal text-muted-foreground">{text.scopeHint}</span>
+        </summary>
+        <div className="space-y-2 border-t px-3 py-2">
+          {scopeError && <p role="alert" className="flex flex-wrap items-center gap-2 text-xs text-destructive"><span className="min-w-0 break-words">{scopeError}</span><Button variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={() => setScopeAttempt(value => value + 1)}>{t.aiBatch.retryLoad}</Button></p>}
+          {scopeRows === undefined ? (scopeError ? null : <span role="status" className="inline-flex items-center gap-2 text-xs text-muted-foreground"><Spinner aria-hidden="true" className="size-3 motion-reduce:animate-none" />{t.aiBatch.loading}</span>)
+            : scopeRows.length === 0 ? <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span className="min-w-0">{text.scopeEmpty}</span><Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => setScopeAttempt(value => value + 1)}>{t.aiPlan.refresh}</Button></p>
+            : <ul className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
+              {scopeRows.map(row => <li key={row.id} className="flex max-w-full items-center gap-1 rounded border border-border/70 bg-muted/30 py-0.5 pr-1 pl-2 text-xs">
+                <span className="rounded bg-background/60 px-1 text-[10px] text-muted-foreground">{scopeKindLabel(row.kind)}</span>
+                <span className="min-w-0 truncate font-mono" title={row.reason || row.value}>{row.value}</span>
+                <span className="text-[10px] text-muted-foreground">{scopeSourceLabel(row.source)}</span>
+                <button type="button" disabled={scopeBusy} aria-label={`${text.scopeDelete} ${row.value}`} title={row.reason || undefined} className="rounded p-0.5 text-muted-foreground transition-colors hover:text-destructive focus-visible:outline-2 focus-visible:outline-foreground disabled:opacity-50" onClick={() => void removeScope(row.id)}><X className="size-3" /></button>
+              </li>)}
+            </ul>}
+          <form onSubmit={event => void submitScope(event)} className="flex flex-wrap items-center gap-1.5">
+            <Select value={scopeKind} onValueChange={setScopeKind} disabled={scopeBusy}>
+              <SelectTrigger className="h-8 w-28 text-xs" aria-label={text.scopeKind}><SelectValue /></SelectTrigger>
+              <SelectContent>{SCOPE_KINDS.map(kind => <SelectItem key={kind} value={kind} className="text-xs">{scopeKindLabel(kind)}</SelectItem>)}</SelectContent>
+            </Select>
+            <Input className="h-8 min-w-40 flex-1 text-xs" value={scopeValue} onChange={event => setScopeValue(event.target.value)} placeholder={text.scopePlaceholder} aria-label={text.scopeValue} disabled={scopeBusy} />
+            <Button size="sm" type="submit" className="h-8" disabled={scopeBusy || !scopeValue.trim()}><Plus className="size-3" />{text.scopeAdd}</Button>
+          </form>
+        </div>
+      </details>}
       {item.sourceTaskIds?.length ? (
         <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           <span>{text.sourceTasks}</span>
@@ -185,6 +265,16 @@ export function PlanTaskDetail({ item, rows, error, refreshing, onRefresh, proje
       {rows.error && <p role={run.status === 'failed' ? 'alert' : 'status'} className={cn('mt-2 max-h-32 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border p-3 text-sm', run.status === 'failed' ? 'border-destructive/30 text-destructive' : 'border-amber-500/30 text-amber-700 dark:text-amber-300')}>{rows.error}</p>}
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
     </header>
+    {mobile && rows.apkReport && <details className="mt-3 shrink-0 rounded-lg border" data-slot="apk-manifest-evidence">
+      <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2 text-sm">
+        <span className="font-medium">{text.apkResult}</span>
+        <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{rows.apkReport.package}</span>
+      </summary>
+      <div className="max-h-72 overflow-y-auto border-t p-3">
+        <APKMaterialReport report={rows.apkReport} />
+      </div>
+    </details>}
+    <>
     <div className="mt-4 flex shrink-0 flex-col gap-3">
       <div role="group" aria-label={text.statusFilter} className="flex min-w-0 max-w-full gap-3 overflow-x-auto border-b">
         {['all', ...filters].map(value => {
@@ -270,6 +360,7 @@ export function PlanTaskDetail({ item, rows, error, refreshing, onRefresh, proje
         </>}
       </SheetContent>
     </Sheet>
+    </>
   </div>
 }
 

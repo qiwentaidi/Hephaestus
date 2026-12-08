@@ -13,7 +13,9 @@ import (
 
 	"hephaestus-backend/lib/pentest"
 	"hephaestus-backend/pkg/mcpclient"
+	"hephaestus-backend/pkg/mcpscope"
 	"hephaestus-backend/pkg/mcptools"
+	"hephaestus-backend/pkg/toolpolicy"
 )
 
 // Runtime identifies the consumer that will present the tool to a model.
@@ -71,7 +73,11 @@ func DisabledTools(ctx context.Context, role string) map[string]bool {
 	if ToolDisabled == nil {
 		return nil
 	}
-	disabled, restricted, err := ToolDisabled(ctx, NormalizeRole(role))
+	policyRole := strings.TrimSpace(toolpolicy.Key(ctx))
+	if policyRole == "" {
+		policyRole = NormalizeRole(role)
+	}
+	disabled, restricted, err := ToolDisabled(ctx, policyRole)
 	if err != nil || !restricted {
 		return nil
 	}
@@ -110,7 +116,7 @@ func visibleMCPToolNames(ctx context.Context, role string) []string {
 	seen := make(map[string]bool, len(servers))
 	out := make([]string, 0, len(servers))
 	for _, server := range servers {
-		if !server.Enabled {
+		if !mcpServerVisible(ctx, server) {
 			continue
 		}
 		for _, tool := range server.Tools {
@@ -196,7 +202,7 @@ var engineNativeTools = map[string]bool{
 func Tools(ctx context.Context, runtime Runtime, agentKey string) []Tool {
 	disabled := DisabledTools(ctx, agentKey)
 	native := nativeTools(agentKey, disabled)
-	mcp := mcpTools(agentKey, disabled)
+	mcp := mcpTools(ctx, agentKey, disabled)
 	out := append(native, mcp...)
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
@@ -222,7 +228,7 @@ func OpenTools(ctx context.Context, runtime Runtime, agentKey string) ([]Tool, f
 		}
 	}
 	for _, server := range servers {
-		if !server.Enabled {
+		if !mcpServerVisible(ctx, server) {
 			continue
 		}
 		visible := make([]mcpclient.Tool, 0, len(server.Tools))
@@ -306,14 +312,26 @@ func nativeReadOnly(name string) bool {
 	return false
 }
 
-func mcpTools(agentKey string, disabled map[string]bool) []Tool {
+// mcpServerVisible applies the per-server scope: a "mobile" server (for example
+// a jadx MCP) is only visible to the mobile-package review run.
+func mcpServerVisible(ctx context.Context, server mcpclient.Server) bool {
+	if !server.Enabled {
+		return false
+	}
+	if strings.EqualFold(strings.TrimSpace(server.Scope), "mobile") && !mcpscope.Mobile(ctx) {
+		return false
+	}
+	return true
+}
+
+func mcpTools(ctx context.Context, agentKey string, disabled map[string]bool) []Tool {
 	servers, err := mcptools.LoadServers()
 	if err != nil {
 		return nil
 	}
 	out := []Tool{}
 	for _, server := range servers {
-		if !server.Enabled {
+		if !mcpServerVisible(ctx, server) {
 			continue
 		}
 		for _, remote := range server.Tools {

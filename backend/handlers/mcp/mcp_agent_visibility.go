@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"hephaestus-backend/lib/pentest"
+	"hephaestus-backend/lib/pentest/taskengine/agent"
 	"hephaestus-backend/pkg/capabilities"
 	"hephaestus-backend/pkg/database"
 	"hephaestus-backend/pkg/mcpclient"
@@ -29,7 +30,39 @@ const agentToolVisibilityKey = "ai.agent_tool_visibility"
 // for migration when no tool-level policy exists yet.
 const agentMCPVisibilityKey = "ai.agent_mcp_visibility"
 
-var agentMCPRoles = []string{"planner", "worker", "controller", "pentest"}
+var agentMCPRoles = []string{
+	"planner", "worker", "controller", "pentest",
+	"codeaudit_planner", "codeaudit_worker", "codeaudit_mainagent",
+	"apkaudit_planner", "apkaudit_worker", "apkaudit_mainagent",
+}
+
+// visibilityKey preserves the scenario-prefixed agent keys while keeping the
+// legacy aliases stable. The stored map is keyed by this value, so pentest,
+// code-audit and mobile each own an independent tool set.
+func visibilityKey(role string) string {
+	trimmed := strings.ToLower(strings.TrimSpace(role))
+	switch trimmed {
+	case "":
+		return "pentest"
+	case "controller", "mainagent":
+		return "controller"
+	}
+	return trimmed
+}
+
+// baseVisibilityRole maps a scenario key back to the operational role used for
+// the least-privilege defaults.
+func baseVisibilityRole(key string) string {
+	switch {
+	case strings.HasSuffix(key, "_planner"):
+		return "planner"
+	case strings.HasSuffix(key, "_worker"):
+		return "worker"
+	case strings.HasSuffix(key, "_mainagent"):
+		return "controller"
+	}
+	return key
+}
 
 var agentToolReadSetting = database.GetSetting
 var agentToolWriteSetting = database.SetSetting
@@ -129,13 +162,14 @@ func agentToolCatalogCached() ([]agentTool, error) {
 }
 
 func AgentToolDisabled(role string) (map[string]bool, bool, error) {
-	normalized := capabilities.NormalizeRole(role)
+	key := visibilityKey(role)
+	base := baseVisibilityRole(key)
 	visibility, err := loadAgentToolVisibility()
 	if err != nil {
 		return nil, false, err
 	}
 	if visibility != nil {
-		if names, ok := visibility[normalized]; ok {
+		if names, ok := visibility[key]; ok {
 			return nameSet(names), true, nil
 		}
 	}
@@ -143,10 +177,10 @@ func AgentToolDisabled(role string) (map[string]bool, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	disabled := defaultAgentToolDisabled(normalized, tools)
+	disabled := defaultAgentToolDisabled(base, tools)
 	if legacy, legacyErr := loadLegacyMCPVisibility(); legacyErr == nil && legacy != nil {
-		if _, ok := legacy[normalized]; ok {
-			legacyDisabled, _, err := AgentToolDisabledForLegacy(normalized, legacy, tools)
+		if _, ok := legacy[base]; ok {
+			legacyDisabled, _, err := AgentToolDisabledForLegacy(base, legacy, tools)
 			if err != nil {
 				return nil, false, err
 			}
@@ -277,7 +311,7 @@ func defaultRoleAllows(role string, tool agentTool) bool {
 	if tool.Source == "mcp" {
 		return false
 	}
-	switch capabilities.NormalizeRole(role) {
+	switch capabilities.NormalizeRole(baseVisibilityRole(visibilityKey(role))) {
 	case "pentest":
 		return true
 	case "worker":
@@ -300,6 +334,70 @@ func defaultAgentToolDisabled(role string, tools []agentTool) []string {
 		}
 	}
 	return disabled
+}
+
+// scenarioToolCatalog narrows the global catalog to what one scenario can
+// actually inject. The runtime already removes shell/network/write tools from
+// static scenarios; the sheet must show the same surface instead of inviting
+// the operator to bind tools that will never be used.
+func scenarioToolCatalog(scenario string, tools []agentTool) []agentTool {
+	scene := strings.ToLower(strings.TrimSpace(scenario))
+	if scene == "" || scene == "pentest" {
+		return tools
+	}
+	out := make([]agentTool, 0, len(tools))
+	seen := map[string]bool{}
+	staticNames := map[string]bool{}
+	for _, tool := range staticScenarioTools(scene) {
+		staticNames[tool.Name] = true
+	}
+	for _, tool := range tools {
+		if tool.Source == "mcp" {
+			if scene != "apkaudit" {
+				continue
+			}
+		} else if agent.StaticToolDenied(tool.Name) || staticNames[tool.Name] {
+			// The static surface re-creates its file tools as always-enabled
+			// entries; the global catalog's enablement does not apply to them.
+			continue
+		}
+		out = append(out, tool)
+		seen[tool.Name] = true
+	}
+	for _, tool := range staticScenarioTools(scene) {
+		if seen[tool.Name] {
+			continue
+		}
+		out = append(out, tool)
+		seen[tool.Name] = true
+	}
+	return out
+}
+
+func staticScenarioTools(scenario string) []agentTool {
+	tools := []agentTool{
+		{Name: "Read", Title: "Read", Description: "读取任务材料中的文本文件，只读。", Source: "platform", Enabled: true, Available: true},
+		{Name: "LS", Title: "LS", Description: "列出任务材料目录，只读。", Source: "platform", Enabled: true, Available: true},
+		{Name: "Glob", Title: "Glob", Description: "按模式查找任务材料中的文件，只读。", Source: "platform", Enabled: true, Available: true},
+		{Name: "Grep", Title: "Grep", Description: "在任务材料中搜索文本，只读。", Source: "platform", Enabled: true, Available: true},
+	}
+	if scenario == "apkaudit" {
+		tools = append(tools,
+			agentTool{Name: "ReadPlist", Title: "ReadPlist", Description: "读取任务材料中的二进制或 XML plist 并返回 JSON。", Source: "platform", Enabled: true, Available: true},
+			agentTool{Name: "ReadStrings", Title: "ReadStrings", Description: "从 dex、arsc、so、iOS 可执行文件等二进制中提取字符串。", Source: "platform", Enabled: true, Available: true},
+		)
+	}
+	return tools
+}
+
+func scenarioForVisibilityRole(role string) string {
+	switch {
+	case strings.HasPrefix(role, "codeaudit_"):
+		return "codeaudit"
+	case strings.HasPrefix(role, "apkaudit_"):
+		return "apkaudit"
+	}
+	return "pentest"
 }
 
 func agentToolCatalog() ([]agentTool, error) {
@@ -388,11 +486,13 @@ func sourceRank(source string) int {
 }
 
 func GetAgentToolVisibilityHandler(c *gin.Context) {
-	tools, err := agentToolCatalog()
+	allTools, err := agentToolCatalog()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
 		return
 	}
+	scenario := strings.ToLower(strings.TrimSpace(c.Query("scenario")))
+	tools := scenarioToolCatalog(scenario, allTools)
 	visibility, err := loadAgentToolVisibility()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
@@ -407,16 +507,17 @@ func GetAgentToolVisibilityHandler(c *gin.Context) {
 		return
 	}
 	known := map[string]bool{}
-	for _, tool := range tools {
+	for _, tool := range allTools {
 		known[tool.Name] = true
 	}
 	for _, role := range agentMCPRoles {
+		roleTools := scenarioToolCatalog(scenarioForVisibilityRole(role), allTools)
 		names, ok := visibility[role]
 		if !ok {
-			names = defaultAgentToolDisabled(role, tools)
+			names = defaultAgentToolDisabled(baseVisibilityRole(role), roleTools)
 			if legacy != nil {
-				if _, exists := legacy[role]; exists {
-					extra, _, err := AgentToolDisabledForLegacy(role, legacy, tools)
+				if _, exists := legacy[baseVisibilityRole(role)]; exists {
+					extra, _, err := AgentToolDisabledForLegacy(baseVisibilityRole(role), legacy, roleTools)
 					if err != nil {
 						c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
 						return
@@ -433,8 +534,12 @@ func GetAgentToolVisibilityHandler(c *gin.Context) {
 		}
 		visibility[role] = valid
 	}
+	scenarios := gin.H{}
+	for _, scene := range []string{"pentest", "codeaudit", "apkaudit"} {
+		scenarios[scene] = scenarioToolCatalog(scene, allTools)
+	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{
-		"roles": agentMCPRoles, "tools": tools, "visibility": visibility,
+		"roles": agentMCPRoles, "tools": tools, "scenarios": scenarios, "visibility": visibility,
 	}})
 }
 
@@ -470,8 +575,7 @@ func SetAgentToolVisibilityHandler(c *gin.Context) {
 	for _, role := range agentMCPRoles {
 		names, ok := req.Visibility[role]
 		if !ok {
-			c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "missing role " + role})
-			return
+			continue
 		}
 		valid := make([]string, 0, len(names))
 		for _, name := range dedupeStrings(names) {

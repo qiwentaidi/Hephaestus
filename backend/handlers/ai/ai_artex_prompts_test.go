@@ -47,7 +47,7 @@ func testTestARTEXNativePromptPersistence(t *testing.T, open func(context.Contex
 		}
 	}()
 	t.Run("native report projection", func(t *testing.T) { testARTEXReportProjection(t, rt) })
-	for _, role := range []string{"planner", "worker", "controller"} {
+	for _, role := range []string{"planner", "worker", "controller", "codeaudit_planner", "codeaudit_worker", "codeaudit_mainagent", "apkaudit_planner", "apkaudit_worker", "apkaudit_mainagent"} {
 		item, err := loadARTEXPrompt(ctx, rt, role)
 		if err != nil {
 			t.Fatal(err)

@@ -1,6 +1,9 @@
 import { fetchWithAuth } from '@/lib/api'
 
-export type AgentToolRole = 'planner' | 'worker' | 'controller' | 'pentest'
+// Scenario-specific visibility keys, e.g. planner, codeaudit_planner,
+// apkaudit_worker. The value is free-form so new scenarios do not need a
+// client release first.
+export type AgentToolRole = string
 export type AgentToolSource = 'platform' | 'system' | 'mcp'
 
 export interface AgentTool {
@@ -19,8 +22,10 @@ export interface AgentTool {
 export interface AgentToolVisibilityConfig {
   roles: AgentToolRole[]
   tools: AgentTool[]
+  /** Tool catalog per scenario (pentest / codeaudit / apkaudit). */
+  scenarios?: Record<string, AgentTool[]>
   /** Disabled tool names per role. Missing names are visible. */
-  visibility: Record<AgentToolRole, string[]>
+  visibility: Record<string, string[]>
 }
 
 export async function listAgentTools(): Promise<AgentToolVisibilityConfig> {

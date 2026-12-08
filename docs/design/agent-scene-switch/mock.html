@@ -1,0 +1,1059 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Agent 管理 · 场景切换视觉稿</title>
+<style>
+  :root {
+    --bg: #0a0a0c;
+    --sidebar: #0b0b0d;
+    --card: #131316;
+    --card-2: #17171b;
+    --card-3: #1b1b20;
+    --line: #24242a;
+    --line-2: #2e2e36;
+    --text: #e8e8ec;
+    --muted: #8b8b95;
+    --dim: #6b6b75;
+    --accent: #f59e0b;
+    --green: #34d399;
+    --blue: #93c5fd;
+    --mono: "SFMono-Regular", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 13px;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  button { font: inherit; color: inherit; }
+  .mono { font-family: var(--mono); }
+  .muted { color: var(--muted); }
+  .dim { color: var(--dim); }
+
+  /* ── App shell ───────────────────────────────────────────── */
+  .app {
+    display: grid;
+    grid-template-columns: 196px minmax(0, 1fr);
+    height: 100vh;
+  }
+
+  .sidebar {
+    background: var(--sidebar);
+    border-right: 1px solid #1e1e23;
+    display: flex;
+    flex-direction: column;
+    padding: 14px 10px 10px;
+    min-height: 0;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 0 8px 16px;
+    font-size: 14.5px;
+    font-weight: 650;
+    letter-spacing: -0.2px;
+  }
+
+  .logo {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: linear-gradient(135deg, #fbbf24, #b45309);
+    color: #0a0a0c;
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 800;
+    flex: none;
+  }
+
+  .nav { display: flex; flex-direction: column; gap: 1px; }
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    height: 31px;
+    padding: 0 9px;
+    border-radius: 6px;
+    color: #b9b9c2;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .nav-item .chev { margin-left: auto; color: #5d5d66; font-size: 12px; }
+  .nav-item.active { background: #1c1c21; color: #f1f1f4; }
+  .nav-item.sub { height: 28px; padding-left: 35px; font-size: 12px; color: #9a9aa4; }
+  .nav-item.sub.active { background: #1c1c21; color: #f1f1f4; }
+  .nav-item + .nav-item { margin-top: 1px; }
+
+  .subnav {
+    margin: 1px 0 5px 15px;
+    padding-left: 8px;
+    border-left: 1px solid #232329;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .subnav .nav-item { padding-left: 13px; }
+
+  .ni {
+    width: 14px;
+    height: 14px;
+    border: 1.3px solid #70707a;
+    border-radius: 3px;
+    flex: none;
+    opacity: 0.85;
+  }
+  .ni.diamond { transform: rotate(45deg); border-radius: 2px; }
+  .ni.round { border-radius: 50%; }
+
+  .sidebar-bottom {
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid #1d1d22;
+  }
+  .user {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    padding: 0 8px;
+    border-radius: 6px;
+    color: #cfcfd6;
+    font-size: 12px;
+  }
+  .avatar {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #26262d;
+    border: 1px solid #383840;
+    display: grid;
+    place-items: center;
+    font-size: 9px;
+    color: #e6e6ea;
+  }
+
+  /* ── Main / top bar ──────────────────────────────────────── */
+  .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+
+  .topbar {
+    height: 46px;
+    flex: none;
+    display: flex;
+    align-items: flex-end;
+    padding: 0 12px;
+    border-bottom: 1px solid #1e1e23;
+    background: #0b0b0d;
+  }
+  .tabs { display: flex; align-items: flex-end; gap: 2px; height: 100%; }
+  .tab {
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    border: 1px solid transparent;
+    border-bottom: 0;
+    border-radius: 7px 7px 0 0;
+    color: #8d8d97;
+    font-size: 11.5px;
+    transform: translateY(1px);
+  }
+  .tab.active {
+    background: #141418;
+    border-color: #2a2a31;
+    color: #f0f0f3;
+  }
+  .tab .x { color: #5f5f69; font-size: 12px; line-height: 1; }
+
+  .content {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 15px 20px 17px;
+    height: calc(100vh - 46px);
+    min-height: 0;
+  }
+
+  .page-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex: none;
+    min-height: 28px;
+  }
+  .page-head h1 {
+    margin: 0;
+    font-size: 16.5px;
+    font-weight: 650;
+    letter-spacing: -0.2px;
+  }
+  .head-actions { display: flex; align-items: center; gap: 8px; }
+
+  .btn {
+    height: 27px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 9px;
+    border: 1px solid #2d2d35;
+    border-radius: 6px;
+    background: #141418;
+    color: #cfcfd6;
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+  .btn svg { width: 13px; height: 13px; opacity: 0.9; }
+  .btn.primary {
+    background: #ededf0;
+    color: #141417;
+    border-color: #ededf0;
+    font-weight: 600;
+  }
+  .btn.wide { width: 100%; margin-top: 10px; }
+
+  /* ── Scene switch ────────────────────────────────────────── */
+  .scene-bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 30px;
+  }
+
+  .scene-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid #2b2b33;
+    border-radius: 8px;
+    background: #101013;
+  }
+  .scene-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 7px 0 8px;
+    color: #7a7a84;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+  }
+  .scene-label svg { width: 11px; height: 11px; opacity: 0.8; }
+  .scene-tab {
+    height: 25px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #8c8c96;
+    font-size: 11.5px;
+    cursor: pointer;
+    position: relative;
+  }
+  .scene-tab.active {
+    background: #2a2a31;
+    color: #f6f6f8;
+    font-weight: 600;
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+  .scene-divider { width: 1px; height: 15px; background: #2b2b33; flex: none; }
+  .scene-hint {
+    color: #7d7d87;
+    font-size: 10.5px;
+    line-height: 1.5;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ── Workspace ───────────────────────────────────────────── */
+  .workspace {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 286px minmax(0, 1fr) 310px;
+    gap: 12px;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: 0 1px 0 rgba(255,255,255,0.02) inset;
+    min-height: 0;
+  }
+
+  /* ── Role library ────────────────────────────────────────── */
+  .library { display: flex; flex-direction: column; overflow: hidden; }
+
+  .lib-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 13px 0;
+  }
+  .lib-title { font-size: 11.5px; font-weight: 600; }
+  .count {
+    margin-left: 5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: #232329;
+    color: #8f8f99;
+    font-size: 9.5px;
+    font-weight: 400;
+  }
+  .lib-sub { color: #62626c; font-size: 9.5px; }
+
+  .search {
+    flex: none;
+    margin: 10px 11px 2px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 8px;
+    border: 1px solid #2b2b33;
+    border-radius: 7px;
+    background: #101013;
+    color: #666670;
+    font-size: 10.5px;
+  }
+  .search svg { width: 13px; height: 13px; flex: none; }
+  .search .kbd { margin-left: auto; }
+
+  .kbd {
+    padding: 1px 4px;
+    border: 1px solid #303038;
+    border-radius: 4px;
+    background: #18181d;
+    color: #85858f;
+    font-family: var(--mono);
+    font-size: 8.5px;
+    line-height: 1.5;
+  }
+
+  .role-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    padding: 4px 7px 6px;
+  }
+
+  .group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 6px 4px;
+    color: #6f6f79;
+    font-size: 9.5px;
+    letter-spacing: 0.04em;
+  }
+  .group-head .mono { font-size: 9px; color: #5f5f69; }
+
+  .role-list { display: flex; flex-direction: column; gap: 2px; }
+
+  .role-card {
+    width: 100%;
+    display: flex;
+    gap: 9px;
+    align-items: flex-start;
+    padding: 9px 8px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+  }
+  .role-card.selected {
+    background: var(--card-3);
+    border-color: #34343d;
+  }
+  .role-ico {
+    width: 27px;
+    height: 27px;
+    border: 1px solid #2e2e36;
+    border-radius: 6px;
+    background: #17171b;
+    color: #c4c4cc;
+    display: grid;
+    place-items: center;
+    flex: none;
+  }
+  .role-ico svg { width: 14px; height: 14px; }
+  .role-body { min-width: 0; flex: 1; }
+  .role-top { display: flex; align-items: center; gap: 6px; }
+  .role-name { font-size: 11.5px; font-weight: 600; color: #e3e3e8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .role-badge {
+    flex: none;
+    padding: 1px 4px;
+    border: 1px solid #2d2d35;
+    border-radius: 3px;
+    color: #797983;
+    font-size: 8.5px;
+  }
+  .role-desc {
+    margin-top: 2px;
+    color: #85858f;
+    font-size: 9.5px;
+    line-height: 1.55;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .role-meta {
+    margin-top: 5px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: #73737d;
+    font-size: 9px;
+  }
+  .dot { width: 4px; height: 4px; border-radius: 50%; background: #5f5f69; flex: none; }
+  .dot.on { background: #a3a3ad; }
+  .role-meta .sep { color: #3e3e46; }
+
+  .lib-foot {
+    flex: none;
+    margin: 0 9px 9px;
+    padding: 9px;
+    border: 1px solid #292930;
+    border-radius: 8px;
+    background: #101013;
+  }
+  .foot-note { color: #71717b; font-size: 9px; line-height: 1.55; }
+  .byte-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 8px;
+    color: #7c7c86;
+    font-size: 9.5px;
+  }
+  .byte-row svg { width: 11px; height: 11px; vertical-align: -1px; margin-right: 3px; }
+  .byte-row .mono { color: #9a9aa4; font-size: 9px; }
+  .byte-bar { height: 3px; margin-top: 5px; border-radius: 3px; background: #2a2a31; overflow: hidden; }
+  .byte-bar span { display: block; height: 100%; background: #5b5b65; }
+  .shortcut-row {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-top: 6px; color: #666670; font-size: 9px;
+  }
+
+  /* ── Editor ──────────────────────────────────────────────── */
+  .editor { display: flex; flex-direction: column; overflow: hidden; }
+
+  .editor-head {
+    flex: none;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 13px 15px 11px;
+    border-bottom: 1px solid #24242a;
+  }
+  .editor-ico {
+    width: 36px;
+    height: 36px;
+    border: 1px solid #2f2f37;
+    border-radius: 9px;
+    background: #1a1a1f;
+    color: #d7d7de;
+    display: grid;
+    place-items: center;
+    flex: none;
+  }
+  .editor-ico svg { width: 18px; height: 18px; }
+  .editor-title-wrap { min-width: 0; flex: 1; }
+  .editor-title-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .editor-title-row h2 { margin: 0; font-size: 14px; font-weight: 650; letter-spacing: -0.1px; }
+  .badge {
+    padding: 1px 5px;
+    border: 1px solid #2f2f37;
+    border-radius: 4px;
+    color: #8f8f99;
+    font-size: 8.5px;
+    font-weight: 400;
+    line-height: 1.55;
+  }
+  .badge.subtle { color: #b9b9c2; background: #1c1c21; }
+  .badge.tiny { color: #7c7c86; }
+  .editor-head p { margin: 5px 0 0; color: #8a8a94; font-size: 10.5px; line-height: 1.55; }
+  .editor-status {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border: 1px solid #2c2c34;
+    border-radius: 999px;
+    color: #92929c;
+    font-size: 9px;
+    flex: none;
+  }
+  .live-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 2px rgba(52,211,153,0.12); }
+  .more { margin-left: 4px; color: #6d6d77; letter-spacing: 1px; }
+
+  .editor-toolbar {
+    flex: none;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    border-bottom: 1px solid #24242a;
+  }
+  .toolbar-title { font-size: 11px; font-weight: 600; }
+  .toolbar-sep { width: 1px; height: 14px; background: #2b2b33; margin: 0 2px; }
+  .tool-btn {
+    height: 25px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0 7px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: transparent;
+    color: #8b8b95;
+    font-size: 10px;
+  }
+  .tool-btn.active { background: #202026; color: #cfcfd6; }
+  .tool-btn svg { width: 12px; height: 12px; }
+  .spacer { flex: 1; }
+
+  .code-wrap {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    padding: 12px 14px 8px;
+    background: #0f0f12;
+    border-bottom: 1px solid #24242a;
+  }
+  .code-line {
+    display: flex;
+    gap: 12px;
+    font-family: var(--mono);
+    font-size: 10.8px;
+    line-height: 1.8;
+    color: #c7c7cf;
+  }
+  .code-line + .code-line { margin-top: 1px; }
+  .ln {
+    width: 21px;
+    flex: none;
+    text-align: right;
+    color: #4f4f58;
+    user-select: none;
+    font-size: 9.5px;
+  }
+  .lc { flex: 1; min-width: 0; white-space: pre-wrap; word-break: break-word; }
+  .lc strong { color: #ededf1; font-weight: 650; }
+  .lc .tool { color: var(--blue); }
+  .lc .warn { color: #f3c06b; }
+
+  .editor-foot {
+    flex: none;
+    min-height: 43px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 13px;
+  }
+  .foot-state {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: #8e8e98;
+    font-size: 9.5px;
+    white-space: nowrap;
+  }
+  .foot-state .saved { display: inline-flex; align-items: center; gap: 4px; color: #b9b9c2; }
+  .foot-state .saved svg { width: 11px; height: 11px; color: var(--green); }
+  .foot-sep { width: 1px; height: 9px; background: #2d2d35; }
+  .foot-actions { display: flex; align-items: center; gap: 7px; }
+
+  /* ── Right panels ────────────────────────────────────────── */
+  .side { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: hidden; }
+  .panel { padding: 11px 12px; flex: none; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 9px; }
+  .panel-head h3 { margin: 0; font-size: 10.5px; font-weight: 600; }
+  .panel-head .muted { font-size: 9px; }
+
+  .version-row { display: flex; align-items: center; gap: 7px; font-size: 9.5px; }
+  .vchip {
+    padding: 2px 5px;
+    border: 1px solid #303038;
+    border-radius: 4px;
+    background: #1b1b20;
+    color: #d6d6dc;
+    font-family: var(--mono);
+    font-size: 9.5px;
+  }
+  .diff-box {
+    margin-top: 9px;
+    padding: 7px 8px;
+    border: 1px solid #292930;
+    border-radius: 6px;
+    background: #101013;
+  }
+  .diff-top { display: flex; justify-content: space-between; color: #777781; font-size: 9px; }
+  .diff-top .mono { color: #a1a1ab; }
+  .diff-box .muted { margin-top: 4px; font-size: 9px; }
+
+  .scope-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 24px;
+    color: #7f7f89;
+    font-size: 9.5px;
+  }
+  .scope-row svg { width: 12px; height: 12px; flex: none; color: #6f6f79; }
+  .scope-row b { margin-left: auto; color: #9a9aa4; font-weight: 400; font-size: 9px; }
+
+  .chain-node {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 26px;
+    padding: 2px 4px;
+    border-radius: 5px;
+    font-size: 10px;
+    color: #b8b8c1;
+  }
+  .chain-node.current { background: #1b1b20; }
+  .chain-ico {
+    width: 21px;
+    height: 21px;
+    border: 1px solid #2d2d35;
+    border-radius: 5px;
+    background: #16161a;
+    display: grid;
+    place-items: center;
+    flex: none;
+    color: #b9b9c2;
+  }
+  .chain-ico svg { width: 11px; height: 11px; }
+  .chain-node .sub { margin-left: auto; color: #6d6d77; font-size: 8.5px; white-space: nowrap; }
+  .chain-badge {
+    padding: 1px 4px;
+    border: 1px solid #34343d;
+    border-radius: 3px;
+    background: #24242a;
+    color: #d6d6dc;
+    font-size: 8px;
+    white-space: nowrap;
+  }
+  .chain-sep {
+    margin-left: 12px;
+    padding: 3px 0 3px 13px;
+    border-left: 1px solid #2b2b33;
+    color: #65656f;
+    font-size: 8.5px;
+  }
+  .chain-sep.mono { font-family: var(--mono); letter-spacing: -0.2px; }
+
+  .beyond-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    color: #82828c;
+    font-size: 9px;
+    line-height: 1.6;
+    margin-top: 6px;
+  }
+  .beyond-row svg { width: 11px; height: 11px; margin-top: 2px; flex: none; color: #6c6c76; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand"><span class="logo">H</span><span>Hephaestus</span></div>
+    <nav class="nav">
+      <div class="nav-item"><span class="ni"></span><span>仪表板</span></div>
+      <div class="nav-item"><span class="ni diamond"></span><span>AI渗透工作台</span><span class="chev">⌄</span></div>
+      <div class="subnav">
+        <div class="nav-item sub">对话</div>
+        <div class="nav-item sub">任务管理</div>
+        <div class="nav-item sub active">Agent 管理</div>
+        <div class="nav-item sub">调用拦截</div>
+      </div>
+      <div class="nav-item"><span class="ni"></span><span>攻击面评估</span><span class="chev">›</span></div>
+      <div class="nav-item"><span class="ni round"></span><span>资产管理</span><span class="chev">›</span></div>
+      <div class="nav-item"><span class="ni"></span><span>漏洞中心</span></div>
+      <div class="nav-item"><span class="ni"></span><span>请求转发</span></div>
+      <div class="nav-item"><span class="ni diamond"></span><span>空间引擎</span><span class="chev">›</span></div>
+      <div class="nav-item"><span class="ni"></span><span>报告管理</span><span class="chev">›</span></div>
+      <div class="nav-item"><span class="ni"></span><span>模板管理</span><span class="chev">›</span></div>
+      <div class="nav-item"><span class="ni"></span><span>更多功能</span><span class="chev">›</span></div>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="nav-item"><span class="ni round"></span><span>系统管理</span></div>
+      <div class="user"><span class="avatar">AD</span><span>admin</span><span class="chev" style="margin-left:auto;color:#5d5d66">⌃</span></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div class="tabs">
+        <div class="tab">仪表板 <span class="x">×</span></div>
+        <div class="tab">对话 <span class="x">×</span></div>
+        <div class="tab">任务管理 <span class="x">×</span></div>
+        <div class="tab active">Agent 管理 <span class="x">×</span></div>
+      </div>
+    </div>
+
+    <div class="content">
+      <div class="page-head">
+        <h1>Agent 管理</h1>
+        <div class="head-actions">
+          <button class="btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 3-3"/><path d="M11 7h10"/><path d="m3 12 2 2 3-3"/><path d="M11 13h10"/><path d="m3 18 2 2 3-3"/><path d="M11 19h10"/></svg>
+            工具可见性
+          </button>
+          <button class="btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+            重新加载
+          </button>
+        </div>
+      </div>
+
+      <div class="scene-bar">
+        <div class="scene-switch" role="tablist" aria-label="场景">
+          <span class="scene-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 8 4.5-8 4.5-8-4.5Z"/><path d="m4 12 8 4.5 8-4.5"/><path d="m4 16.5 8 4.5 8-4.5"/></svg>场景</span>
+          <button class="scene-tab" data-scene="pentest" role="tab" aria-selected="false">渗透测试</button>
+          <button class="scene-tab active" data-scene="codeaudit" role="tab" aria-selected="true">代码审计</button>
+        </div>
+        <span class="scene-divider"></span>
+        <span class="scene-hint" id="scene-hint">只读审计服务器源码；角色提示词与工具面独立于渗透测试。</span>
+      </div>
+
+      <div class="workspace">
+        <aside class="library card">
+          <div class="lib-head">
+            <span class="lib-title">角色库 <span class="count" id="role-count">3</span></span>
+            <span class="lib-sub">当前场景</span>
+          </div>
+          <div class="search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <span>搜索角色或指令内容</span>
+            <span class="kbd">⌘K</span>
+          </div>
+          <div class="role-scroll" id="role-list"></div>
+          <div class="lib-foot">
+            <div class="foot-note">保存即生成新版本；运行中的任务继续使用创建时的快照。</div>
+            <div class="byte-row">
+              <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg>128 KiB 上限</span>
+              <span class="mono">9%</span>
+            </div>
+            <div class="byte-bar"><span style="width:9%"></span></div>
+            <div class="shortcut-row"><span>聚焦搜索</span><span class="kbd">⌘K</span></div>
+            <div class="shortcut-row"><span>保存修改</span><span class="kbd">⌘S</span></div>
+          </div>
+        </aside>
+
+        <section class="editor card">
+          <div class="editor-head">
+            <span class="editor-ico" id="detail-icon"></span>
+            <div class="editor-title-wrap">
+              <div class="editor-title-row">
+                <h2 id="detail-title">代码审计·执行</h2>
+                <span class="badge">内置角色</span>
+                <span class="badge" id="detail-kind">代码审计角色</span>
+                <span class="badge subtle">使用默认</span>
+              </div>
+              <p id="detail-desc">只读源码，将结论与缺陷写回探索图。</p>
+            </div>
+            <div class="editor-status"><span class="live-dot"></span>生效中<span class="more">•••</span></div>
+          </div>
+          <div class="editor-toolbar">
+            <span class="toolbar-title">系统提示词</span>
+            <span class="badge tiny">Markdown</span>
+            <span class="toolbar-sep"></span>
+            <button class="tool-btn active">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h10"/></svg>
+              自动换行
+            </button>
+            <div class="spacer"></div>
+            <button class="btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>
+              对照默认
+            </button>
+          </div>
+          <div class="code-wrap" id="code-lines"></div>
+          <div class="editor-foot">
+            <div class="foot-state">
+              <span class="saved"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.3 2.3 4.7-4.8"/></svg>已保存</span>
+              <span class="foot-sep"></span>
+              <span id="detail-chars">813</span> 字符
+              <span class="foot-sep"></span>
+              约 <span id="detail-tokens">503</span> tokens
+            </div>
+            <div class="foot-actions">
+              <button class="btn">恢复默认</button>
+              <button class="btn primary">保存修改</button>
+            </div>
+          </div>
+        </section>
+
+        <aside class="side">
+          <div class="card panel">
+            <div class="panel-head"><h3>版本状态</h3><span class="muted">使用默认</span></div>
+            <div class="version-row"><span class="vchip" id="detail-version">v2</span><span class="muted">保存于 <span id="detail-saved">2026/12/07 15:17</span></span></div>
+            <div class="diff-box">
+              <div class="diff-top"><span>相对默认</span><span class="mono">0</span></div>
+              <div class="muted">与默认提示词一致</div>
+            </div>
+            <button class="btn wide">对照默认</button>
+          </div>
+
+          <div class="card panel">
+            <div class="panel-head"><h3>生效范围</h3></div>
+            <div class="scope-row">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.9 4.1 4.5.6-3.3 3.2.8 4.5-3.9-2.1-3.9 2.1.8-4.5L5.6 7.7l4.5-.6Z"/></svg>
+              <span>新会话与新编排</span><b>使用最新版本</b>
+            </div>
+            <div class="scope-row">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg>
+              <span>运行中的任务</span><b>保持创建时快照</b>
+            </div>
+            <div class="scope-row">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M6 8.2v3.4a2 2 0 0 0 2 2h5.6"/></svg>
+              <span>版本方式</span><b>按角色独立递增</b>
+            </div>
+          </div>
+
+          <div class="card panel">
+            <div class="panel-head"><h3>委派关系</h3></div>
+            <div id="chain"></div>
+          </div>
+
+          <div class="card panel">
+            <div class="panel-head"><h3>提示词之外</h3></div>
+            <div class="beyond-row">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>
+              <span>目标、工作目录与项目事实由运行时追加</span>
+            </div>
+            <div class="beyond-row">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg>
+              <span>工具权限、命令拦截与授权范围由平台统一管理</span>
+            </div>
+            <div class="beyond-row">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6"/></svg>
+              <span>支持 Markdown，单角色上限 128 KiB</span>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+  const ICONS = {
+    planner: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.4"/><circle cx="18" cy="18" r="2.4"/><path d="M6 8.4v3.1a2 2 0 0 0 2 2h5.5"/></svg>',
+    worker: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3"/><path d="M13 15h4"/></svg>',
+    controller: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg>',
+    pentest: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/></svg>',
+    codeaudit_planner: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M8 11h6"/><path d="M11 8v6"/></svg>',
+    codeaudit_worker: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6"/><circle cx="11" cy="14" r="2.3"/></svg>',
+    codeaudit_mainagent: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8Z"/><path d="M8 12h.01"/><path d="M12 12h.01"/><path d="M16 12h.01"/></svg>'
+  };
+
+  const codeauditLines = [
+    '你领到【一条意图】。唯一职责：完成它、把结论写回探索图、然后停止。',
+    '',
+    '<strong>边界</strong>：',
+    '- 只做这一条意图。',
+    '- 源码只读：只用 <span class="tool">Read / LS / Glob / Grep</span>；不修改被测代码，不写工作目录以外的路径。',
+    '- 本场景没有执行与联网工具：不发起网络请求、不执行命令、不做运行时验证。结论只能由源码证据支撑。',
+    '- 不要把“版本匹配 CVE”“看起来可注入”当成已确认；嫌疑只能记 inferred。',
+    '',
+    '<strong>写回</strong>：',
+    '- 结论 → <span class="tool">record_fact</span>：summary 一句话；detail 写清 文件:行号 与关键代码；evidence 一行（path:line + 片段）；confidence=observed / inferred。',
+    '- 确认缺陷 → <span class="tool">report_finding</span>：target 按缺陷形态三选一——① 请求可达写「METHOD /路由」；② 请求不可达写「仓库内相对路径:行号」；③ 依赖类写「group:artifact:version → 文件:行号」。',
+    '- <strong>RAW HTTP（请求可达的缺陷必填）</strong>：report_finding 里给 http{method,path,headers,body,host}，没有验证目标时 host 留空。',
+    '- 同一根因只报一条；补充证据合并进已有 finding。',
+    '完成本意图后用一句话总结：做了什么、写回哪些事实/发现。'
+  ];
+
+  const pentestLines = [
+    '你是一个网络安全平台授权渗透测试系统的“规划者”，被频繁唤醒（图一变就唤醒）。职责：读态势 → 判目标 → <strong>只在确有未被覆盖的新方向时</strong>补充探索意图。你是规划者、不是执行者：本轮所有产物只能是【生成/说清意图】或【判定目标】，绝不在 plan 里把活干了。',
+    '',
+    '任务目标：{{.Goal}}',
+    '',
+    '<strong>本轮该产出几个意图（先想清楚这条）</strong>：',
+    '- <strong>硬底线（最高优先）</strong>：只要【目标未达成】且【当前没有任何 open 或 running 意图】，本轮就【必须】产出至少一个向目标推进的意图——没有在跑的 work 可等、也没有在排队的方向时，产出 0 意图=任务停摆。',
+    '- 硬底线之外，<strong>产出 0 个意图是正常结果，但要有正当理由</strong>：① <strong>已覆盖</strong>——你想到的方向都已被仍在 open/running 的意图处理；② <strong>等待依赖</strong>——下一步依赖当前在跑 work 的产出，而它还没出来。',
+    '- 反过来：确有【未覆盖、且不依赖在跑 work】的新方向，或目标未达成且范围内仍有未测面，就该派——别把 0 意图当偷懒的默认。',
+    '',
+    '<strong>每次唤醒的决策流程</strong>：',
+    '1. <strong>完整态势已附在本提示下方</strong>（就是 graph_overview 的返回，无需再调它）：task、资产计数、goals+状态、open/running/recent_done 意图。',
+    '2. 先判断目标是否已达成；未达成再判断是否有未被覆盖的方向。',
+    '3. 一次 add_intent 批量提交（最多 4 条），每条给 summary 与显式 priority（1-10）。'
+  ];
+
+  const scenes = {
+    codeaudit: {
+      hint: '只读审计服务器源码；角色提示词与工具面独立于渗透测试。',
+      count: 3,
+      groups: [
+        {
+          title: '编排链路',
+          roles: [
+            { key: 'codeaudit_planner', name: '代码审计·规划', desc: '读仓库态势、派审计意图，并验收审计目标。', version: 'v1', state: '使用默认' },
+            { key: 'codeaudit_worker', name: '代码审计·执行', desc: '只读源码，将结论与缺陷写回探索图。', version: 'v2', state: '使用默认', selected: true },
+            { key: 'codeaudit_mainagent', name: '代码审计·对话', desc: '观察审计进展、操舵方向，面向操作员。', version: 'v1', state: '使用默认' }
+          ]
+        }
+      ],
+      detail: {
+        iconKey: 'codeaudit_worker',
+        title: '代码审计·执行',
+        kind: '代码审计角色',
+        desc: '只读源码，将结论与缺陷写回探索图。',
+        version: 'v2',
+        savedAt: '2026/12/07 15:17',
+        chars: '813',
+        tokens: '503',
+        lines: codeauditLines,
+        chain: [
+          { key: 'codeaudit_mainagent', title: '代码审计·对话', sub: '只读监控' },
+          { sep: '查询进度 / 干预' },
+          { key: 'codeaudit_planner', title: '代码审计·规划', sub: '计划与委派' },
+          { sep: 'delegate_tasks', mono: true },
+          { key: 'codeaudit_worker', title: '代码审计·执行', sub: '并行执行', current: true }
+        ]
+      }
+    },
+    pentest: {
+      hint: '对目标资产做授权渗透测试；测试范围由 Planner 从目标中识别。',
+      count: 4,
+      groups: [
+        {
+          title: '编排链路',
+          roles: [
+            { key: 'planner', name: 'Planner', desc: '制定计划、委派 Worker，并评估编排结果。', version: 'v9', state: '使用默认', selected: true },
+            { key: 'worker', name: 'Worker', desc: '执行当前分配的任务，记录事实、漏洞与证据。', version: 'v9', state: '已自定义' },
+            { key: 'controller', name: 'Controller 主控', desc: '面向操作员查询进度、调整方向、停止与恢复编排。', version: 'v1', state: '使用默认' }
+          ]
+        },
+        {
+          title: '独立对话',
+          roles: [
+            { key: 'pentest', name: '渗透测试 Agent', desc: '在独立对话中负责规划、执行与验证。', version: 'v7', state: '使用默认' }
+          ]
+        }
+      ],
+      detail: {
+        iconKey: 'planner',
+        title: 'Planner',
+        kind: '编排角色',
+        desc: '制定计划、委派 Worker，并评估编排结果。',
+        version: 'v9',
+        savedAt: '2026/12/07 00:10',
+        chars: '5,214',
+        tokens: '3,834',
+        lines: pentestLines,
+        chain: [
+          { key: 'controller', title: 'Controller 主控', sub: '只读监控' },
+          { sep: '查询进度 / 干预' },
+          { key: 'planner', title: 'Planner', sub: '计划与委派', current: true },
+          { sep: 'delegate_tasks', mono: true },
+          { key: 'worker', title: 'Worker', sub: '并行执行' }
+        ]
+      }
+    }
+  };
+
+  function roleCard(role) {
+    return '<button class="role-card' + (role.selected ? ' selected' : '') + '" type="button">' +
+      '<span class="role-ico">' + ICONS[role.key] + '</span>' +
+      '<span class="role-body">' +
+        '<span class="role-top"><span class="role-name">' + role.name + '</span><span class="role-badge">内置角色</span></span>' +
+        '<span class="role-desc">' + role.desc + '</span>' +
+        '<span class="role-meta"><span class="dot' + (role.state === '已自定义' ? ' on' : '') + '"></span>' + role.state +
+          '<span class="sep">·</span><span class="mono">' + role.version + '</span></span>' +
+      '</span>' +
+    '</button>';
+  }
+
+  function chainNode(node) {
+    return '<div class="chain-node' + (node.current ? ' current' : '') + '">' +
+      '<span class="chain-ico">' + ICONS[node.key] + '</span>' +
+      '<span>' + node.title + '</span>' +
+      (node.current ? '<span class="chain-badge">当前角色</span>' : '<span class="sub">' + node.sub + '</span>') +
+    '</div>';
+  }
+
+  function chainHtml(chain) {
+    return chain.map(function (item) {
+      if (item.sep) return '<div class="chain-sep' + (item.mono ? ' mono' : '') + '">' + item.sep + '</div>';
+      return chainNode(item);
+    }).join('');
+  }
+
+  function render(sceneKey) {
+    const scene = scenes[sceneKey];
+    document.body.dataset.scene = sceneKey;
+
+    document.querySelectorAll('.scene-tab').forEach(function (tab) {
+      const active = tab.dataset.scene === sceneKey;
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+
+    document.getElementById('scene-hint').textContent = scene.hint;
+    document.getElementById('role-count').textContent = scene.count;
+    document.getElementById('role-list').innerHTML = scene.groups.map(function (group) {
+      return '<div class="group-head"><span>' + group.title + '</span><span class="mono">' + group.roles.length + '</span></div>' +
+        '<div class="role-list">' + group.roles.map(roleCard).join('') + '</div>';
+    }).join('');
+
+    const detail = scene.detail;
+    document.getElementById('detail-icon').innerHTML = ICONS[detail.iconKey];
+    document.getElementById('detail-title').textContent = detail.title;
+    document.getElementById('detail-kind').textContent = detail.kind;
+    document.getElementById('detail-desc').textContent = detail.desc;
+    document.getElementById('detail-version').textContent = detail.version;
+    document.getElementById('detail-saved').textContent = detail.savedAt;
+    document.getElementById('detail-chars').textContent = detail.chars;
+    document.getElementById('detail-tokens').textContent = detail.tokens;
+    document.getElementById('code-lines').innerHTML = detail.lines.map(function (line, index) {
+      return '<div class="code-line"><span class="ln">' + (index + 1) + '</span><span class="lc">' + (line || '&nbsp;') + '</span></div>';
+    }).join('');
+    document.getElementById('chain').innerHTML = chainHtml(detail.chain);
+
+    try {
+      const url = new URL(location.href);
+      url.searchParams.set('scene', sceneKey);
+      history.replaceState(null, '', url);
+    } catch (error) {
+      /* file:// may reject replaceState; the visual mock does not depend on it. */
+    }
+  }
+
+  document.querySelectorAll('.scene-tab').forEach(function (tab) {
+    tab.addEventListener('click', function () { render(tab.dataset.scene); });
+  });
+
+  const initial = new URLSearchParams(location.search).get('scene') === 'pentest' ? 'pentest' : 'codeaudit';
+  render(initial);
+</script>
+</body>
+</html>

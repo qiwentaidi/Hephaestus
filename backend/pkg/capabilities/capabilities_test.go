@@ -11,6 +11,7 @@ import (
 
 	"hephaestus-backend/lib/pentest"
 	"hephaestus-backend/pkg/mcpclient"
+	"hephaestus-backend/pkg/mcpscope"
 	"hephaestus-backend/pkg/mcptools"
 )
 
@@ -293,5 +294,23 @@ func TestRoleToolAllowlistFallbackBindsVisibleMCPForEveryRole(t *testing.T) {
 		if contains(names, hidden) {
 			t.Fatalf("%s allowlist kept hidden MCP tool", role)
 		}
+	}
+}
+
+func TestMCPServerScopeIsMobileOnly(t *testing.T) {
+	server := mcpclient.Server{ID: "jadx", Name: "jadx", Enabled: true, Scope: "mobile"}
+	if mcpServerVisible(context.Background(), server) {
+		t.Fatal("mobile-scoped server leaked into a non-mobile run")
+	}
+	if !mcpServerVisible(mcpscope.WithMobile(context.Background()), server) {
+		t.Fatal("mobile-scoped server was hidden from the mobile run")
+	}
+	server.Scope = ""
+	if !mcpServerVisible(context.Background(), server) {
+		t.Fatal("unscoped server must stay visible everywhere")
+	}
+	server.Enabled = false
+	if mcpServerVisible(mcpscope.WithMobile(context.Background()), server) {
+		t.Fatal("disabled server became visible")
 	}
 }

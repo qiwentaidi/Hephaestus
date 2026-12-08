@@ -15,7 +15,15 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// nativePromptKey maps the Agent-page identifier to the hephaestus_orchestration
+// agents key. Seeded built-in keys are accepted verbatim, which lets the
+// code-audit roles (codeaudit_planner / codeaudit_worker / codeaudit_mainagent)
+// be read and written through the same handlers. The legacy role names remain
+// as aliases for the pentest roles.
 func nativePromptKey(role string) string {
+	if _, ok := agent.BuiltinPromptSeeds()[role]; ok {
+		return role
+	}
 	switch role {
 	case "planner", "worker":
 		return role
@@ -27,7 +35,7 @@ func nativePromptKey(role string) string {
 func loadARTEXPrompt(ctx context.Context, rt *taskengine.Runtime, role string) (pentest.AgentPrompt, error) {
 	key := nativePromptKey(role)
 	def := agent.BuiltinPromptSeeds()[key]
-	item := pentest.AgentPrompt{Role: role, DefaultPrompt: def}
+	item := pentest.AgentPrompt{Key: role, Role: role, DefaultPrompt: def}
 	err := rt.DB.QueryRowContext(ctx, `SELECT p.template_text,p.version,p.created_at FROM agents a JOIN agent_prompts p ON p.id=a.current_prompt_id WHERE a.key=$1`, key).Scan(&item.Prompt, &item.Version, &item.UpdatedAt)
 	item.Customized = item.Prompt != def
 	return item, err
@@ -69,6 +77,7 @@ func saveARTEXPrompt(c *gin.Context) {
 	c.JSON(200, gin.H{"success": true, "data": item})
 }
 func updateARTEXPrompt(ctx context.Context, rt *taskengine.Runtime, role, prompt string, expected int) (pentest.AgentPrompt, error) {
+	key := nativePromptKey(role)
 	tx, err := rt.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return pentest.AgentPrompt{}, err
@@ -76,7 +85,7 @@ func updateARTEXPrompt(ctx context.Context, rt *taskengine.Runtime, role, prompt
 	defer tx.Rollback()
 	var id int64
 	var current sql.NullInt64
-	if err = tx.QueryRowContext(ctx, `SELECT id,current_prompt_id FROM agents WHERE key=$1 FOR UPDATE`, nativePromptKey(role)).Scan(&id, &current); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT id,current_prompt_id FROM agents WHERE key=$1 FOR UPDATE`, key).Scan(&id, &current); err != nil {
 		return pentest.AgentPrompt{}, err
 	}
 	var version int
@@ -96,6 +105,6 @@ func updateARTEXPrompt(ctx context.Context, rt *taskengine.Runtime, role, prompt
 	if err = tx.Commit(); err != nil {
 		return pentest.AgentPrompt{}, err
 	}
-	def := agent.BuiltinPromptSeeds()[nativePromptKey(role)]
-	return pentest.AgentPrompt{Role: role, Prompt: prompt, Version: version + 1, DefaultPrompt: def, Customized: prompt != def, UpdatedAt: time.Now()}, nil
+	def := agent.BuiltinPromptSeeds()[key]
+	return pentest.AgentPrompt{Key: role, Role: role, Prompt: prompt, Version: version + 1, DefaultPrompt: def, Customized: prompt != def, UpdatedAt: time.Now()}, nil
 }

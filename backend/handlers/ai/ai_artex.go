@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,6 +37,49 @@ func nativeTaskID(runID string) string {
 }
 func nativeConversation(runID, role string) string { return runID + ":" + role }
 func nativeNodeID(runID string, id int64) string   { return fmt.Sprintf("%s:node:%d", runID, id) }
+
+// firstOrEmpty keeps optional target lists usable: a run may start with no
+// operator-declared assets, and conversation Target cannot index an empty slice.
+func firstOrEmpty(values []string) string {
+	if len(values) == 0 {
+		return ""
+	}
+	return values[0]
+}
+
+// resolveOrchestrationObjective keeps the run meaningful when the operator
+// declares no targets: the objective then is the only statement of what may be
+// tested, so it must be explicit. A declared target list keeps the legacy
+// default objective for compatibility.
+func resolveOrchestrationObjective(scenario string, targets []string, raw string) (string, error) {
+	if objective := strings.TrimSpace(raw); objective != "" {
+		return objective, nil
+	}
+	if scenario == "codeaudit" {
+		return "对提交的源码进行代码审计：梳理接口与鉴权、追踪数据流、确认缺陷并给出文件:行号证据", nil
+	}
+	if len(targets) == 0 {
+		return "", fmt.Errorf("objective is required when no target is given")
+	}
+	return "对选中资产进行信息收集和渗透测试，梳理攻击面并验证风险", nil
+}
+
+// orchestrationTaskDescription feeds the goal decomposer, which lifts the run's
+// test scope out of it via add_task_scope. Never emit an empty
+// "目标资产：/授权范围：" pair: when the operator declared nothing, the objective
+// alone carries the boundary and the scope stays with the engine.
+func orchestrationTaskDescription(targets, scope []string) string {
+	sections := make([]string, 0, 2)
+	targetBlock := strings.Join(targets, "\n")
+	if targetBlock != "" {
+		sections = append(sections, "目标资产："+targetBlock)
+	}
+	// Scope defaults to targets, which would otherwise be duplicated verbatim.
+	if scopeBlock := strings.Join(scope, "\n"); scopeBlock != "" && scopeBlock != targetBlock {
+		sections = append(sections, "授权范围："+scopeBlock)
+	}
+	return strings.Join(sections, "\n")
+}
 
 // orchestrationConversationTitle names the auto-created Controller and Planner
 // conversations after the run objective the operator asked for. The target list
@@ -76,18 +120,36 @@ func parseOrchestrationSourceTaskIDs(raw []string) ([]int64, error) {
 	return ids, nil
 }
 
-// planRunSourceTaskIDs exposes the run's read-only inherited tasks for the plan
-// projection. It reads the live task handle, so legacy runs (no native task) and
-// deleted sources simply project as empty.
-func planRunSourceTaskIDs(ctx context.Context, runID string) []string {
-	if !pentest.IsOrchestrationRun(runID) {
+// projectNativePlanTask adds the native scenario and linked task IDs to the
+// application projection without another database lookup per row.
+func projectNativePlanTask(ctx context.Context, run *pentest.PlanRun) []string {
+	if !pentest.IsOrchestrationRun(run.ID) {
 		return []string{}
 	}
 	rt, err := taskengine.Get(ctx)
 	if err != nil {
 		return []string{}
 	}
-	return rt.Engine.HostTaskSourceIDs(nativeTaskID(runID))
+	id := nativeTaskID(run.ID)
+	run.Scenario = rt.Engine.HostTaskScenario(id)
+	return rt.Engine.HostTaskSourceIDs(id)
+}
+
+func resolvePlanSourceTasks(ctx context.Context, store *pentest.SQLStore, rt *taskengine.Runtime, raw []string) ([]int64, error) {
+	ids, err := parseOrchestrationSourceTaskIDs(raw)
+	if err != nil {
+		return nil, err
+	}
+	for _, source := range ids {
+		id := strconv.FormatInt(source, 10)
+		if _, err := store.GetPlanRun(ctx, pentest.OrchestrationRunPrefix+id); err != nil {
+			return nil, fmt.Errorf("关联任务 #%d 不存在或不是智能编排任务", source)
+		}
+		if rt.Engine.HostTaskScenario(id) == "" {
+			return nil, fmt.Errorf("关联任务 #%d 的运行实例不存在", source)
+		}
+	}
+	return ids, nil
 }
 
 func artexProfile(providerID, model string) (artexdb.LLMProfile, error) {
@@ -182,15 +244,52 @@ func artexFallbackProfiles() ([]artexdb.LLMProfile, bool, error) {
 
 func createARTEXPlan(c *gin.Context) {
 	var req createPlanRunRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	upload, cleanupUpload, err := bindAuditMaterial(c, &req)
+	defer cleanupUpload()
+	if err != nil {
 		nativeError(c, 400, err)
 		return
 	}
 	targets := normalizePentestNonEmptyStrings(req.Targets)
-	if len(targets) == 0 {
-		nativeError(c, 400, fmt.Errorf("targets cannot be empty"))
+	scenario := strings.ToLower(strings.TrimSpace(req.Scenario))
+	if scenario == "" {
+		scenario = "pentest"
+	}
+	if scenario == taskengine.APKAuditScenario {
+		createAPKPlan(c, req, upload)
 		return
 	}
+	if scenario != "pentest" && scenario != "codeaudit" {
+		nativeError(c, 400, fmt.Errorf("unknown scenario: %s", scenario))
+		return
+	}
+	sourcePath := strings.TrimSpace(req.SourcePath)
+	archive := upload != nil || strings.TrimSpace(req.MaterialURL) != ""
+	if archive && (scenario != "codeaudit" || sourcePath != "") {
+		nativeError(c, 400, fmt.Errorf("代码审计材料只能选择一种来源"))
+		return
+	}
+	if scenario == "codeaudit" && !archive {
+		// Either a local absolute directory or a public repository URL.
+		if sourcePath == "" || (!strings.HasPrefix(sourcePath, "/") && !strings.HasPrefix(sourcePath, "https://")) {
+			nativeError(c, 400, fmt.Errorf("sourcePath must be an absolute directory path or an https repository URL"))
+			return
+		}
+		// Check a local tree before anything is persisted: project creation runs
+		// before task admission, and a rejected path must not leave a project
+		// behind.
+		if strings.HasPrefix(sourcePath, "/") {
+			if info, statErr := os.Stat(sourcePath); statErr != nil || !info.IsDir() {
+				nativeError(c, 400, fmt.Errorf("源码目录不可读: %s", sourcePath))
+				return
+			}
+		}
+		// No live targets: the code-audit surface has no network tools at all.
+		targets = []string{sourcePath}
+	}
+	// A pentest run may start without an operator-declared target list. The goal
+	// decomposer lifts the test scope out of the objective (add_task_scope), so an
+	// objective that names a finding or a system is enough to start.
 	planner, err := artexProfile(req.PlannerProviderID, req.PlannerModel)
 	if err != nil {
 		nativeError(c, 400, err)
@@ -218,31 +317,48 @@ func createARTEXPlan(c *gin.Context) {
 	ctx := c.Request.Context()
 	// Read-only inherited context: validate the operator's source picks before a
 	// project or task is created, so a rejected pick never leaves partial state.
-	sourceIDs, err := parseOrchestrationSourceTaskIDs(req.SourceTaskIDs)
+	sourceIDs, err := resolvePlanSourceTasks(ctx, store, rt, req.SourceTaskIDs)
 	if err != nil {
 		nativeError(c, 400, err)
 		return
 	}
-	for _, sourceID := range sourceIDs {
-		sourceRunID := pentest.OrchestrationRunPrefix + strconv.FormatInt(sourceID, 10)
-		if _, runErr := store.GetPlanRun(ctx, sourceRunID); runErr != nil {
-			nativeError(c, 400, fmt.Errorf("关联任务 #%d 不存在或不是智能编排任务", sourceID))
+	var stagedSource, sourceLabel string
+	if archive {
+		material, receiveErr := receiveAuditMaterial(c, upload, req.MaterialURL)
+		if receiveErr != nil {
+			nativeError(c, 400, receiveErr)
 			return
 		}
-		if _, _, taskErr := rt.Engine.HostTask(strconv.FormatInt(sourceID, 10)); taskErr != nil {
-			nativeError(c, 400, fmt.Errorf("关联任务 #%d 的运行实例不存在，无法继承", sourceID))
+		defer material.Close()
+		var cleanup func()
+		stagedSource, cleanup, err = rt.Engine.StageSourceArchive(ctx, material)
+		defer cleanup()
+		if err != nil {
+			nativeError(c, 400, err)
 			return
 		}
+		sourceLabel = material.Name
+		targets = nil
+	} else {
+		sourceLabel = sourcePath
 	}
 	scope := normalizePentestNonEmptyStrings(req.Scope)
 	if len(scope) == 0 {
 		scope = targets
 	}
-	objective := strings.TrimSpace(req.Objective)
-	if objective == "" {
-		objective = "对选中资产进行授权渗透测试，梳理攻击面并验证风险"
+	objective, err := resolveOrchestrationObjective(scenario, targets, req.Objective)
+	if err != nil {
+		nativeError(c, 400, err)
+		return
 	}
-	name := firstNonEmptyPentest(req.ProjectName, "AI 编排 · "+targets[0])
+	defaultName := "AI 编排"
+	if len(targets) > 0 {
+		defaultName += " · " + targets[0]
+	}
+	if scenario == "codeaudit" {
+		defaultName = "代码审计 · " + sourceLabel
+	}
+	name := firstNonEmptyPentest(req.ProjectName, defaultName)
 	var project pentest.Project
 	if req.ProjectID != "" {
 		project, err = store.GetProject(ctx, req.ProjectID)
@@ -264,12 +380,37 @@ func createARTEXPlan(c *gin.Context) {
 	} else if ok {
 		fallbackProfiles = fallbacks
 	}
-	t, err := rt.Engine.PrepareHostTask(taskengine.HostTaskOptions{Name: project.Name, Description: "目标资产：" + strings.Join(targets, "\n") + "\n授权范围：" + strings.Join(scope, "\n"), Goal: objective, Planner: planner, Worker: worker, Fallbacks: fallbackProfiles, Workers: workers, SourceTaskIDs: sourceIDs})
+	description := orchestrationTaskDescription(targets, scope)
+	if archive {
+		description = "源码材料已在当前任务的 source 目录就绪。"
+	} else if scenario == "codeaudit" {
+		description = "源码材料：" + sourceLabel
+	}
+	t, err := rt.Engine.PrepareHostTask(taskengine.HostTaskOptions{Name: project.Name, Description: description, Goal: objective, Planner: planner, Worker: worker, Fallbacks: fallbackProfiles, Workers: workers, SourceTaskIDs: sourceIDs, Scenario: scenario, SourceDir: sourcePath, StagedSource: stagedSource})
 	if err != nil {
 		nativeError(c, 500, err)
 		return
 	}
 	run := pentest.PlanRun{ID: pentest.OrchestrationRunPrefix + t.ID, ProjectID: project.ID, Objective: objective, ScopeJSON: marshalPlanScope(scope), Status: "planning", PlannerProviderID: req.PlannerProviderID, PlannerModel: planner.Model, WorkerProviderID: req.WorkerProviderID, WorkerModel: worker.Model, MaxWorkers: workers}
+	run, projectionPending, err := publishPreparedPlan(ctx, store, rt, project, t, run, targets, objective)
+	if err != nil {
+		nativeError(c, 500, err)
+		return
+	}
+	snapshot, snapshotErr := planRunSnapshot(ctx, store, run)
+	if snapshotErr != nil {
+		snapshot = map[string]any{"run": run, "project": planProjectDTO(project), "items": []any{}, "projectionPending": true}
+	} else if projectionPending {
+		snapshot["projectionPending"] = true
+	}
+	c.JSON(200, gin.H{"success": true, "data": snapshot})
+}
+
+// publishPreparedPlan turns a prepared host task into the run projection the UI
+// reads: role conversations, the plan run row, task admission and the first
+// ARTEX projection. Every scenario (including the APK manifest review) shares
+// this path so admission, inheritance and rollback behave identically.
+func publishPreparedPlan(ctx context.Context, store *pentest.SQLStore, rt *taskengine.Runtime, project pentest.Project, t *taskengine.Task, run pentest.PlanRun, targets []string, objective string) (pentest.PlanRun, bool, error) {
 	mapped := false
 	ownedConversations := make(map[string]bool, 2)
 	defer func() {
@@ -299,32 +440,26 @@ func createARTEXPlan(c *gin.Context) {
 		// planner transcript would then mix two round sequences (and round numbers
 		// would appear to go backwards). Rollback must not delete that history.
 		if existing, e := store.GetConversation(ctx, id); e == nil {
-			nativeError(c, 409, fmt.Errorf("编排会话 %s 已存在（项目 %s），请重试以分配新的任务编号", id, existing.ProjectID))
-			return
+			return run, false, fmt.Errorf("编排会话 %s 已存在（项目 %s），请重试以分配新的任务编号", id, existing.ProjectID)
 		} else if !errors.Is(e, sql.ErrNoRows) {
-			nativeError(c, 500, e)
-			return
+			return run, false, e
 		}
-		_, err = store.UpsertConversation(ctx, pentest.Conversation{ID: id, ProjectID: project.ID, Title: orchestrationConversationTitle(role, objective, project.Name), Target: targets[0], ScopeJSON: run.ScopeJSON, Mode: pentest.SoloPentestMode, Status: "completed"})
+		_, err := store.UpsertConversation(ctx, pentest.Conversation{ID: id, ProjectID: project.ID, Title: orchestrationConversationTitle(role, objective, project.Name), Target: firstOrEmpty(targets), ScopeJSON: run.ScopeJSON, Mode: pentest.SoloPentestMode, Status: "completed"})
 		if err != nil {
-			nativeError(c, 500, err)
-			return
+			return run, false, err
 		}
 		ownedConversations[id] = true
 		if err = store.SetAgentRole(ctx, id, role, "", run.ID); err != nil {
-			nativeError(c, 500, err)
-			return
+			return run, false, err
 		}
 	}
-	run, err = store.CreatePlanRun(ctx, run)
+	run, err := store.CreatePlanRun(ctx, run)
 	if err != nil {
-		nativeError(c, 500, err)
-		return
+		return run, false, err
 	}
 	mapped = true
 	if err = rt.Engine.StartHostTask(t.ID); err != nil {
-		nativeError(c, 500, err)
-		return
+		return run, false, err
 	}
 	// Once admitted, a projection read failure must not look like task creation failed.
 	projectionErr := syncARTEXRun(ctx, store, rt, run)
@@ -334,13 +469,7 @@ func createARTEXPlan(c *gin.Context) {
 	if persisted, e := store.GetPlanRun(ctx, run.ID); e == nil {
 		run = persisted
 	}
-	snapshot, err := planRunSnapshot(ctx, store, run)
-	if err != nil {
-		snapshot = map[string]any{"run": run, "project": planProjectDTO(project), "items": []any{}, "projectionPending": true}
-	} else if projectionErr != nil {
-		snapshot["projectionPending"] = true
-	}
-	c.JSON(200, gin.H{"success": true, "data": snapshot})
+	return run, projectionErr != nil, nil
 }
 func nativeError(c *gin.Context, status int, err error) {
 	c.JSON(status, gin.H{"success": false, "error": err.Error()})

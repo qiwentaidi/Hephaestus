@@ -1,7 +1,11 @@
 import { fetchWithAuth } from '@/lib/api'
+import { auditMaterialRequest, type APKReport } from '@/lib/api/audit-material'
 
 export const ORCHESTRATION_RUN_PREFIX = 'orchestration:'
 export const LEGACY_ORCHESTRATION_RUN_PREFIX = 'artex:'
+
+/** Task scenario. Legacy servers omit it; treat an absent value as pentest. */
+export type AIPlanScenario = 'pentest' | 'codeaudit' | 'apkaudit'
 
 export function isOrchestrationRunId(id?: string | null): boolean {
   return Boolean(id && (id.startsWith(ORCHESTRATION_RUN_PREFIX) || id.startsWith(LEGACY_ORCHESTRATION_RUN_PREFIX)))
@@ -12,6 +16,10 @@ export interface AIPlanRun {
   readOnly?: boolean
   id: string
   projectId: string
+  /** Absent on runs created before scenarios existed; those are pentest runs. */
+  scenario?: AIPlanScenario
+  /** Absolute source directory on the server; set only for codeaudit runs. */
+  sourcePath?: string
   plannerConversationId: string
   /** Human-facing 主控 conversation for this run; empty for runs created before Phase 2. */
   controllerConversationId?: string
@@ -82,7 +90,7 @@ export interface AIPlanDirective {
 export interface AIPlanRunDetail {
   run: AIPlanRun
   items: AIPlanItem[]
-  plannerConversation: AIPlanConversation
+  plannerConversation?: AIPlanConversation
   controllerConversation?: AIPlanConversation
   directives?: AIPlanDirective[]
   project: { id: string; name: string; description?: string; status?: string }
@@ -117,6 +125,7 @@ export type AIPlanItemRow = Pick<AIPlanItem, 'id' | 'seq' | 'title' | 'target' |
 
 export interface AIPlanItemRows {
   items: AIPlanItemRow[]
+  apkReport?: APKReport
   summary?: string
   error?: string
 }
@@ -124,9 +133,19 @@ export interface AIPlanItemRows {
 export interface CreateAIPlanRunRequest {
   projectId?: string
   objective: string
-  targets: string[]
+  /**
+   * Optional asset list. The native engine lifts the test scope out of the
+   * objective itself (add_task_scope), so an objective that names a finding or a
+   * system is enough; a declared list is only forwarded when a caller has one.
+   */
+  targets?: string[]
   projectName?: string
   scope?: string[]
+  /** Task scenario; omitted means pentest for backward compatibility. */
+  scenario?: AIPlanScenario
+  /** Absolute source directory on the server; required when scenario is codeaudit. */
+  sourcePath?: string
+  materialURL?: string
   plannerProviderId?: string
   plannerModel?: string
   workerProviderId?: string
@@ -145,12 +164,8 @@ async function parse<T>(response: Response): Promise<T> {
   return body.data as T
 }
 
-export async function createAIPlanRun(payload: CreateAIPlanRunRequest): Promise<AIPlanRunDetail> {
-  const response = await fetchWithAuth('/api/v1/ai/plan-runs', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
+export async function createAIPlanRun(payload: CreateAIPlanRunRequest, file?: File): Promise<AIPlanRunDetail> {
+  const response = await fetchWithAuth('/api/v1/ai/plan-runs', auditMaterialRequest(payload, file))
   return parse<AIPlanRunDetail>(response)
 }
 
@@ -238,4 +253,43 @@ export async function deleteAIPlanRun(id: string): Promise<void> {
     method: 'DELETE',
   })
   await parse<null>(response)
+}
+
+/**
+ * One row of a run's test scope. The native engine registers the rows the agent
+ * inferred (`agent`), assets it inserted (`auto`), and the operator's additions
+ * (`manual`); together they are the run's authorization boundary.
+ */
+export interface AIPlanScopeRow {
+  id: number
+  kind: 'root_domain' | 'subdomain' | 'ip' | 'cidr' | 'company' | 'icp' | 'keyword' | string
+  value: string
+  source: 'agent' | 'auto' | 'manual' | string
+  reason?: string
+}
+
+async function parseScope(response: Response): Promise<AIPlanScopeRow[]> {
+  const data = await parse<{ scope?: AIPlanScopeRow[] }>(response)
+  return Array.isArray(data.scope) ? data.scope : []
+}
+
+export async function listAIPlanScope(runId: string, signal?: AbortSignal): Promise<AIPlanScopeRow[]> {
+  const response = await fetchWithAuth(`/api/v1/ai/plan-runs/${encodeURIComponent(runId)}/scope`, { cache: 'no-store', signal })
+  return parseScope(response)
+}
+
+export async function addAIPlanScope(runId: string, payload: { kind: string; value: string; reason?: string }): Promise<AIPlanScopeRow[]> {
+  const response = await fetchWithAuth(`/api/v1/ai/plan-runs/${encodeURIComponent(runId)}/scope`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  return parseScope(response)
+}
+
+export async function deleteAIPlanScope(runId: string, scopeId: number): Promise<AIPlanScopeRow[]> {
+  const response = await fetchWithAuth(`/api/v1/ai/plan-runs/${encodeURIComponent(runId)}/scope/${scopeId}`, {
+    method: 'DELETE',
+  })
+  return parseScope(response)
 }

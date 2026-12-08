@@ -31,6 +31,9 @@ function formatDate(value: string | undefined | null, locale: string) {
 }
 
 /** Status buckets, in the order an operator needs to see them. */
+import type { APKReport } from '@/lib/api/audit-material'
+import { APKMaterialReport } from '../../../tasks/components/APKMaterialReport'
+
 const GROUPS = [
   { key: 'running', statuses: ['running'], labels: ['进行中', 'Running'], tone: 'amber' },
   { key: 'blocked', statuses: ['blocked'], labels: ['受阻', 'Blocked'], tone: 'orange' },
@@ -57,7 +60,7 @@ const EMPTY_COUNTS: Record<string, number> = {}
 const EMPTY_ROWS: AIPlanItemRow[] = []
 
 /** Rows belong to a run+search key; a stale key renders as loading, never as another run's data. */
-type RowState = { key: string; items: AIPlanItemRow[]; loading: boolean; error: string }
+type RowState = { key: string; items: AIPlanItemRow[]; apkReport?: APKReport; loading: boolean; error: string }
 
 export function PlanWorkspace({ projectId }: { projectId: string }) {
   const { t, language } = useI18n()
@@ -127,6 +130,8 @@ export function PlanWorkspace({ projectId }: { projectId: string }) {
 
   const selected = runs.find(item => item.run.id === selectedId) || runs[0]
   const runId = selected?.run.id || ''
+  const mobile = selected?.run.scenario === 'apkaudit'
+  const rowSearch = search
   const terminal = selected ? ['completed', 'failed', 'cancelled'].includes(selected.run.status) : true
 
   useEffect(() => {
@@ -142,18 +147,18 @@ export function PlanWorkspace({ projectId }: { projectId: string }) {
 
   const loadRows = useCallback(async () => {
     if (!runId) return
-    const key = `${runId}|${search}`
+    const key = `${runId}|${rowSearch}`
     const generation = ++rowsGeneration.current
     try {
       const controller = new AbortController()
-      const data = await listAIPlanItemRows(runId, search, controller.signal)
+      const data = await listAIPlanItemRows(runId, rowSearch, controller.signal)
       if (generation !== rowsGeneration.current) return
-      setRowState({ key, items: data.items, loading: false, error: '' })
+      setRowState({ key, items: data.items, apkReport: data.apkReport, loading: false, error: '' })
     } catch (err) {
       if (generation !== rowsGeneration.current) return
       setRowState({ key, items: [], loading: false, error: err instanceof Error ? err.message : text.loadFailed })
     }
-  }, [runId, search, text.loadFailed])
+  }, [runId, rowSearch, text.loadFailed])
 
   useEffect(() => {
     // The fetch resolves asynchronously; the compiler cannot see through the
@@ -179,7 +184,7 @@ export function PlanWorkspace({ projectId }: { projectId: string }) {
     return () => window.clearInterval(timer)
   }, [loadRows, terminal])
 
-  const rowsKey = `${runId}|${search}`
+  const rowsKey = `${runId}|${rowSearch}`
   const rows = rowState.key === rowsKey ? rowState.items : EMPTY_ROWS
   const rowsLoading = rowState.key !== rowsKey || rowState.loading
   const rowsError = rowState.key === rowsKey ? rowState.error : ''
@@ -298,6 +303,16 @@ export function PlanWorkspace({ projectId }: { projectId: string }) {
             </div>
           </section>
 
+          {mobile && rowState.apkReport ? <details className="rounded-lg border" data-slot="apk-manifest-evidence">
+            <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2 text-sm">
+              <span className="font-medium">{text.apkResult}</span>
+              <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{rowState.apkReport.package}</span>
+            </summary>
+            <div className="max-h-72 overflow-y-auto border-t p-3">
+              <APKMaterialReport report={rowState.apkReport} />
+            </div>
+          </details> : null}
+          <>
           <div className={styles.toolbar}>
             <div className={styles.chips} role="group" aria-label={text.statusFilter}>
               {FILTERS.map(option => (
@@ -360,6 +375,7 @@ export function PlanWorkspace({ projectId }: { projectId: string }) {
             <span>{zh ? `计划项 ${itemTotal} · 运行 ${runs.length}` : `${itemTotal} items · ${runs.length} runs`}</span>
             {!terminal ? <span className={styles.liveHint}>{text.liveHint}</span> : null}
           </div>
+          </>
         </>
       )}
     </div>

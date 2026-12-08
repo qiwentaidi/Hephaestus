@@ -43,6 +43,7 @@ require (
 	github.com/redis/go-redis/v9 v9.17.1
 	github.com/rs/xid v1.6.0
 	github.com/shirou/gopsutil/v3 v3.24.5
+	github.com/shogo82148/androidbinary v1.0.6
 	github.com/sijms/go-ora/v2 v2.9.0
 	github.com/spaolacci/murmur3 v1.1.0
 	github.com/stacktitan/smb v0.0.0-20190531122847-da9a425dceb8
@@ -60,6 +61,7 @@ require (
 	gorm.io/driver/postgres v1.6.0
 	gorm.io/driver/sqlite v1.6.0
 	gorm.io/gorm v1.31.1
+	howett.net/plist v1.0.2-0.20250314012144-ee69052608d9
 )
 
 require (

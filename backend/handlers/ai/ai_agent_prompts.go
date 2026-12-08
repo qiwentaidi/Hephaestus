@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"database/sql"
 	"errors"
 	"hephaestus-backend/lib/pentest/taskengine/agent"
 	"net/http"
@@ -12,6 +13,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// scenarioPromptKeys are the native agent keys of the non-pentest scenarios. The
+// Agent page shows them next to the pentest roles; their prompt bodies live in
+// the orchestration agents table, not in the legacy pentest_agent_prompts table.
+var scenarioPromptKeys = []string{
+	"codeaudit_planner", "codeaudit_worker", "codeaudit_mainagent",
+	"apkaudit_planner", "apkaudit_worker", "apkaudit_mainagent",
+}
+
 func ListAIAgentPromptsHandler(c *gin.Context) {
 	store, err := aipkg.StoreFromAppDB(c.Request.Context())
 	if err != nil {
@@ -22,6 +31,12 @@ func ListAIAgentPromptsHandler(c *gin.Context) {
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
 		return
+	}
+	for i := range items {
+		// Legacy rows have no key column; the role is their stable identity.
+		if items[i].Key == "" {
+			items[i].Key = items[i].Role
+		}
 	}
 	rt, nativeErr := taskengine.Get(c.Request.Context())
 	for i := range items {
@@ -38,6 +53,22 @@ func ListAIAgentPromptsHandler(c *gin.Context) {
 				nativeError(c, 500, err)
 				return
 			}
+		}
+	}
+	// The scenario roles are native agents only. When the orchestration runtime
+	// is unavailable the pentest entries above already fall back to their
+	// built-in defaults; keep that page usable instead of failing.
+	if nativeErr == nil {
+		for _, key := range scenarioPromptKeys {
+			item, loadErr := loadARTEXPrompt(c.Request.Context(), rt, key)
+			if loadErr != nil {
+				if errors.Is(loadErr, sql.ErrNoRows) {
+					continue
+				}
+				nativeError(c, 500, loadErr)
+				return
+			}
+			items = append(items, item)
 		}
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": items})

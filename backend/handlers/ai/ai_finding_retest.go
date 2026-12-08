@@ -243,6 +243,12 @@ func runPentestFindingRetestTool(ctx context.Context, cfg pentest.AgentLoopConfi
 			}
 			if sourceErr == nil && source.ProjectID == finding.ProjectID {
 				_ = json.Unmarshal([]byte(source.ScopeJSON), &sourceScope)
+				// Orchestration scopes are registered by the native engine, so a run
+				// created without a declared target list still hands its boundary to
+				// the retest worker.
+				if len(sourceScope) == 0 {
+					sourceScope = orchestrationConversationScopeHosts(ctx, cfg.Store, source.ID)
+				}
 			}
 		}
 		return gin.H{

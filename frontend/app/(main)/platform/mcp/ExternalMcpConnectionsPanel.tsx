@@ -45,6 +45,7 @@ type MCPServer = {
   disabledTools: string[]
   url: string
   enabled: boolean
+  scope?: string
   insecure: boolean
   hasHeaders: boolean
   tools: MCPTool[]
@@ -61,6 +62,7 @@ type ServerForm = {
   env: string
   url: string
   headers: string
+  scope: 'all' | 'mobile'
   insecure: boolean
 }
 
@@ -88,6 +90,7 @@ const emptyForm = (): ServerForm => ({
   env: '',
   url: '',
   headers: '',
+  scope: 'all',
   insecure: false,
 })
 
@@ -171,6 +174,7 @@ export default function ExternalMcpConnectionsPanel({ callCounts, externalCallCo
       env: '',
       url: server.url || '',
       headers: '',
+      scope: server.scope === 'mobile' ? 'mobile' : 'all',
       insecure: server.insecure || false,
     })
     setFormError('')
@@ -198,6 +202,7 @@ export default function ExternalMcpConnectionsPanel({ callCounts, externalCallCo
     return {
       name: form.name.trim(),
       transport: form.transport,
+      scope: form.scope,
       enabled,
       insecure: form.transport !== 'stdio' && form.insecure,
       disabledTools,
@@ -251,6 +256,7 @@ export default function ExternalMcpConnectionsPanel({ callCounts, externalCallCo
       const payload = {
         name: server.name,
         transport: server.transport,
+        scope: server.scope === 'mobile' ? 'mobile' : 'all',
         enabled: updates.enabled ?? server.enabled,
         insecure: server.insecure,
         disabledTools: updates.disabledTools ?? server.disabledTools,
@@ -385,7 +391,7 @@ export default function ExternalMcpConnectionsPanel({ callCounts, externalCallCo
                   <div className="flex min-w-0 items-start gap-3">
                     <span className="mt-0.5 rounded-md border border-border bg-muted/40 p-2 text-muted-foreground"><Server className="h-4 w-4" /></span>
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2"><h3 className="break-words font-medium">{server.name}</h3><span className="rounded-md border border-border bg-muted/30 px-2 py-0.5 text-xs text-muted-foreground">{transportLabel}</span></div>
+                      <div className="flex flex-wrap items-center gap-2"><h3 className="break-words font-medium">{server.name}</h3><span className="rounded-md border border-border bg-muted/30 px-2 py-0.5 text-xs text-muted-foreground">{transportLabel}</span>{server.scope === 'mobile' && <span className="rounded-md border border-border bg-muted/30 px-2 py-0.5 text-xs text-muted-foreground">{c.scopeMobile}</span>}</div>
                       <p className="mt-1 break-all font-mono text-xs text-muted-foreground">{server.transport === 'stdio' ? [server.command, ...(server.args || [])].join(' ') : server.url}</p>
                     </div>
                   </div>
@@ -436,6 +442,17 @@ export default function ExternalMcpConnectionsPanel({ callCounts, externalCallCo
                   <SelectItem value="sse">{c.sseTransport}</SelectItem>
                 </SelectContent>
               </Select>
+            </FormItem>
+            <FormItem className="gap-2.5">
+              <Label htmlFor="mcp-scope">{c.scope}</Label>
+              <Select value={form.scope} onValueChange={value => setField('scope', value as 'all' | 'mobile')}>
+                <SelectTrigger id="mcp-scope"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{c.scopeAll}</SelectItem>
+                  <SelectItem value="mobile">{c.scopeMobile}</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs leading-relaxed text-muted-foreground">{c.scopeHint}</p>
             </FormItem>
             {form.transport === 'stdio' ? <>
               <FormItem className="gap-2.5">
