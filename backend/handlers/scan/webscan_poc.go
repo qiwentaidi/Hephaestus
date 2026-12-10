@@ -486,6 +486,11 @@ func parsePoCTemplateTime(raw string) time.Time {
 
 // comparePoCTimeDesc 把较新的时间排在前面；零值时间排在有时间的模板之后。
 func comparePoCTimeDesc(left, right time.Time) int {
+	return comparePoCTimeOrders(left, right, false)
+}
+
+// comparePoCTimeOrders 比较两个时间；零值时间始终排在有时间的模板之后。
+func comparePoCTimeOrders(left, right time.Time, ascending bool) int {
 	switch {
 	case left.Equal(right):
 		return 0
@@ -493,11 +498,76 @@ func comparePoCTimeDesc(left, right time.Time) int {
 		return 1
 	case right.IsZero():
 		return -1
+	case ascending && left.Before(right):
+		return -1
+	case ascending:
+		return 1
 	case left.After(right):
 		return -1
 	default:
 		return 1
 	}
+}
+
+const (
+	poCSortByCreated  = "created"
+	poCSortBySeverity = "severity"
+)
+
+// poCSeverityRank 把风险等级映射为可比较的序号，未知等级排在最低。
+func poCSeverityRank(severity string) int {
+	switch strings.ToUpper(strings.TrimSpace(severity)) {
+	case "CRITICAL":
+		return 5
+	case "HIGH":
+		return 4
+	case "MEDIUM":
+		return 3
+	case "LOW":
+		return 2
+	case "INFO":
+		return 1
+	default:
+		return 0
+	}
+}
+
+// normalizePoCSort 解析排序列和排序方向；未指定或无法识别时返回空值，走默认顺序。
+func normalizePoCSort(sortBy, sortOrder string) (string, string) {
+	switch strings.ToLower(strings.TrimSpace(sortBy)) {
+	case poCSortByCreated:
+		sortBy = poCSortByCreated
+	case poCSortBySeverity:
+		sortBy = poCSortBySeverity
+	default:
+		return "", ""
+	}
+	if strings.ToLower(strings.TrimSpace(sortOrder)) == "asc" {
+		return sortBy, "asc"
+	}
+	return sortBy, "desc"
+}
+
+// comparePoCListOrder 处理显式排序：风险等级按等级序号，公布时间按排序时间；
+// 同一等级或同一时间回落到默认顺序（公布时间倒序），保证顺序稳定。
+func comparePoCListOrder(left, right pocListItem, sortBy, sortOrder string) int {
+	ascending := sortOrder == "asc"
+	switch sortBy {
+	case poCSortBySeverity:
+		leftRank, rightRank := poCSeverityRank(left.Severity), poCSeverityRank(right.Severity)
+		if leftRank != rightRank {
+			if ascending {
+				return leftRank - rightRank
+			}
+			return rightRank - leftRank
+		}
+	case poCSortByCreated:
+		if cmp := comparePoCTimeOrders(left.sortTimes.primary(), right.sortTimes.primary(), ascending); cmp != 0 {
+			return cmp
+		}
+		return strings.Compare(left.FileName, right.FileName)
+	}
+	return comparePoCDefaultOrder(left, right)
 }
 
 // comparePoCDefaultOrder 定义模板仓库的默认顺序：创建时间倒序，其次更新时间、文件修改时间，
@@ -569,6 +639,7 @@ func ListPoCsHandler(c *gin.Context) {
 	}
 	keyword := strings.TrimSpace(c.Query("keyword"))
 	selectedVulnLabel := strings.TrimSpace(c.Query("vulnLabel"))
+	sortBy, sortOrder := normalizePoCSort(c.Query("sortBy"), c.Query("sortOrder"))
 
 	templateMap := webscan.GetTemplateMapCopy()
 	items := make([]pocListItem, 0, len(templateMap))
@@ -577,7 +648,7 @@ func ListPoCsHandler(c *gin.Context) {
 	}
 
 	sort.Slice(items, func(i, j int) bool {
-		return comparePoCDefaultOrder(items[i], items[j]) < 0
+		return comparePoCListOrder(items[i], items[j], sortBy, sortOrder) < 0
 	})
 
 	filtered := make([]pocListItem, 0, len(items))

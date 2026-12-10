@@ -88,6 +88,88 @@ func TestComparePoCDefaultOrderBreaksTiesDeterministically(t *testing.T) {
 	}
 }
 
+func pocTemplateWithSeverity(severity, createdAt string) webscan.Template {
+	template := pocTemplateWithTimes(createdAt, createdAt, createdAt)
+	template.Info.Severity = severity
+	return template
+}
+
+func orderedBy(items []pocListItem, sortBy, sortOrder string) []string {
+	ordered := append([]pocListItem(nil), items...)
+	sort.Slice(ordered, func(i, j int) bool {
+		return comparePoCListOrder(ordered[i], ordered[j], sortBy, sortOrder) < 0
+	})
+	fileNames := make([]string, 0, len(ordered))
+	for _, item := range ordered {
+		fileNames = append(fileNames, item.FileName)
+	}
+	return fileNames
+}
+
+func TestComparePoCListOrderSortsBySeverity(t *testing.T) {
+	items := []pocListItem{
+		buildPoCListItem("info.yaml", pocTemplateWithSeverity("info", "2026-07-17")),
+		buildPoCListItem("medium.yaml", pocTemplateWithSeverity("medium", "2026-07-17")),
+		buildPoCListItem("critical-old.yaml", pocTemplateWithSeverity("critical", "2026-07-17")),
+		buildPoCListItem("critical-new.yaml", pocTemplateWithSeverity("critical", "2026-09-01")),
+		buildPoCListItem("high.yaml", pocTemplateWithSeverity("high", "2026-07-17")),
+		buildPoCListItem("low.yaml", pocTemplateWithSeverity("low", "2026-07-17")),
+		buildPoCListItem("unknown.yaml", pocTemplateWithSeverity("", "2026-07-17")),
+	}
+
+	desc := orderedBy(items, "severity", "desc")
+	wantDesc := []string{"critical-new.yaml", "critical-old.yaml", "high.yaml", "medium.yaml", "low.yaml", "info.yaml", "unknown.yaml"}
+	for index := range wantDesc {
+		if desc[index] != wantDesc[index] {
+			t.Fatalf("unexpected severity desc order: got %v, want %v", desc, wantDesc)
+		}
+	}
+
+	asc := orderedBy(items, "severity", "asc")
+	wantAsc := []string{"unknown.yaml", "info.yaml", "low.yaml", "medium.yaml", "high.yaml", "critical-new.yaml", "critical-old.yaml"}
+	for index := range wantAsc {
+		if asc[index] != wantAsc[index] {
+			t.Fatalf("unexpected severity asc order: got %v, want %v", asc, wantAsc)
+		}
+	}
+}
+
+func TestComparePoCListOrderSortsByCreatedTimeAscending(t *testing.T) {
+	items := []pocListItem{
+		buildPoCListItem("new.yaml", pocTemplateWithTimes("2026-09-01", "", "")),
+		buildPoCListItem("old-b.yaml", pocTemplateWithTimes("2026-07-17", "", "")),
+		buildPoCListItem("old-a.yaml", pocTemplateWithTimes("2026-07-17", "", "")),
+	}
+
+	got := orderedBy(items, "created", "asc")
+	want := []string{"old-a.yaml", "old-b.yaml", "new.yaml"}
+	for index := range want {
+		if got[index] != want[index] {
+			t.Fatalf("unexpected created asc order: got %v, want %v", got, want)
+		}
+	}
+}
+
+func TestNormalizePoCSortFallsBackToDefaultOrder(t *testing.T) {
+	cases := []struct {
+		sortBy, sortOrder string
+		wantBy, wantOrder string
+	}{
+		{"severity", "asc", "severity", "asc"},
+		{"CREATED", "DESC", "created", "desc"},
+		{"severity", "", "severity", "desc"},
+		{"", "asc", "", ""},
+		{"unknown", "asc", "", ""},
+	}
+	for _, testCase := range cases {
+		gotBy, gotOrder := normalizePoCSort(testCase.sortBy, testCase.sortOrder)
+		if gotBy != testCase.wantBy || gotOrder != testCase.wantOrder {
+			t.Fatalf("normalizePoCSort(%q, %q) = (%q, %q), want (%q, %q)",
+				testCase.sortBy, testCase.sortOrder, gotBy, gotOrder, testCase.wantBy, testCase.wantOrder)
+		}
+	}
+}
+
 func TestParsePoCTemplateTimeAcceptsTemplateFormats(t *testing.T) {
 	cases := map[string]bool{
 		"2026-08-19":           true,

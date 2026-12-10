@@ -198,6 +198,12 @@ export default function PoCManagerPage() {
   const [deleting, setDeleting] = useState(false)
   const hotkeySaveRef = useRef<() => void>(() => {})
   const hasEditorChanges = editorContent !== editorOriginalContent
+  const [sortState, setSortState] = useState<{
+    columnId: '' | 'severity' | 'publishedTime'
+    order: 'asc' | 'desc' | null
+  }>({ columnId: 'publishedTime', order: 'desc' })
+  const activeSortBy = sortState.order ? (sortState.columnId === 'severity' ? 'severity' : 'created') : ''
+  const activeSortOrder = sortState.order ?? ''
 
   const fingerprintOptions = useMemo<SelectTagOption[]>(() => {
     return fingerprintNames.map((name) => ({ value: name, label: name }))
@@ -251,7 +257,14 @@ export default function PoCManagerPage() {
     }
   }, [showSyntaxSuggestions, updateSyntaxSuggestionPosition])
 
-  const loadPoCs = useCallback(async (page: number, size: number, search: string, vulnLabel: string) => {
+  const loadPoCs = useCallback(async (
+    page: number,
+    size: number,
+    search: string,
+    vulnLabel: string,
+    sortBy: string = '',
+    sortOrder: '' | 'asc' | 'desc' = '',
+  ) => {
     setLoadingList(true)
     try {
       const query = new URLSearchParams({
@@ -263,6 +276,10 @@ export default function PoCManagerPage() {
       }
       if (vulnLabel.trim()) {
         query.set('vulnLabel', vulnLabel.trim())
+      }
+      if (sortBy && sortOrder) {
+        query.set('sortBy', sortBy)
+        query.set('sortOrder', sortOrder)
       }
 
       const response = await fetchWithAuth(`/api/v1/webscan/pocs?${query.toString()}`)
@@ -342,7 +359,7 @@ export default function PoCManagerPage() {
         message: t.pocManager.templateFolders.saveSuccess,
       })
       setTemplateFoldersOpen(false)
-      await loadPoCs(currentPage, pageSize, debouncedKeyword, selectedVulnLabel)
+      await loadPoCs(currentPage, pageSize, debouncedKeyword, selectedVulnLabel, activeSortBy, activeSortOrder)
     } catch (error: any) {
       toast.error({
         title: t.common.error,
@@ -352,6 +369,8 @@ export default function PoCManagerPage() {
       setSavingTemplateFolders(false)
     }
   }, [
+    activeSortBy,
+    activeSortOrder,
     currentPage,
     debouncedKeyword,
     loadPoCs,
@@ -374,15 +393,15 @@ export default function PoCManagerPage() {
     }, 0)
 
     return () => window.clearTimeout(timer)
-  }, [debouncedKeyword, selectedVulnLabel])
+  }, [debouncedKeyword, selectedVulnLabel, activeSortBy, activeSortOrder])
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      void loadPoCs(currentPage, pageSize, debouncedKeyword, selectedVulnLabel)
+      void loadPoCs(currentPage, pageSize, debouncedKeyword, selectedVulnLabel, activeSortBy, activeSortOrder)
     }, 0)
 
     return () => window.clearTimeout(timer)
-  }, [currentPage, pageSize, debouncedKeyword, selectedVulnLabel, loadPoCs])
+  }, [currentPage, pageSize, debouncedKeyword, selectedVulnLabel, activeSortBy, activeSortOrder, loadPoCs])
 
   const clauses = splitPoCSearchClauses(keyword, 'OR')
   const lastOrClause = clauses.length === 0 ? keyword.trim() : (clauses[clauses.length - 1] ?? '')
@@ -672,7 +691,7 @@ export default function PoCManagerPage() {
         message: t.pocManager.editor.saveSuccess,
       })
       setEditorOriginalContent(editorContent)
-      await loadPoCs(currentPage, pageSize, debouncedKeyword, selectedVulnLabel)
+      await loadPoCs(currentPage, pageSize, debouncedKeyword, selectedVulnLabel, activeSortBy, activeSortOrder)
     } catch (error: any) {
       toast.error({
         title: t.common.error,
@@ -682,6 +701,8 @@ export default function PoCManagerPage() {
       setSavingContent(false)
     }
   }, [
+    activeSortBy,
+    activeSortOrder,
     currentPage,
     debouncedKeyword,
     editingFileName,
@@ -890,7 +911,7 @@ export default function PoCManagerPage() {
       setImportedPoc(null)
       setImportedTags([])
       setCurrentPage(1)
-      await loadPoCs(1, pageSize, debouncedKeyword, selectedVulnLabel)
+      await loadPoCs(1, pageSize, debouncedKeyword, selectedVulnLabel, activeSortBy, activeSortOrder)
     } catch (error: any) {
       toast.error({
         title: t.common.error,
@@ -920,7 +941,7 @@ export default function PoCManagerPage() {
 
       const nextPage = currentPage > 1 && pocList.length === 1 ? currentPage - 1 : currentPage
       setCurrentPage(nextPage)
-      await loadPoCs(nextPage, pageSize, debouncedKeyword, selectedVulnLabel)
+      await loadPoCs(nextPage, pageSize, debouncedKeyword, selectedVulnLabel, activeSortBy, activeSortOrder)
     } catch (error: any) {
       toast.error({
         title: t.common.error,
@@ -937,6 +958,14 @@ export default function PoCManagerPage() {
       [fileName]: !prev[fileName],
     }))
   }
+
+  const handleSort = useCallback((columnId: string, order: 'asc' | 'desc' | null) => {
+    setSortState({
+      columnId: order ? (columnId as 'severity' | 'publishedTime') : '',
+      order,
+    })
+    setCurrentPage(1)
+  }, [])
 
   const columns: ColumnDef<PoCItem>[] = useMemo(() => [
     {
@@ -955,6 +984,7 @@ export default function PoCManagerPage() {
       header: t.pocManager.table.severity,
       headerClassName: 'w-[130px]',
       className: 'w-[130px]',
+      sortable: true,
       cell: (item) => (
         <Badge variant="outline" className={severityClassName(item.severity || 'info')}>
           {(item.severity || 'INFO').toUpperCase()}
@@ -1118,23 +1148,24 @@ export default function PoCManagerPage() {
     },
     */
     {
-      id: 'modifiedTime',
-      header: t.pocManager.table.modifiedTime,
+      id: 'publishedTime',
+      header: t.pocManager.table.publishedTime,
       headerClassName: 'w-[140px]',
       className: 'w-[140px] whitespace-nowrap',
+      sortable: true,
       cell: (item) => {
-        const createdTime = item.createdTime || '-'
+        const publishedTime = item.createdTime || item.updatedTime || item.modifiedTime || '-'
         const updatedTime = item.updatedTime || item.modifiedTime || '-'
         return (
           <Tooltip>
             <TooltipTrigger asChild>
               <span className="inline-flex cursor-help items-center">
-                {formatPoCDate(updatedTime)}
+                {formatPoCDate(publishedTime)}
               </span>
             </TooltipTrigger>
             <TooltipContent side="top" sideOffset={6} className="text-left">
               <div className="space-y-1 whitespace-nowrap">
-                <div>{t.pocManager.table.createdTime}: {createdTime}</div>
+                <div>{t.pocManager.table.publishedTime}: {publishedTime}</div>
                 <div>{t.pocManager.table.updatedTime}: {updatedTime}</div>
               </div>
             </TooltipContent>
@@ -1241,7 +1272,7 @@ export default function PoCManagerPage() {
 
             <Button
               variant="outline"
-              onClick={() => void loadPoCs(currentPage, pageSize, debouncedKeyword, selectedVulnLabel)}
+              onClick={() => void loadPoCs(currentPage, pageSize, debouncedKeyword, selectedVulnLabel, activeSortBy, activeSortOrder)}
               disabled={loadingList}
             >
               <RefreshCw className={`h-4 w-4 mr-2 ${loadingList ? 'animate-spin' : ''}`} />
@@ -1324,6 +1355,8 @@ export default function PoCManagerPage() {
               data={pocList}
               loading={loadingList}
               emptyMessage={t.pocManager.empty}
+              onSort={handleSort}
+              sortState={sortState}
               showColumnToggle={false}
               showToolbar={false}
               getRowKey={(item) => item.fileName}

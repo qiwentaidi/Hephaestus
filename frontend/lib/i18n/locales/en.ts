@@ -6584,6 +6584,7 @@ export const en: Locale = {
       detectionMethod: "Detection Method",
       modifiedTime: "Updated At",
       createdTime: "Created At",
+      publishedTime: "Published At",
       updatedTime: "Updated At",
       vulnerabilityCategory: "Vulnerability Category",
       vulnLabels: "Vulnerability Labels",

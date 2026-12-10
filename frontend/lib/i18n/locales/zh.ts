@@ -6441,6 +6441,7 @@ export const zh = {
       detectionMethod: "检测方式",
       modifiedTime: "更新时间",
       createdTime: "创建时间",
+      publishedTime: "公布时间",
       updatedTime: "更新时间",
       vulnerabilityCategory: "漏洞分类",
       vulnLabels: "漏洞分组",
