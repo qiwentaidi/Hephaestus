@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/gin-gonic/gin"
@@ -106,6 +107,26 @@ type pocListItem struct {
 	UpdatedTime           string   `json:"updatedTime"`
 	ModifiedTime          string   `json:"modifiedTime"`
 	SearchContent         string   `json:"-"`
+	sortTimes             pocSortTimes
+}
+
+// pocSortTimes 是列表默认排序用的时间快照，避免每次比较都重新解析时间字符串。
+type pocSortTimes struct {
+	created  time.Time
+	updated  time.Time
+	modified time.Time
+}
+
+// primary 返回该模板的排序主时间：创建时间优先，缺失时退回更新时间和文件修改时间。
+func (times pocSortTimes) primary() time.Time {
+	switch {
+	case !times.created.IsZero():
+		return times.created
+	case !times.updated.IsZero():
+		return times.updated
+	default:
+		return times.modified
+	}
 }
 
 type vulnLabelBucket struct {
@@ -435,6 +456,102 @@ func containsStringFold(items []string, target string) bool {
 	return false
 }
 
+// pocTemplateTimeLayouts 覆盖模板元数据里出现过的时间写法，日期格式优先命中。
+var pocTemplateTimeLayouts = []string{
+	"2006-01-02",
+	"2006-01-02 15:04:05",
+	"2006-01-02T15:04:05",
+	"2006-01-02 15:04",
+	time.RFC3339,
+	time.RFC3339Nano,
+	"2006-1-2",
+	"2006-1-2 15:04:05",
+	"2006/01/02",
+	"2006/1/2",
+}
+
+// parsePoCTemplateTime 解析模板时间；空值或无法识别的写法返回零值。
+func parsePoCTemplateTime(raw string) time.Time {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return time.Time{}
+	}
+	for _, layout := range pocTemplateTimeLayouts {
+		if parsed, err := time.Parse(layout, value); err == nil {
+			return parsed
+		}
+	}
+	return time.Time{}
+}
+
+// comparePoCTimeDesc 把较新的时间排在前面；零值时间排在有时间的模板之后。
+func comparePoCTimeDesc(left, right time.Time) int {
+	switch {
+	case left.Equal(right):
+		return 0
+	case left.IsZero():
+		return 1
+	case right.IsZero():
+		return -1
+	case left.After(right):
+		return -1
+	default:
+		return 1
+	}
+}
+
+// comparePoCDefaultOrder 定义模板仓库的默认顺序：创建时间倒序，其次更新时间、文件修改时间，
+// 最后按文件名正序，保证时间完全相同的模板顺序稳定。
+func comparePoCDefaultOrder(left, right pocListItem) int {
+	leftTimes, rightTimes := left.sortTimes, right.sortTimes
+	if cmp := comparePoCTimeDesc(leftTimes.primary(), rightTimes.primary()); cmp != 0 {
+		return cmp
+	}
+	if cmp := comparePoCTimeDesc(leftTimes.updated, rightTimes.updated); cmp != 0 {
+		return cmp
+	}
+	if cmp := comparePoCTimeDesc(leftTimes.modified, rightTimes.modified); cmp != 0 {
+		return cmp
+	}
+	return strings.Compare(left.FileName, right.FileName)
+}
+
+// buildPoCListItem 把缓存的模板转成列表条目，并预先解析排序用的时间。
+func buildPoCListItem(fileName string, template webscan.Template) pocListItem {
+	tags := parseTemplateTags(template.Info.Tags)
+	principleDetection := parseMetadataBool(template.Info.Metadata, "principle-detection")
+	detectionMethod := "exploit"
+	if principleDetection {
+		detectionMethod = "principle"
+	}
+
+	item := pocListItem{
+		FileName:              fileName,
+		ID:                    template.Id,
+		Name:                  template.Info.Name,
+		Author:                template.Info.Author,
+		Severity:              strings.ToUpper(template.Info.Severity),
+		Description:           template.Info.Description,
+		Tags:                  tags,
+		RelatedFingerprint:    resolveRelatedFingerprint(tags, template.Info.Metadata),
+		DetectionMethod:       detectionMethod,
+		DAST:                  parseMetadataBool(template.Info.Metadata, "dast"),
+		PrincipleDetection:    principleDetection,
+		VulnerabilityCategory: normalizeCWE(template.Info.Classification.CweID),
+		VulnLabels:            parseMetadataStringList(template.Info.Metadata, "vuln-labels"),
+		CreatedTime:           template.CreatedTime(),
+		UpdatedTime:           template.UpdatedTime(),
+		ModifiedTime:          template.ModifiedTime,
+		SearchContent:         template.RawContent,
+	}
+	item.sortTimes = pocSortTimes{
+		created:  parsePoCTemplateTime(item.CreatedTime),
+		updated:  parsePoCTemplateTime(item.UpdatedTime),
+		modified: parsePoCTemplateTime(item.ModifiedTime),
+	}
+	return item
+}
+
 // ListPoCsHandler 获取 PoC 列表
 func ListPoCsHandler(c *gin.Context) {
 	if err := webscan.EnsurePOCTemplateCache(); err != nil {
@@ -456,40 +573,11 @@ func ListPoCsHandler(c *gin.Context) {
 	templateMap := webscan.GetTemplateMapCopy()
 	items := make([]pocListItem, 0, len(templateMap))
 	for fileName, template := range templateMap {
-		tags := parseTemplateTags(template.Info.Tags)
-		dast := parseMetadataBool(template.Info.Metadata, "dast")
-		principleDetection := parseMetadataBool(template.Info.Metadata, "principle-detection")
-		detectionMethod := "exploit"
-		if principleDetection {
-			detectionMethod = "principle"
-		}
-
-		items = append(items, pocListItem{
-			FileName:              fileName,
-			ID:                    template.Id,
-			Name:                  template.Info.Name,
-			Author:                template.Info.Author,
-			Severity:              strings.ToUpper(template.Info.Severity),
-			Description:           template.Info.Description,
-			Tags:                  tags,
-			RelatedFingerprint:    resolveRelatedFingerprint(tags, template.Info.Metadata),
-			DetectionMethod:       detectionMethod,
-			DAST:                  dast,
-			PrincipleDetection:    principleDetection,
-			VulnerabilityCategory: normalizeCWE(template.Info.Classification.CweID),
-			VulnLabels:            parseMetadataStringList(template.Info.Metadata, "vuln-labels"),
-			CreatedTime:           template.CreatedTime(),
-			UpdatedTime:           template.UpdatedTime(),
-			ModifiedTime:          template.ModifiedTime,
-			SearchContent:         template.RawContent,
-		})
+		items = append(items, buildPoCListItem(fileName, template))
 	}
 
 	sort.Slice(items, func(i, j int) bool {
-		if items[i].ModifiedTime == items[j].ModifiedTime {
-			return items[i].FileName < items[j].FileName
-		}
-		return items[i].ModifiedTime > items[j].ModifiedTime
+		return comparePoCDefaultOrder(items[i], items[j]) < 0
 	})
 
 	filtered := make([]pocListItem, 0, len(items))
