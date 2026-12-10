@@ -34,13 +34,11 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { Spinner } from '@/components/ui/spinner'
-import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { buildCombinationPresetCards } from '@/app/(main)/scan/vuln-scan/components/combinationPresetUi'
 import { fetchWithAuth } from '@/lib/api'
 import { getProxyUrl } from '@/lib/proxy'
 import { createAIBatchQueue } from '@/lib/api/ai-batch'
-import { createAIPlanRun } from '@/lib/api/ai-plan'
 import {
   listAIWorkbenchModelOptions,
   listAllAIWorkbenchPenTestProjects,
@@ -66,7 +64,8 @@ import {
 import { useI18n } from '@/lib/i18n'
 import toast from '@/lib/toast'
 import { cn } from '@/lib/utils'
-import { AIProjectSelection, matchingAIProjects } from '@/components/ai-project-selection'
+import { AIProjectSelection } from '@/components/ai-project-selection'
+import { TaskCreateDialog } from '../../ai/tasks/components/TaskCreateDialog'
 
 const PRESET_PREFIX = 'preset:'
 const SAVED_PREFIX = 'saved:'
@@ -91,7 +90,6 @@ interface AIDialogueTemplate {
 type CreatedResult =
   | { kind: 'combination'; taskId: string; name: string }
   | { kind: 'ai'; queueId: string; name: string; count: number }
-  | { kind: 'plan'; runId: string; projectId: string; name: string; count: number }
 
 function formatText(template: string, values: Record<string, string | number>) {
   return Object.entries(values).reduce(
@@ -213,10 +211,8 @@ export function AssetScanDialog({
   const [concurrency, setConcurrency] = useState('3')
   // 智能编排的 Worker 并发默认 4（与「新建任务」对齐）；批量模式的 concurrency
   // 是另一套语义（同时跑的会话数），保持原默认 3，两者互不影响。
-  const [planWorkers, setPlanWorkers] = useState('4')
   const [executeNow, setExecuteNow] = useState(true)
   const [aiExecution, setAIExecution] = useState<'orchestration' | 'batch'>('orchestration')
-  const [planObjective, setPlanObjective] = useState('')
   const [taskNameOverride, setTaskNameOverride] = useState<string | null>(null)
   const [projects, setProjects] = useState<AIWorkbenchProject[]>([])
   const [projectId, setProjectId] = useState('')
@@ -402,7 +398,6 @@ export function AssetScanDialog({
   })
   const taskName = taskNameOverride ?? defaultTaskName
   const taskNameInvalid = !taskName.trim()
-  const existingPlanProject = mode === 'ai' && aiExecution === 'orchestration' && matchingAIProjects(projects, taskName).length > 0
 
   const buildCombinationDraft = useCallback((targets: string[]): CombinationDraftInput | null => {
     const name = taskName.trim()
@@ -419,7 +414,9 @@ export function AssetScanDialog({
     || !taskName.trim()
     || (mode === 'combination'
       ? !combinationInputType || combinationTargets.targets.length === 0
-      : aiTargets.length === 0 || !activeModel || loadingProjects || projectsFailed || existingPlanProject)
+      : aiExecution === 'orchestration'
+        ? aiTargets.length === 0
+        : aiTargets.length === 0 || !activeModel || loadingProjects || projectsFailed)
 
   const handleCreate = async () => {
     if (creating) return
@@ -449,51 +446,24 @@ export function AssetScanDialog({
         onCreated?.()
       } else {
         if (loadingProjects || projectsFailed) throw new Error(t.aiPlan.projectsLoadFailed)
-        if (existingPlanProject) throw new Error(t.aiPlan.existingProjectHint)
         if (!aiTargets.length) throw new Error(text.ai.noTargets)
         if (!activeModel) throw new Error(text.ai.noModels)
         const [providerId, model] = activeModel.split('::')
         if (!providerId || !model) throw new Error(text.ai.noModels)
-        const targets = aiTargets.map((target) => target.target)
-        if (aiExecution === 'orchestration') {
-          const n = Number(planWorkers)
-          if (!Number.isInteger(n) || n < 1 || n > 8) throw new Error(text.ai.concurrencyInvalid)
-          const latestProjects = await listAllAIWorkbenchPenTestProjects()
-          setProjects(latestProjects)
-          if (matchingAIProjects(latestProjects, taskName).length) throw new Error(t.aiPlan.existingProjectHint)
-          const objective = planObjective.trim() || formatText(text.ai.defaultObjective, { count: targets.length })
-          const plan = await createAIPlanRun({
-            objective,
-            targets,
-            scope: targets,
-            projectName: taskName.trim(),
-            plannerProviderId: providerId,
-            plannerModel: model,
-            workerProviderId: providerId,
-            workerModel: model,
-            maxWorkers: n,
-            // Worker total is unlimited; the Planner keeps delegating until it
-            // explicitly finishes the run.
-            maxTotalWorkers: 0,
-          })
-          setCreated({ kind: 'plan', runId: plan.run.id, projectId: plan.project?.id || plan.run.projectId, name: plan.project?.name || taskName.trim(), count: targets.length })
-          toast.success(text.ai.planCreated)
-        } else {
-          const n = Number(concurrency)
-          if (!Number.isInteger(n) || n < 1 || n > 8) throw new Error(text.ai.concurrencyInvalid)
-          const queue = await createAIBatchQueue({
-            name: taskName.trim(),
-            projectId: projectId || undefined,
-            instructions: aiInstructions,
-            concurrency: n,
-            providerId,
-            model,
-            executeNow,
-          })
-          const count = queue.items.length || aiInstructions.length
-          setCreated({ kind: 'ai', queueId: queue.id, name: queue.name, count })
-          toast.success(formatText(text.ai.created, { count }))
-        }
+        const n = Number(concurrency)
+        if (!Number.isInteger(n) || n < 1 || n > 8) throw new Error(text.ai.concurrencyInvalid)
+        const queue = await createAIBatchQueue({
+          name: taskName.trim(),
+          projectId: projectId || undefined,
+          instructions: aiInstructions,
+          concurrency: n,
+          providerId,
+          model,
+          executeNow,
+        })
+        const count = queue.items.length || aiInstructions.length
+        setCreated({ kind: 'ai', queueId: queue.id, name: queue.name, count })
+        toast.success(formatText(text.ai.created, { count }))
         onCreated?.()
       }
     } catch (err) {
@@ -540,9 +510,7 @@ export function AssetScanDialog({
               <p className="font-medium">
                 {created.kind === 'combination'
                   ? text.combination.created
-                  : created.kind === 'plan'
-                    ? text.ai.planCreated
-                    : formatText(text.ai.created, { count: created.count })}
+                  : formatText(text.ai.created, { count: created.count })}
               </p>
               <p className="mt-1 break-all text-sm text-muted-foreground">{created.name}</p>
             </div>
@@ -563,14 +531,6 @@ export function AssetScanDialog({
                   </Link>
                 </Button>
               ) : null}
-              {created.kind === 'plan' ? (
-                <Button asChild>
-                  <Link href={`/ai/workbench/project?project=${encodeURIComponent(created.projectId)}&tab=plan`}>
-                    <ExternalLink className="size-4" />
-                    {text.ai.viewPlan}
-                  </Link>
-                </Button>
-              ) : null}
               <Button variant="outline" onClick={() => onOpenChange(false)}>{text.close}</Button>
             </div>
           </div>
@@ -588,7 +548,7 @@ export function AssetScanDialog({
                 </TabsTrigger>
               </TabsList>
 
-              <div className="mt-4 space-y-1.5">
+              {!(mode === 'ai' && aiExecution === 'orchestration') && <div className="mt-4 space-y-1.5">
                 <Label htmlFor="asset-scan-task-name">{text.taskNameLabel}</Label>
                 <Input
                   id="asset-scan-task-name"
@@ -604,10 +564,10 @@ export function AssetScanDialog({
                     {text.taskNameRequired}
                   </p>
                 ) : null}
-              </div>
+              </div>}
 
-              {mode === 'ai' && <div className="mt-4 space-y-2">
-                <AIProjectSelection id="asset-scan-project" projects={projects} projectId={projectId} onChange={setProjectId} orchestration={aiExecution === 'orchestration'} name={taskName} disabled={creating || loadingProjects || projectsFailed} />
+              {mode === 'ai' && aiExecution === 'batch' && <div className="mt-4 space-y-2">
+                <AIProjectSelection id="asset-scan-project" projects={projects} projectId={projectId} onChange={setProjectId} orchestration={false} name={taskName} disabled={creating || loadingProjects || projectsFailed} />
                 {projectsFailed && <p role="alert" className="text-sm text-destructive">{t.aiPlan.projectsLoadFailed}</p>}
               </div>}
 
@@ -746,95 +706,92 @@ export function AssetScanDialog({
                   </button>
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {aiExecution === 'batch' ? (
-                    <div className="space-y-1.5">
-                      <Label>{text.ai.template}</Label>
-                      <Select
-                        value={selectedAITemplateId || BUILT_IN_AI_TEMPLATE}
-                        onValueChange={(value) => setSelectedAITemplateId(value === BUILT_IN_AI_TEMPLATE ? '' : value)}
-                        disabled={loadingAITemplates}
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder={loadingAITemplates ? text.combination.loadingTemplates : text.ai.builtInTemplate} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={BUILT_IN_AI_TEMPLATE}>{text.ai.builtInTemplate}</SelectItem>
-                          {aiTemplates.map((template) => (
-                            <SelectItem key={template.id} value={template.id}>{template.name}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                {aiExecution === 'batch' ? (
+                  <>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <Label>{text.ai.template}</Label>
+                        <Select
+                          value={selectedAITemplateId || BUILT_IN_AI_TEMPLATE}
+                          onValueChange={(value) => setSelectedAITemplateId(value === BUILT_IN_AI_TEMPLATE ? '' : value)}
+                          disabled={loadingAITemplates}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder={loadingAITemplates ? text.combination.loadingTemplates : text.ai.builtInTemplate} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value={BUILT_IN_AI_TEMPLATE}>{text.ai.builtInTemplate}</SelectItem>
+                            {aiTemplates.map((template) => (
+                              <SelectItem key={template.id} value={template.id}>{template.name}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>{text.ai.model}</Label>
+                        <Select value={activeModel} onValueChange={setSelectedModel} disabled={!usableModelOptions.length}>
+                          <SelectTrigger>
+                            <SelectValue placeholder={text.ai.model} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {usableModelOptions.map((option) => (
+                              <SelectItem key={`${option.providerId}::${option.model}`} value={`${option.providerId}::${option.model}`}>
+                                {option.providerName} · {option.model}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="asset-scan-ai-concurrency">{text.ai.concurrency}</Label>
+                        <NumberInput
+                          id="asset-scan-ai-concurrency"
+                          min={1}
+                          max={8}
+                          step={1}
+                          value={concurrency}
+                          onChange={(event) => setConcurrency(event.target.value)}
+                        />
+                      </div>
+                      <label className="flex items-end gap-2 pb-2 text-sm">
+                        <Checkbox checked={executeNow} onCheckedChange={(value) => setExecuteNow(value === true)} />
+                        {text.ai.executeNow}
+                      </label>
                     </div>
-                  ) : (
-                    <div className="space-y-1.5 sm:col-span-2">
-                      <Label htmlFor="asset-scan-plan-objective">{text.ai.objective}</Label>
-                      <Textarea
-                        id="asset-scan-plan-objective"
-                        value={planObjective}
-                        placeholder={text.ai.objectivePlaceholder}
-                        onChange={(event) => setPlanObjective(event.target.value)}
-                        className="min-h-20 resize-y"
-                      />
+
+                    {!usableModelOptions.length ? (
+                      <Alert>
+                        <AlertDescription>
+                          {text.ai.noModels}{' '}
+                          <Link href="/settings" className="underline underline-offset-4">{text.ai.openSettings}</Link>
+                        </AlertDescription>
+                      </Alert>
+                    ) : null}
+
+                    <div className="rounded-md border bg-muted/20 p-3 text-sm">
+                      <p className="font-medium">{formatText(text.ai.targetCount, { count: aiTargets.length })}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{text.ai.tokenHint}</p>
                     </div>
-                  )}
-                  <div className="space-y-1.5">
-                    <Label>{text.ai.model}</Label>
-                    <Select value={activeModel} onValueChange={setSelectedModel} disabled={!usableModelOptions.length}>
-                      <SelectTrigger>
-                        <SelectValue placeholder={text.ai.model} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {usableModelOptions.map((option) => (
-                          <SelectItem key={`${option.providerId}::${option.model}`} value={`${option.providerId}::${option.model}`}>
-                            {option.providerName} · {option.model}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="asset-scan-ai-concurrency">{aiExecution === 'orchestration' ? text.ai.maxWorkers : text.ai.concurrency}</Label>
-                    <NumberInput
-                      id="asset-scan-ai-concurrency"
-                      min={1}
-                      max={8}
-                      step={1}
-                      value={aiExecution === 'orchestration' ? planWorkers : concurrency}
-                      onChange={(event) =>
-                        (aiExecution === 'orchestration' ? setPlanWorkers : setConcurrency)(event.target.value)
-                      }
-                    />
-                  </div>
-                  {aiExecution === 'batch' ? (
-                    <label className="flex items-end gap-2 pb-2 text-sm">
-                      <Checkbox checked={executeNow} onCheckedChange={(value) => setExecuteNow(value === true)} />
-                      {text.ai.executeNow}
-                    </label>
-                  ) : null}
-                </div>
+                  </>
+                ) : (
+                  <TaskCreateDialog
+                    embedded
+                    projects={projects}
+                    initialMode="plan"
+                    initialTargets={aiTargets.map((target) => target.target)}
+                    initialProjectName={taskName.trim()}
+                    initialObjective={formatText(text.ai.defaultObjective, { count: aiTargets.length })}
+                    onClose={() => {}}
+                    onCreated={() => {}}
+                    onPlanCreated={(detail) => {
+                      const projectId = detail.project?.id || detail.run.projectId
+                      onOpenChange(false)
+                      router.push(`/ai/workbench/project?project=${encodeURIComponent(projectId)}&tab=plan`)
+                    }}
+                  />
+                )}
 
-                {!usableModelOptions.length ? (
-                  <Alert>
-                    <AlertDescription>
-                      {text.ai.noModels}{' '}
-                      <Link href="/settings" className="underline underline-offset-4">{text.ai.openSettings}</Link>
-                    </AlertDescription>
-                  </Alert>
-                ) : null}
-
-                <div className="rounded-md border bg-muted/20 p-3 text-sm">
-                  <p className="font-medium">
-                    {aiExecution === 'orchestration'
-                      ? formatText(text.ai.planTargetCount, { count: aiTargets.length })
-                      : formatText(text.ai.targetCount, { count: aiTargets.length })}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {aiExecution === 'orchestration' ? text.ai.orchestrationHint : text.ai.tokenHint}
-                  </p>
-                </div>
-
-                {aiTargets.length ? (
+                {aiExecution === 'batch' && aiTargets.length ? (
                   <div className="max-h-40 overflow-y-auto rounded-md border bg-muted/20 p-2 font-mono text-xs">
                     {aiTargets.slice(0, 100).map((target) => (
                       <div key={target.target} className="truncate" title={target.target}>{target.target}</div>
@@ -843,11 +800,11 @@ export function AssetScanDialog({
                       <div className="pt-1 text-muted-foreground">+{aiTargets.length - 100}</div>
                     ) : null}
                   </div>
-                ) : (
+                ) : aiExecution === 'batch' ? (
                   <div className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">
                     {text.ai.noTargets}
                   </div>
-                )}
+                ) : null}
               </TabsContent>
             </Tabs>
 
@@ -874,14 +831,12 @@ export function AssetScanDialog({
                 {text.combination.advanced}
               </Button>
             ) : null}
-            <Button onClick={() => void handleCreate()} disabled={createDisabled}>
-              {creating ? <Spinner className="size-4" /> : null}
-              {mode === 'combination'
-                ? text.combination.create
-                : aiExecution === 'orchestration'
-                  ? text.ai.createPlan
-                  : text.ai.create}
-            </Button>
+            {!(mode === 'ai' && aiExecution === 'orchestration') && (
+              <Button onClick={() => void handleCreate()} disabled={createDisabled}>
+                {creating ? <Spinner className="size-4" /> : null}
+                {mode === 'combination' ? text.combination.create : text.ai.create}
+              </Button>
+            )}
           </SheetFooter>
         ) : null}
       </SheetContent>

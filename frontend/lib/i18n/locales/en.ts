@@ -1064,6 +1064,7 @@ export const en: Locale = {
     selectRun: "Select a run to inspect its plan and workers.",
     project: "Project",
     objective: "Objective",
+    selectedAssets: "Selected assets",
     mainAgent: "Main Agent",
     mainAgentGroup: "Main Agent",
     planner: "Planner",

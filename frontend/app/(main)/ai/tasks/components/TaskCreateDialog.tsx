@@ -31,6 +31,12 @@ interface Props {
   initialMode?: 'batch' | 'plan'
   /** Read-only inheritance preselected from the workbench guard. */
   initialPlanSourceTaskIds?: string[]
+  /** Asset-ledger handoff: preselected targets and the goal they should test. */
+  initialTargets?: string[]
+  initialProjectName?: string
+  initialObjective?: string
+  /** Render only the plan form (asset-ledger inline use), without the sheet chrome. */
+  embedded?: boolean
   onClose: () => void
   onCreated: (queue: AIBatchQueue) => void
   onPlanCreated?: (detail: AIPlanRunDetail) => void
@@ -49,13 +55,13 @@ function modelValue(providerId?: string, model?: string) {
   return model ? `${providerId || ''}::${model}` : ''
 }
 
-export function TaskCreateDialog({ projects, source, planSource, initialMode, initialPlanSourceTaskIds, onClose, onCreated, onPlanCreated }: Props) {
+export function TaskCreateDialog({ projects, source, planSource, initialMode, initialPlanSourceTaskIds, initialTargets, initialProjectName, initialObjective, embedded, onClose, onCreated, onPlanCreated }: Props) {
   const { t } = useI18n(); const l = t.aiBatch; const p = t.aiPlan; const id = useId()
   const sourcePlanModel = modelValue(planSource?.run.plannerProviderId, planSource?.run.plannerModel)
   const sourceWorkerModel = planSource?.run.workerModel ? modelValue(planSource.run.workerProviderId, planSource.run.workerModel) : sourcePlanModel
   const separatePlanModels = Boolean(planSource && sourceWorkerModel !== sourcePlanModel)
-  const [taskMode, setTaskMode] = useState<'batch' | 'plan'>(planSource ? 'plan' : initialMode || 'batch')
-  const [name, setName] = useState(planSource ? `${planSource.project?.name || projects.find(project => project.id === planSource.run.projectId)?.name || l.unknownProject} ${l.copySuffix}` : source ? `${source.name} ${l.copySuffix}` : '')
+  const [taskMode, setTaskMode] = useState<'batch' | 'plan'>(embedded ? 'plan' : planSource ? 'plan' : initialMode || 'batch')
+  const [name, setName] = useState(planSource ? `${planSource.project?.name || projects.find(project => project.id === planSource.run.projectId)?.name || l.unknownProject} ${l.copySuffix}` : source ? `${source.name} ${l.copySuffix}` : initialProjectName?.trim() || '')
   const [project, setProject] = useState(source?.projectId || '')
   const [mode, setMode] = useState<InstructionMode>(source?.items.length === 1 ? 'single' : 'batch')
   const [instructions, setInstructions] = useState(source?.items.length === 1 ? source.items[0].instruction : '')
@@ -69,7 +75,7 @@ export function TaskCreateDialog({ projects, source, planSource, initialMode, in
   const [concurrency, setConcurrency] = useState(String(source?.concurrency || 1))
   const [batchModel, setBatchModel] = useState(source?.providerId && source?.model ? `${source.providerId}::${source.model}` : '__default__')
   const [executeNow, setExecuteNow] = useState(false)
-  const [planObjective, setPlanObjective] = useState(planSource?.run.objective || '')
+  const [planObjective, setPlanObjective] = useState(planSource?.run.objective || initialObjective?.trim() || '')
   const [scenario, setScenario] = useState<AIPlanScenario>(planSource?.run.scenario || 'pentest')
   const [material, setMaterial] = useState<TaskMaterial | undefined>(() => {
     const location = planSource?.run.sourcePath?.trim()
@@ -77,7 +83,7 @@ export function TaskCreateDialog({ projects, source, planSource, initialMode, in
     return { source: isHTTPSMaterialURL(location) ? 'repository' : 'directory', location }
   })
   // 渗透测试允许上传目标清单：文件在浏览器里解析成 targets，随创建请求一起提交。
-  const [targetList, setTargetList] = useState<TaskTargetList | undefined>(undefined)
+  const [targetList, setTargetList] = useState<TaskTargetList | undefined>(initialTargets?.length ? { fileName: p.selectedAssets, targets: initialTargets } : undefined)
   const codeaudit = scenario === 'codeaudit'
   const apk = scenario === 'apkaudit'
   const scenarios = {
@@ -87,7 +93,7 @@ export function TaskCreateDialog({ projects, source, planSource, initialMode, in
   } satisfies Record<AIPlanScenario, { label: string; icon: typeof Crosshair; placeholder: string }>
 
   // 用户一旦自己改过目标，就不再被场景/材料预设覆盖。
-  const objectiveDirty = useRef(Boolean(planSource?.run.objective))
+  const objectiveDirty = useRef(Boolean(planSource?.run.objective || initialObjective?.trim()))
   const materialLabel = (next: TaskMaterial) => {
     if (next.source === 'upload') return next.file.name
     if (next.source !== 'download') return next.location
@@ -214,6 +220,7 @@ export function TaskCreateDialog({ projects, source, planSource, initialMode, in
   const effectiveWorkerModel = separatePlanModels ? planWorkerModel : effectivePlanModel
   const planModelAvailable = planModels.some(option => modelValue(option.providerId, option.model) === effectivePlanModel)
   const workerModelAvailable = planModels.some(option => modelValue(option.providerId, option.model) === effectiveWorkerModel)
+  const submitDisabled = busy || (taskMode === 'plan' && (loadingPlanModels || !planModelAvailable || !workerModelAvailable))
   const effectiveBatchModel = batchModel === '__default__' ? '' : batchModel
   const sourceTaskOptions: SelectTagOption[] = sourceRuns
     .filter(item => isOrchestrationRunId(item.run.id) && !item.run.readOnly)
@@ -334,11 +341,8 @@ export function TaskCreateDialog({ projects, source, planSource, initialMode, in
     } catch (e) { setError(e instanceof Error ? e.message : l.error) }
     finally { setBusy(false) }
   }
-  return <Sheet open onOpenChange={open => { if (!open && !busy) onClose() }}>
-    <SheetContent side="right" className="h-dvh w-full gap-0 overflow-hidden p-0 sm:max-w-[680px]">
-      <SheetHeader className="shrink-0 border-b px-6 py-5 pr-12"><SheetTitle>{source || planSource ? l.copyTask : taskMode === 'plan' ? p.newTask : l.newQueue}</SheetTitle></SheetHeader>
-      <form id={id} onSubmit={save} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
-        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={l.title}>
+  const formContent = <>
+        {!embedded && <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={l.title}>
           {([
             { mode: 'batch', label: l.batchTab, description: l.modeBatchHint, icon: MessageSquare },
             { mode: 'plan', label: p.tab, description: p.modeHint, icon: Workflow },
@@ -366,7 +370,7 @@ export function TaskCreateDialog({ projects, source, planSource, initialMode, in
               </span>
             </button>
           ))}
-        </div>
+        </div>}
         {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
         <div className="space-y-2"><Label htmlFor={`${id}-name`}>{taskMode === 'plan' ? p.newProjectName : l.name}</Label><Input id={`${id}-name`} autoFocus maxLength={200} value={name} onChange={e => setName(e.target.value)} disabled={busy} required /></div>
         <AIProjectSelection id={`${id}-project`} projects={projects} projectId={project} onChange={setProject} orchestration={taskMode === 'plan'} name={name} disabled={busy} showOrchestrationHint={false} />
@@ -462,7 +466,17 @@ export function TaskCreateDialog({ projects, source, planSource, initialMode, in
         {!loadingPlanModels && !planModels.length ? <Alert variant="destructive"><AlertDescription>{p.noModels}</AlertDescription></Alert> : null}
         </>
         </>}
-      </form>
+    {embedded && <div className="flex justify-end pt-1"><Button type="submit" aria-busy={busy} disabled={submitDisabled}>{busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}{p.create}</Button></div>}
+  </>
+
+  if (embedded) {
+    return <form id={id} onSubmit={save} className="space-y-5">{formContent}</form>
+  }
+
+  return <Sheet open onOpenChange={open => { if (!open && !busy) onClose() }}>
+    <SheetContent side="right" className="h-dvh w-full gap-0 overflow-hidden p-0 sm:max-w-[680px]">
+      <SheetHeader className="shrink-0 border-b px-6 py-5 pr-12"><SheetTitle>{source || planSource ? l.copyTask : taskMode === 'plan' ? p.newTask : l.newQueue}</SheetTitle></SheetHeader>
+      <form id={id} onSubmit={save} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">{formContent}</form>
       <SheetFooter className="shrink-0 flex-row justify-end border-t px-6 py-4">
         <Button variant="outline" disabled={busy} onClick={onClose}>{l.cancel}</Button>
         <Button

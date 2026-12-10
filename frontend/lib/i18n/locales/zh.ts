@@ -1062,6 +1062,7 @@ export const zh = {
     selectRun: "选择左侧运行查看计划与 Worker。",
     project: "项目",
     objective: "目标",
+    selectedAssets: "已选资产",
     mainAgent: "主 Agent",
     mainAgentGroup: "主 Agent",
     planner: "Planner",
