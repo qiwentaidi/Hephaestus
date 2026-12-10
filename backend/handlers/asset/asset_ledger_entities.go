@@ -110,6 +110,45 @@ func uniqueStrings(values []string) []string {
 	return result
 }
 
+// ledgerStringSet 累积去重后的字符串，排序留到最终输出时做一次。
+// root 的 IP / 来源 / 任务列表会随着子域名、端口、网站逐个合并而增长，
+// 每次 merge 都重新去重并排序会让大根域名下的构建退化成平方级开销。
+type ledgerStringSet struct {
+	values map[string]string
+}
+
+func newLedgerStringSet() *ledgerStringSet {
+	return &ledgerStringSet{values: map[string]string{}}
+}
+
+func (set *ledgerStringSet) add(values ...string) {
+	if set == nil {
+		return
+	}
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		key := strings.ToLower(value)
+		if _, exists := set.values[key]; !exists {
+			set.values[key] = value
+		}
+	}
+}
+
+func (set *ledgerStringSet) sorted() []string {
+	if set == nil || len(set.values) == 0 {
+		return []string{}
+	}
+	result := make([]string, 0, len(set.values))
+	for _, value := range set.values {
+		result = append(result, value)
+	}
+	sort.Strings(result)
+	return result
+}
+
 func mergeLabels(current string, additions ...string) string {
 	labels := uniqueStrings(append(strings.Split(current, " / "), additions...))
 	return strings.Join(labels, " / ")
@@ -292,7 +331,12 @@ func buildLedgerEntitySet(db *gorm.DB, includeArchived bool) (ledgerEntitySet, e
 		return set, err
 	}
 	var observations []database.UnifiedAssetObservation
-	if err := db.Order("observed_at DESC, created_at DESC").Find(&observations).Error; err != nil {
+	// 账本只需要来源、任务、观测时间和属性；evidence_ref 等大字段不参与构建，
+	// 显式选列可以避免把整张观测表连同证据引用一起读进内存。
+	if err := db.
+		Select("id", "asset_id", "source", "source_version", "task_id", "task_version", "origin", "observed_at", "attributes").
+		Order("observed_at DESC, created_at DESC").
+		Find(&observations).Error; err != nil {
 		return set, err
 	}
 	byAsset := indexAssetCenterObservations(observations)
@@ -621,6 +665,17 @@ func buildLedgerEntitySet(db *gorm.DB, includeArchived bool) (ledgerEntitySet, e
 
 	rootMap := map[string]*LedgerEntity{}
 	rootSubdomainHosts := map[string]map[string]struct{}{}
+	rootIPSets := map[string]*ledgerStringSet{}
+	rootSourceSets := map[string]*ledgerStringSet{}
+	rootTaskSets := map[string]*ledgerStringSet{}
+	setFor := func(sets map[string]*ledgerStringSet, key string) *ledgerStringSet {
+		set := sets[key]
+		if set == nil {
+			set = newLedgerStringSet()
+			sets[key] = set
+		}
+		return set
+	}
 	for _, domain := range domains {
 		if domain.root == "" {
 			continue
@@ -636,9 +691,9 @@ func buildLedgerEntitySet(db *gorm.DB, includeArchived bool) (ledgerEntitySet, e
 			}
 			rootMap[domain.root] = root
 		}
-		root.IPs = mergeUnique(root.IPs, domain.ips...)
-		root.Sources = mergeUnique(root.Sources, domain.entry.sources...)
-		root.SourceTaskIDs = mergeUnique(root.SourceTaskIDs, domain.entry.taskIDs...)
+		setFor(rootIPSets, root.Value).add(domain.ips...)
+		setFor(rootSourceSets, root.Value).add(domain.entry.sources...)
+		setFor(rootTaskSets, root.Value).add(domain.entry.taskIDs...)
 		root.Verification = bestVerification(root.Verification, domain.entry.verification)
 		if root.FirstSeenAt.IsZero() || (!domain.entry.first.IsZero() && domain.entry.first.Before(root.FirstSeenAt)) {
 			root.FirstSeenAt = domain.entry.first
@@ -682,8 +737,8 @@ func buildLedgerEntitySet(db *gorm.DB, includeArchived bool) (ledgerEntitySet, e
 			continue
 		}
 		root.PortCount++
-		root.Sources = mergeUnique(root.Sources, entity.Sources...)
-		root.SourceTaskIDs = mergeUnique(root.SourceTaskIDs, entity.SourceTaskIDs...)
+		setFor(rootSourceSets, root.Value).add(entity.Sources...)
+		setFor(rootTaskSets, root.Value).add(entity.SourceTaskIDs...)
 		root.Verification = bestVerification(root.Verification, entity.Verification)
 		if root.FirstSeenAt.IsZero() || (!entity.FirstSeenAt.IsZero() && entity.FirstSeenAt.Before(root.FirstSeenAt)) {
 			root.FirstSeenAt = entity.FirstSeenAt
@@ -698,11 +753,11 @@ func buildLedgerEntitySet(db *gorm.DB, includeArchived bool) (ledgerEntitySet, e
 			continue
 		}
 		root.WebsiteCount++
-		root.Sources = mergeUnique(root.Sources, entity.Sources...)
-		root.SourceTaskIDs = mergeUnique(root.SourceTaskIDs, entity.SourceTaskIDs...)
+		setFor(rootSourceSets, root.Value).add(entity.Sources...)
+		setFor(rootTaskSets, root.Value).add(entity.SourceTaskIDs...)
 		root.Verification = bestVerification(root.Verification, entity.Verification)
 		if net.ParseIP(entity.Host) != nil {
-			root.IPs = mergeUnique(root.IPs, entity.Host)
+			setFor(rootIPSets, root.Value).add(entity.Host)
 		} else if entity.Host != "" && entity.Host != root.Value {
 			if rootSubdomainHosts[root.Value] == nil {
 				rootSubdomainHosts[root.Value] = map[string]struct{}{}
@@ -728,13 +783,15 @@ func buildLedgerEntitySet(db *gorm.DB, includeArchived bool) (ledgerEntitySet, e
 			archiveWebsiteCounts[entity.RootDomain]++
 		}
 	}
-	for value, root := range rootMap {
-		root.IPs = uniqueStrings(root.IPs)
+	for _, root := range rootMap {
+		root.IPs = rootIPSets[root.Value].sorted()
+		root.Sources = rootSourceSets[root.Value].sorted()
+		root.SourceTaskIDs = rootTaskSets[root.Value].sorted()
 		root.IPCount = len(root.IPs)
-		root.SubdomainCount = len(rootSubdomainHosts[value])
+		root.SubdomainCount = len(rootSubdomainHosts[root.Value])
 		root.ArchiveSubdomainCount = root.SubdomainCount
-		root.ArchivePortCount = archivePortCounts[value]
-		root.ArchiveWebsiteCount = archiveWebsiteCounts[value]
+		root.ArchivePortCount = archivePortCounts[root.Value]
+		root.ArchiveWebsiteCount = archiveWebsiteCounts[root.Value]
 		if root.Status == "" {
 			root.Status = "active"
 		}

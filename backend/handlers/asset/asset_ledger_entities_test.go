@@ -310,3 +310,75 @@ func TestWebsiteLedgerGroupsAIAndScannerURLsByOrigin(t *testing.T) {
 		t.Fatalf("include archived: %d %v", len(set.websites), err)
 	}
 }
+
+func TestBuildLedgerEntitySetAggregatesRootListsAcrossSubdomains(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/root-aggregate.db"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&database.UnifiedAsset{}, &database.UnifiedAssetObservation{}, &database.UnifiedAssetRelation{}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
+	assets := []database.UnifiedAsset{
+		{ID: "root", ScopeKey: "global", Type: "domain", CanonicalValue: "example.com", DisplayValue: "example.com", Status: "active", FirstSeenAt: now, LastSeenAt: now},
+		{ID: "sub-a", ScopeKey: "global", Type: "domain", CanonicalValue: "a.example.com", DisplayValue: "a.example.com", Status: "active", FirstSeenAt: now, LastSeenAt: now},
+		{ID: "sub-b", ScopeKey: "global", Type: "domain", CanonicalValue: "b.example.com", DisplayValue: "b.example.com", Status: "active", FirstSeenAt: now, LastSeenAt: now},
+		{ID: "sub-c", ScopeKey: "global", Type: "domain", CanonicalValue: "c.example.com", DisplayValue: "c.example.com", Status: "active", FirstSeenAt: now, LastSeenAt: now},
+		{ID: "ip-1", ScopeKey: "global", Type: "ip", CanonicalValue: "192.0.2.10", DisplayValue: "192.0.2.10", Status: "active", FirstSeenAt: now, LastSeenAt: now},
+		{ID: "ip-2", ScopeKey: "global", Type: "ip", CanonicalValue: "192.0.2.11", DisplayValue: "192.0.2.11", Status: "active", FirstSeenAt: now, LastSeenAt: now},
+	}
+	if err := db.Create(&assets).Error; err != nil {
+		t.Fatal(err)
+	}
+	observations := []database.UnifiedAssetObservation{
+		{ID: "o-a", AssetID: "sub-a", ScopeKey: "global", Type: "domain", CanonicalValue: "a.example.com", Source: "portscan", TaskID: "task-2", TaskVersion: 1, Origin: "scan", ObservationKey: "k-a", ObservedAt: now, Attributes: map[string]any{}},
+		{ID: "o-b", AssetID: "sub-b", ScopeKey: "global", Type: "domain", CanonicalValue: "b.example.com", Source: "subdomain", TaskID: "task-1", TaskVersion: 1, Origin: "scan", ObservationKey: "k-b", ObservedAt: now, Attributes: map[string]any{}},
+		{ID: "o-c", AssetID: "sub-c", ScopeKey: "global", Type: "domain", CanonicalValue: "c.example.com", Source: "subdomain", TaskID: "task-1", TaskVersion: 1, Origin: "scan", ObservationKey: "k-c", ObservedAt: now, Attributes: map[string]any{}},
+		{ID: "o-root", AssetID: "root", ScopeKey: "global", Type: "domain", CanonicalValue: "example.com", Source: "fingerprint", TaskID: "task-3", TaskVersion: 1, Origin: "scan", ObservationKey: "k-root", ObservedAt: now, Attributes: map[string]any{}},
+	}
+	if err := db.Create(&observations).Error; err != nil {
+		t.Fatal(err)
+	}
+	relations := []database.UnifiedAssetRelation{
+		{ID: "rel-a1", ScopeKey: "global", FromAssetID: "sub-a", ToAssetID: "ip-1", RelationType: "resolves_to", Active: true, FirstSeenAt: now, LastSeenAt: now},
+		{ID: "rel-a2", ScopeKey: "global", FromAssetID: "sub-a", ToAssetID: "ip-2", RelationType: "resolves_to", Active: true, FirstSeenAt: now, LastSeenAt: now},
+		{ID: "rel-b1", ScopeKey: "global", FromAssetID: "sub-b", ToAssetID: "ip-1", RelationType: "resolves_to", Active: true, FirstSeenAt: now, LastSeenAt: now},
+		{ID: "rel-c1", ScopeKey: "global", FromAssetID: "sub-c", ToAssetID: "ip-2", RelationType: "resolves_to", Active: true, FirstSeenAt: now, LastSeenAt: now},
+	}
+	if err := db.Create(&relations).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	set, err := buildLedgerEntitySet(db, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(set.roots) != 1 {
+		t.Fatalf("expected one root entity, got %d", len(set.roots))
+	}
+	root := set.roots[0]
+	if root.SubdomainCount != 3 {
+		t.Fatalf("expected 3 subdomains under the root, got %d", root.SubdomainCount)
+	}
+	wantIPs := []string{"192.0.2.10", "192.0.2.11"}
+	if strings.Join(root.IPs, ",") != strings.Join(wantIPs, ",") || root.IPCount != len(wantIPs) {
+		t.Fatalf("unexpected root IPs: %v (count %d)", root.IPs, root.IPCount)
+	}
+	wantSources := []string{"fingerprint", "portscan", "subdomain"}
+	if strings.Join(root.Sources, ",") != strings.Join(wantSources, ",") {
+		t.Fatalf("unexpected root sources: %v", root.Sources)
+	}
+	wantTasks := []string{"task-1", "task-2", "task-3"}
+	if strings.Join(root.SourceTaskIDs, ",") != strings.Join(wantTasks, ",") {
+		t.Fatalf("unexpected root task ids: %v", root.SourceTaskIDs)
+	}
+}
+
+func TestLedgerStringSetDedupesCaseInsensitivelyAndSorts(t *testing.T) {
+	set := newLedgerStringSet()
+	set.add("nginx", " Nginx ", "Vue", "", "nginx", "vue")
+	if got := set.sorted(); strings.Join(got, ",") != "Vue,nginx" {
+		t.Fatalf("unexpected deduped values: %v", got)
+	}
+}
