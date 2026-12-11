@@ -31,3 +31,29 @@ export function readingTurnId(
   }
   return rows[current.index].key
 }
+
+const optimisticTurnPrefix = 'optimistic-'
+
+// A send appends an optimistic turn before the server has projected the user
+// message. Snapshot replies carry the authoritative turn list, so replacing the
+// local list verbatim would drop that question again — from the transcript and
+// the rail — until the server side catches up. Keep the pending turn until a
+// snapshot ends with a turn that is not the pre-send tail (the acknowledgement).
+// This mirrors DSH's chat view, which keeps a submission echo (pendingSubmissions)
+// until the durable user node carrying the same request id is observed.
+export function preservePendingOptimisticTurn(
+  previous: AIWorkbenchConversationTurn[],
+  incoming: AIWorkbenchConversationTurn[],
+): AIWorkbenchConversationTurn[] {
+  const pending = previous.filter(turn => turn.id.startsWith(optimisticTurnPrefix))
+  if (!pending.length) return incoming
+  if (pending.some(turn => incoming.some(next => next.id === turn.id))) return incoming
+  const tailBeforeSend = dropOptimisticTurns(previous).at(-1)?.id ?? null
+  if (incoming.length && incoming[incoming.length - 1]?.id !== tailBeforeSend) return incoming
+  return [...incoming, ...pending]
+}
+
+// A rejected or failed send must not leave its optimistic question behind.
+export function dropOptimisticTurns(turns: AIWorkbenchConversationTurn[]): AIWorkbenchConversationTurn[] {
+  return turns.filter(turn => !turn.id.startsWith(optimisticTurnPrefix))
+}

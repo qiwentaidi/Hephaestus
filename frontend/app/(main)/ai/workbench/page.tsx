@@ -91,7 +91,7 @@ import { NewSessionGuardDialog } from './components/NewSessionGuardDialog'
 import { buildFindingRetestPrompt, findingRetestDestination } from '@/lib/finding-retest'
 import { turnPreviewText, turnResultPreview } from '@/lib/ai-turn-preview'
 import { ConversationRail } from './components/ConversationRail'
-import { mergeConversationTurns, readingTurnId } from './conversation-history'
+import { mergeConversationTurns, readingTurnId, preservePendingOptimisticTurn, dropOptimisticTurns } from './conversation-history'
 import { ComposerCommandMenu, composerCommandAt, type ComposerCommand, type ComposerCommandMenuHandle } from './components/ComposerCommandMenu'
 import type { ReferenceTask } from '@/lib/api/ai-asset-references'
 import { listCallableMCPTools, messageWithMCPTools, mcpToolTitle, type CallableMCPTool } from '@/lib/api/ai-mcp-tools'
@@ -1127,7 +1127,7 @@ const turnNavigationTopGap = 10
 const emptyConversationTurns: AIWorkbenchConversationTurn[] = []
 const emptyRoundIndex: NonNullable<AIWorkbenchPenTestSessionSnapshot['roundIndex']> = []
 
-const ConversationStream = memo(function ConversationStream({ session, liveAssistantText, working, bottomInset, editingMessageId, editedContent, onEditStart, onEditChange, onEditCancel, onEditSubmit, onQuote, onSideChat, onDownloadReport }: { session: AIWorkbenchPenTestSessionSnapshot | null; liveAssistantText: string; working: boolean; bottomInset: number; editingMessageId: string | null; editedContent: string; onEditStart: (turn: AIWorkbenchConversationTurn) => void; onEditChange: (value: string) => void; onEditCancel: () => void; onEditSubmit: () => void; onQuote: (quote: MessageQuote) => void; onSideChat: (selectedText: string) => void; onDownloadReport: () => void }) {
+const ConversationStream = memo(function ConversationStream({ session, liveAssistantText, working, bottomInset, revealTurnSignal, editingMessageId, editedContent, onEditStart, onEditChange, onEditCancel, onEditSubmit, onQuote, onSideChat, onDownloadReport }: { session: AIWorkbenchPenTestSessionSnapshot | null; liveAssistantText: string; working: boolean; bottomInset: number; revealTurnSignal: number; editingMessageId: string | null; editedContent: string; onEditStart: (turn: AIWorkbenchConversationTurn) => void; onEditChange: (value: string) => void; onEditCancel: () => void; onEditSubmit: () => void; onQuote: (quote: MessageQuote) => void; onSideChat: (selectedText: string) => void; onDownloadReport: () => void }) {
   const { t } = useI18n()
   const l = t.aiWorkbench
   const deferredLiveText = useDeferredValue(liveAssistantText)
@@ -1514,6 +1514,26 @@ const ConversationStream = memo(function ConversationStream({ session, liveAssis
     })
     return () => window.cancelAnimationFrame(frame)
   }, [bottomInset, liveAssistantText.length, messageItems.length, scrollToBottom, session?.updatedAt, turns.length, updateBottomState, working])
+  // Sending always reveals the new turn. The stick-to-bottom effect above only
+  // covers readers already at the bottom, so a follow-up sent while reading an
+  // earlier turn used to stay below the fold with the rail still on the old turn.
+  // DSH treats the reader's own input as a tail-follow trigger (use-chat-scroll's
+  // ownInput), never as a settled reading position; this signal is that trigger.
+  useEffect(() => {
+    if (!revealTurnSignal) return
+    // The sender's own message wins over a rail jump that is still resolving.
+    pendingTurnScrollRef.current = null
+    atBottomRef.current = true
+    let secondFrame: number | null = null
+    const firstFrame = window.requestAnimationFrame(() => {
+      scrollToBottom('auto')
+      secondFrame = window.requestAnimationFrame(() => scrollToBottom('auto'))
+    })
+    return () => {
+      window.cancelAnimationFrame(firstFrame)
+      if (secondFrame !== null) window.cancelAnimationFrame(secondFrame)
+    }
+  }, [revealTurnSignal, scrollToBottom])
   if (!session) return <EmptyConversation bottomInset={bottomInset} />
   // An active conversation with no turns is still being prepared; keep an
   // explicit, animated status instead of a bare sentence that looks final.
@@ -1881,6 +1901,9 @@ function AIWorkbenchContent() {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
   const [editedMessageContent, setEditedMessageContent] = useState('')
+  // Bumped on every accepted send. The stream reveals the new turn even when the
+  // reader had scrolled up, instead of leaving the previous turn on screen.
+  const [revealTurnSignal, setRevealTurnSignal] = useState(0)
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([])
   const [assetReferences, setAssetReferences] = useState<AssetReferenceSelection[]>([])
   const [mcpTools, setMCPTools] = useState<CallableMCPTool[]>([])
@@ -1984,7 +2007,14 @@ function AIWorkbenchContent() {
   const receiveSnapshot = useCallback((snapshot: AIWorkbenchPenTestSessionSnapshot) => {
     if (activeSessionRef.current !== snapshot.task.id) return
     processMerger.current.reset(snapshot.task.id)
-    setSession(processMerger.current.merge(snapshot))
+    const merged = processMerger.current.merge(snapshot)
+    setSession((previous) => {
+      if (!previous || previous.task.id !== merged.task.id) return merged
+      const incomingTurns = merged.turns || []
+      const turns = preservePendingOptimisticTurn(previous.turns || [], incomingTurns)
+      if (turns === incomingTurns) return merged
+      return { ...merged, turns, timeline: { ...merged.timeline, turns } }
+    })
   }, [])
   useEffect(() => () => { if (processFrame.current !== null) processFrame.current() }, [])
   useEffect(() => {
@@ -2840,6 +2870,7 @@ function AIWorkbenchContent() {
     markSessionSending(sessionId, true)
     clearLiveText(sessionId)
     setSession((previous) => appendOptimisticTurn(previous, content))
+    setRevealTurnSignal((value) => value + 1)
     try {
       await streamAIWorkbenchPenTestSessionMessage(sessionId, content, {
         signal: controller.signal,
@@ -2879,6 +2910,12 @@ function AIWorkbenchContent() {
         const rejected = error instanceof WorkbenchRequestError
           && (error.key === 'messageStreamFailed' || error.key === 'messageStreamFailedWithReason')
           && Number(error.values.status) >= 400 && Number(error.values.status) < 500
+        // A failed send must not leave its optimistic question in the transcript.
+        setSession((current) => {
+          if (!current) return current
+          const turns = dropOptimisticTurns(current.turns || [])
+          return turns.length === (current.turns || []).length ? current : { ...current, turns, timeline: { ...current.timeline, turns } }
+        })
         try {
           const latest = await getAIWorkbenchPenTestSession(sessionId)
           const latestTurn = [...(latest.turns || [])].at(-1)
@@ -3279,7 +3316,7 @@ function AIWorkbenchContent() {
   const conversationLoading = sessionLoading && Boolean(pendingSessionId) && session?.task.id !== pendingSessionId
   const mainChatContent = <>
     <div className="min-h-0 flex-1" style={{ marginBottom: composerHeight }}>
-      {sessionLoadError && !session ? <div className="flex h-full items-center justify-center px-6 py-10"><div className="max-w-md text-center"><AlertTriangle className="mx-auto h-8 w-8 text-tone-amber" aria-hidden="true" /><h2 className="mt-3 text-base font-semibold text-foreground">{l.loadSessionFailed}</h2><p className="mt-2 break-words text-sm leading-6 text-muted-foreground">{sessionLoadError}</p><Button type="button" className="mt-4" onClick={() => { if (activeSessionId) void loadSession(activeSessionId) }}>{l.retry}</Button></div></div> : conversationLoading ? <div role="status" aria-live="polite" className="flex h-full flex-col items-center justify-center gap-3 px-6 py-10 text-center"><Spinner aria-hidden="true" className="size-6 text-muted-foreground motion-reduce:animate-none" /><p className="text-sm text-muted-foreground">{l.loadingSession}</p></div> : <ConversationStream key={activeSessionId || 'empty'} session={session} liveAssistantText={liveAssistantText} working={working} bottomInset={0} editingMessageId={editingMessageId} editedContent={editedMessageContent} onEditStart={handleEditStart} onEditChange={setEditedMessageContent} onEditCancel={handleEditCancel} onEditSubmit={handleEditResend} onQuote={setMessageQuote} onSideChat={openSideChat} onDownloadReport={downloadActiveReport} />}
+      {sessionLoadError && !session ? <div className="flex h-full items-center justify-center px-6 py-10"><div className="max-w-md text-center"><AlertTriangle className="mx-auto h-8 w-8 text-tone-amber" aria-hidden="true" /><h2 className="mt-3 text-base font-semibold text-foreground">{l.loadSessionFailed}</h2><p className="mt-2 break-words text-sm leading-6 text-muted-foreground">{sessionLoadError}</p><Button type="button" className="mt-4" onClick={() => { if (activeSessionId) void loadSession(activeSessionId) }}>{l.retry}</Button></div></div> : conversationLoading ? <div role="status" aria-live="polite" className="flex h-full flex-col items-center justify-center gap-3 px-6 py-10 text-center"><Spinner aria-hidden="true" className="size-6 text-muted-foreground motion-reduce:animate-none" /><p className="text-sm text-muted-foreground">{l.loadingSession}</p></div> : <ConversationStream key={activeSessionId || 'empty'} session={session} liveAssistantText={liveAssistantText} working={working} bottomInset={0} revealTurnSignal={revealTurnSignal} editingMessageId={editingMessageId} editedContent={editedMessageContent} onEditStart={handleEditStart} onEditChange={setEditedMessageContent} onEditCancel={handleEditCancel} onEditSubmit={handleEditResend} onQuote={setMessageQuote} onSideChat={openSideChat} onDownloadReport={downloadActiveReport} />}
     </div>
     {session?.task.agentRole === 'planner' ? (
       <div className="mx-3 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/35 px-3 py-2 text-xs text-muted-foreground">

@@ -6,7 +6,7 @@ const source = readFileSync(new URL('../app/(main)/ai/workbench/conversation-his
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
 const exports = {}
 new Function('exports', compiled)(exports)
-const { mergeConversationTurns, readingTurnId } = exports
+const { mergeConversationTurns, readingTurnId, preservePendingOptimisticTurn, dropOptimisticTurns } = exports
 const index = Array.from({ length: 236 }, (_, i) => ({ id: `round-${i}` }))
 
 test('prepend, overlapping refresh, and rail jump retain ordered unique rounds', () => {
@@ -32,4 +32,20 @@ test('reading highlight follows offset inside tall rounds, gaps and virtual rang
 
 test('legacy conversations retain their ordering without a planner index', () => {
   assert.deepEqual(mergeConversationTurns([{ id: 'a' }], [{ id: 'a', body: 'new' }, { id: 'b' }], []), [{ id: 'a', body: 'new' }, { id: 'b' }])
+})
+
+test('a just-sent question survives snapshots that have not projected it yet', () => {
+  const before = [{ id: 'round-1' }, { id: 'round-2' }]
+  const sent = [...before, { id: 'optimistic-1' }]
+  // Progress still lands on the previous turn: keep the new question visible.
+  assert.deepEqual(preservePendingOptimisticTurn(sent, [...before]).map(t => t.id), ['round-1', 'round-2', 'optimistic-1'])
+  assert.deepEqual(preservePendingOptimisticTurn(sent, []).map(t => t.id), ['optimistic-1'])
+  // The server projected the user message: its turn replaces the optimistic one.
+  assert.deepEqual(preservePendingOptimisticTurn(sent, [...before, { id: 'round-3' }]).map(t => t.id), ['round-1', 'round-2', 'round-3'])
+  // A snapshot that already carries the optimistic id is authoritative as-is.
+  assert.equal(preservePendingOptimisticTurn(sent, sent), sent)
+  // Conversations without a pending send are never rewritten.
+  const plain = [{ id: 'round-1' }, { id: 'round-2' }]
+  assert.equal(preservePendingOptimisticTurn(plain, plain), plain)
+  assert.deepEqual(dropOptimisticTurns(sent).map(t => t.id), ['round-1', 'round-2'])
 })
