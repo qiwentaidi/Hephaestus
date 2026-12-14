@@ -2392,7 +2392,7 @@ export default function DashboardPage() {
                             type="monotone"
                             dataKey="value"
                             stroke={metric.chartStroke}
-                            strokeWidth={2.5}
+                            strokeWidth={2}
                             fill={`url(#system-metric-${metric.key})`}
                             fillOpacity={1}
                             dot={false}
