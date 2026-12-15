@@ -28,6 +28,7 @@ import type { JsScanVulnerability } from '../../scan/vuln-scan/components/JsScan
 import { DetectionMethodBadge } from '../../scan/vuln-scan/components/DetectionMethodBadge'
 import { VulnerabilityHttpEvidence } from '../../scan/vuln-scan/components/VulnerabilityHttpEvidence'
 import styles from './report.module.css'
+import { FindInPage, type FindInPageLabels } from '@/components/FindInPage'
 
 const copy = {
   zh: {
@@ -42,6 +43,7 @@ const copy = {
     forward: '发送到请求转发', request: '请求包 (Request)', response: '响应包 (Response)', format: '格式化 JSON', sourceFile: '来源文件', snippet: '调用片段',
     noEvidence: '此记录未保存请求或响应报文。', high: '高', medium: '中', low: '低',
     retest: 'AI 复核', retestStarting: '正在创建复核会话…', retestStarted: '已创建独立复核会话', retestFailed: '无法创建复核会话', retestRecord: '复核记录', retestSession: '查看复核会话', retestEvidence: '复核证据', stillVulnerable: '仍存在风险', fixed: '已修复', inconclusive: '无法确认',
+    find: '在页面中查找', findPlaceholder: '查找', findPrevious: '上一个匹配', findNext: '下一个匹配', findClose: '关闭查找', findNoResults: '无结果',
   },
   en: {
     back: 'Back', title: 'Finding details', share: 'Copy link', refresh: 'Refresh', summary: 'Summary & impact', description: 'Description', impact: 'Impact',
@@ -55,6 +57,7 @@ const copy = {
     forward: 'Send to Repeater', request: 'Request', response: 'Response', format: 'Format JSON', sourceFile: 'Source file', snippet: 'Call snippet',
     noEvidence: 'No request or response was saved for this record.', high: 'High', medium: 'Medium', low: 'Low',
     retest: 'AI retest', retestStarting: 'Creating retest conversation…', retestStarted: 'Independent retest conversation created', retestFailed: 'Unable to create the retest conversation', retestRecord: 'Retest history', retestSession: 'Open retest conversation', retestEvidence: 'Retest evidence', stillVulnerable: 'Still vulnerable', fixed: 'Fixed', inconclusive: 'Inconclusive',
+    find: 'Find in page', findPlaceholder: 'Find', findPrevious: 'Previous match', findNext: 'Next match', findClose: 'Close find', findNoResults: 'No results',
   },
 }
 const dispositions: AIWorkbenchFindingStatus[] = ['open', 'in_progress', 'fixed', 'false_positive', 'duplicate', 'ignored']
@@ -67,6 +70,9 @@ export default function ScanFindingDetailClient() {
   const back = findingReturnHref(params.get('from'))
   const { language, t } = useI18n()
   const l = copy[language]
+  const findLabels = useMemo<FindInPageLabels>(() => ({
+    label: l.find, placeholder: l.findPlaceholder, previous: l.findPrevious, next: l.findNext, close: l.findClose, noResults: l.findNoResults,
+  }), [l])
   const labels = getFindingLabels(t.vulnerabilityManagement)
   const router = useRouter()
   const [detail, setDetail] = useState<Detail | null>(null)
@@ -191,6 +197,7 @@ export default function ScanFindingDetailClient() {
   const failure = !reference ? l.invalid : error
 
   return <div ref={pageRef} className="min-h-full bg-background text-foreground">
+    <FindInPage containerRef={pageRef} labels={findLabels} />
     <header className="border-b border-border bg-background px-5 py-5 lg:px-8">
       <div className="flex flex-wrap items-center gap-3">
         <Button asChild variant="ghost" size="sm" className="-ml-2 gap-1.5"><Link href={back}><ArrowLeft className="h-4 w-4" />{l.back}</Link></Button>

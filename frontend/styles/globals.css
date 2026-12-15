@@ -3039,3 +3039,15 @@ html:not(.dark):not(.shadcn-dark):not(.flame):not(.graphite):not(.glass):not(.pa
 html.heph-desktop .heph-poc-checking-overlay {
   display: flex;
 }
+
+/* Desktop in-page find (Ctrl/Cmd+F). The match ranges are registered through
+   the CSS Custom Highlight API so the rendered DOM is never rewritten. */
+::highlight(hph-find-match) {
+  background-color: rgb(250 204 21 / 0.5);
+  color: #1f1300;
+}
+
+::highlight(hph-find-current) {
+  background-color: rgb(249 115 22 / 0.92);
+  color: #1f1300;
+}

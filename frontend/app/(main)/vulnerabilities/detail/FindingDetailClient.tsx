@@ -24,6 +24,7 @@ import { cn } from '@/lib/utils'
 import { buildFindingChainView, buildFindingLineageGraph } from '@/lib/exploration-graph'
 import { getAIWorkbenchFinding, getAIWorkbenchFindingLineage, updateAIWorkbenchFindingStatus, type AIWorkbenchFindingLineage, type AIWorkbenchFindingReport, type AIWorkbenchFindingStatus } from '@/lib/api/ai-workbench'
 import { ExplorationGraphView } from '../../ai/workbench/exploration/ExplorationClient'
+import { FindInPage, type FindInPageLabels } from '@/components/FindInPage'
 
 const copy = {
   zh: {
@@ -31,6 +32,7 @@ const copy = {
     summary: '摘要与影响', preconditions: '前置条件', steps: '复现步骤', evidence: '证据 / PoC', remediation: '修复建议', retest: '复测记录', aiRetest: 'AI 复测', retestResult: '复测结论', stillVulnerable: '仍存在风险', fixed: '已修复', inconclusive: '无法确认', noRetestHistory: '尚未记录 AI 复测结果。',
     noRetest: '尚未记录复测结论。', close: '关闭', empty: '尚未记录此项内容。', metadata: '漏洞信息', id: '漏洞 ID', severity: '严重等级', status: '处理状态', type: '漏洞类型', target: '涉及目标', project: '所属项目', conversation: '来源会话', discovered: '发现时间', updated: '更新时间', contents: '本页目录',
     copied: '已复制', copy: '复制', copyFailed: '复制失败', loading: '正在加载漏洞详情', failed: '无法加载漏洞详情', missingId: '链接中缺少漏洞 ID。', retry: '重试', statusSaved: '状态已更新',
+    find: '在页面中查找', findPlaceholder: '查找', findPrevious: '上一个匹配', findNext: '下一个匹配', findClose: '关闭查找', findNoResults: '无结果',
     chainHint: '默认展示证据最完整的一条因果主链；其余相关意图与事实已折叠，需要时展开全部关联。原始工具执行保留在下方。', chainSteps: '主链 {count} 步', chainExpand: '展开全部关联（{count}）', chainCollapse: '只看主链', lineage: '探索链路', noLineage: '尚未记录结构化探索链路，可先查看概览中的原始证据。', legacyLineage: '当前仅有历史记录中的显式关联，未根据时间或标题推断缺失链路。', lineageError: '无法加载探索链路', lineagePartial: '部分上游节点不可用。', facts: '关联事实', executions: '原始工具执行', relationships: '事实关系', noFacts: '尚未关联结构化事实，可先查看概览中的原始证据。', noExecutions: '尚未记录可追溯的执行引用。', source: '来源', open: '查看原始记录', arguments: '调用参数', result: '执行结果', error: '执行错误', unavailable: '部分引用无法读取', limited: '关联链较长，当前展示部分上游事实。', linkHint: '正文中记录的原始内容，按需展开查看。', unknown: '未记录', noImpact: '尚未记录影响说明，请查阅下方复现步骤与证据。',
   },
   en: {
@@ -38,6 +40,7 @@ const copy = {
     summary: 'Summary & impact', preconditions: 'Preconditions', steps: 'Reproduction', evidence: 'Evidence / PoC', remediation: 'Remediation', retest: 'Retest notes', aiRetest: 'AI retest', retestResult: 'Retest result', stillVulnerable: 'Still vulnerable', fixed: 'Fixed', inconclusive: 'Inconclusive', noRetestHistory: 'No AI retest result recorded.',
     noRetest: 'No retest conclusion recorded.', close: 'Close', empty: 'No content recorded.', metadata: 'Finding information', id: 'Finding ID', severity: 'Severity', status: 'Status', type: 'Vulnerability type', target: 'Target', project: 'Project', conversation: 'Source conversation', discovered: 'Discovered', updated: 'Updated', contents: 'On this page',
     copied: 'Copied', copy: 'Copy', copyFailed: 'Copy failed', loading: 'Loading finding details', failed: 'Unable to load finding', missingId: 'The link has no finding ID.', retry: 'Retry', statusSaved: 'Status updated',
+    find: 'Find in page', findPlaceholder: 'Find', findPrevious: 'Previous match', findNext: 'Next match', findClose: 'Close find', findNoResults: 'No results',
     chainHint: 'The default view is the single causal chain with the richest recorded evidence; other related intents and facts stay folded. Original tool executions remain below.', chainSteps: 'Chain · {count} steps', chainExpand: 'Show related records ({count})', chainCollapse: 'Back to chain', lineage: 'Exploration lineage', noLineage: 'No structured exploration lineage is recorded. See the original evidence in Overview.', legacyLineage: 'Only explicit legacy references are shown; missing links are never inferred from time or titles.', lineageError: 'Unable to load exploration lineage', lineagePartial: 'Some upstream nodes are unavailable.', facts: 'Linked facts', executions: 'Original tool executions', relationships: 'Fact relationships', noFacts: 'No structured facts linked. See the original evidence in Overview.', noExecutions: 'No traceable execution references recorded.', source: 'Source', open: 'View original record', arguments: 'Arguments', result: 'Result', error: 'Execution error', unavailable: 'Some references are unavailable', limited: 'This is a partial view of a long upstream chain.', linkHint: 'Original recorded content. Expand to inspect.', unknown: 'Not recorded', noImpact: 'No impact statement recorded. See reproduction and evidence below.',
   },
 }
@@ -81,6 +84,9 @@ function FindingDetailContent({ id, back }: { id: string; back: string }) {
   const router = useRouter()
   const labels = getFindingLabels(t.vulnerabilityManagement)
   const l = copy[language]
+  const findLabels = useMemo<FindInPageLabels>(() => ({
+    label: l.find, placeholder: l.findPlaceholder, previous: l.findPrevious, next: l.findNext, close: l.findClose, noResults: l.findNoResults,
+  }), [l])
   const [data, setData] = useState<AIWorkbenchFindingReport | null>(null)
   const canonicalID = data?.view.id || id
   const [loading, setLoading] = useState(Boolean(id))
@@ -159,6 +165,7 @@ function FindingDetailContent({ id, back }: { id: string; back: string }) {
   const status = f ? normalizedStatus(f.status) : 'open'
   const sections = ['summary', 'preconditions', 'steps', 'evidence', 'remediation', 'retest'] as const
   return <div ref={pageRef} className="min-h-full bg-background text-foreground">
+    <FindInPage containerRef={pageRef} labels={findLabels} />
     <header className="border-b border-border bg-background px-5 py-5 lg:px-8">
       <div className="flex flex-wrap items-center gap-3">
         <Button asChild variant="ghost" size="sm" className="-ml-2 gap-1.5"><Link href={back}><ArrowLeft className="h-4 w-4" />{l.back}</Link></Button>
