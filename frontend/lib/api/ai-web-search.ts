@@ -1,6 +1,8 @@
 import { fetchWithAuth } from '@/lib/api'
 
 export type AIWebSearchBackend =
+  | 'cleversee'
+  | 'searxng'
   | 'ddgs'
   | 'brave-free'
   | 'tavily'
@@ -8,10 +10,21 @@ export type AIWebSearchBackend =
   | 'deepseek-search'
   | 'qwen-search'
 
-export interface AIWebSearchSettings {
+export interface AIWebSearchOptions {
   enabled: boolean
   backend: AIWebSearchBackend
   proxy: string
+  fallbackEnabled: boolean
+  fallback: AIWebSearchBackend
+  independent: boolean
+  deepSeekBaseUrl: string
+  cleverSeeEngine: string
+  searxngBaseUrl: string
+}
+
+export interface AIWebSearchSettings extends AIWebSearchOptions {
+  deepSeekKeySet: boolean
+  cleverSeeKeySet: boolean
   braveKeySet: boolean
   tavilyKeySet: boolean
 }
@@ -23,17 +36,9 @@ export interface AIWebSearchResult {
   position: number
 }
 
-export interface AIWebSearchUpdate {
-  enabled: boolean
-  backend: AIWebSearchBackend
-  proxy: string
-  braveApiKey?: string
-  tavilyApiKey?: string
-}
-
-export interface AIWebSearchTest {
-  backend: AIWebSearchBackend
-  proxy: string
+export interface AIWebSearchUpdate extends AIWebSearchOptions {
+  deepSeekApiKey?: string
+  cleverSeeApiKey?: string
   braveApiKey?: string
   tavilyApiKey?: string
 }
@@ -58,7 +63,7 @@ export async function saveAIWebSearchSettings(input: AIWebSearchUpdate): Promise
   }))
 }
 
-export async function testAIWebSearch(input: AIWebSearchTest): Promise<AIWebSearchResult[]> {
+export async function testAIWebSearch(input: AIWebSearchUpdate): Promise<AIWebSearchResult[]> {
   return readPayload<AIWebSearchResult[]>(await fetchWithAuth('/api/v1/config/ai/web-search/test', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

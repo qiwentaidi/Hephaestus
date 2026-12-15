@@ -425,4 +425,4 @@ replace github.com/projectdiscovery/nuclei/v3 v3.8.0 => ./lib/nuclei
 
 replace github.com/projectdiscovery/gozero => github.com/qiwentaidi/gozero v0.0.1-hephaestus
 
-replace github.com/Autumn-27/norma => github.com/qiwentaidi/Norma v0.7.0
+replace github.com/Autumn-27/norma => github.com/qiwentaidi/Norma v0.8.0

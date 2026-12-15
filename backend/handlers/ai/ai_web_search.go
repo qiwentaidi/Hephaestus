@@ -8,21 +8,6 @@ import (
 	"hephaestus-backend/lib/pentest/taskengine"
 )
 
-type webSearchUpdatePayload struct {
-	Enabled      *bool   `json:"enabled"`
-	Backend      string  `json:"backend"`
-	Proxy        string  `json:"proxy"`
-	BraveAPIKey  *string `json:"braveApiKey"`
-	TavilyAPIKey *string `json:"tavilyApiKey"`
-}
-
-type webSearchTestPayload struct {
-	Backend      string  `json:"backend"`
-	Proxy        string  `json:"proxy"`
-	BraveAPIKey  *string `json:"braveApiKey"`
-	TavilyAPIKey *string `json:"tavilyApiKey"`
-}
-
 func GetAIWebSearchSettingsHandler(c *gin.Context) {
 	runtime, err := taskengine.Get(c.Request.Context())
 	if err != nil {
@@ -33,7 +18,7 @@ func GetAIWebSearchSettingsHandler(c *gin.Context) {
 }
 
 func UpdateAIWebSearchSettingsHandler(c *gin.Context) {
-	var payload webSearchUpdatePayload
+	var payload taskengine.SearchInput
 	if err := c.ShouldBindJSON(&payload); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "无效的请求参数: " + err.Error()})
 		return
@@ -47,7 +32,7 @@ func UpdateAIWebSearchSettingsHandler(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
 		return
 	}
-	if err := runtime.Engine.UpdateWebSearchSettings(*payload.Enabled, payload.Backend, payload.Proxy, payload.BraveAPIKey, payload.TavilyAPIKey); err != nil {
+	if err := runtime.Engine.UpdateWebSearchSettings(payload); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
 		return
 	}
@@ -55,7 +40,7 @@ func UpdateAIWebSearchSettingsHandler(c *gin.Context) {
 }
 
 func TestAIWebSearchHandler(c *gin.Context) {
-	var payload webSearchTestPayload
+	var payload taskengine.SearchInput
 	if err := c.ShouldBindJSON(&payload); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "无效的请求参数: " + err.Error()})
 		return
@@ -65,7 +50,7 @@ func TestAIWebSearchHandler(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
 		return
 	}
-	results, err := runtime.Engine.TestWebSearch(c.Request.Context(), payload.Backend, payload.Proxy, payload.BraveAPIKey, payload.TavilyAPIKey)
+	results, err := runtime.Engine.TestWebSearch(c.Request.Context(), payload)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
 		return

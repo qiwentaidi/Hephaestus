@@ -1,20 +1,13 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Info, Loader2, Search } from 'lucide-react'
+import { Check, ChevronRight, Loader2, Network, Play, Search } from 'lucide-react'
 
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PasswordInput } from '@/components/ui/password-input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import {
   getAIWebSearchSettings,
@@ -26,241 +19,365 @@ import {
 import { useI18n } from '@/lib/i18n'
 import toast from '@/lib/toast'
 
-const BACKENDS: AIWebSearchBackend[] = [
-  // Retrieval backends first: deepseek-search is a plain HTTP Search API (no model
-  // turn per search) and returns summaries, so it is the recommended source when
-  // the active LLM profile is DeepSeek.
+const sources = [
   'deepseek-search',
+  'cleversee',
+  'searxng',
   'ddgs',
   'brave-free',
   'tavily',
   'deepseek',
   'qwen-search',
-]
+] as const
+const keys = {
+  'deepseek-search': ['deepSeekApiKey', 'deepSeekKeySet'],
+  cleversee: ['cleverSeeApiKey', 'cleverSeeKeySet'],
+  'brave-free': ['braveApiKey', 'braveKeySet'],
+  tavily: ['tavilyApiKey', 'tavilyKeySet'],
+} as const
 
-// Backends that borrow the active LLM profile's credentials instead of their own key.
-const PROFILE_BACKENDS = new Set<AIWebSearchBackend>(['deepseek', 'deepseek-search', 'qwen-search'])
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+type Draft = AIWebSearchSettings & Partial<Record<(typeof keys)[keyof typeof keys][0], string>>
+function credential(source: AIWebSearchBackend, s: Draft) {
+  if (source === 'deepseek-search' && !s.independent) return
+  if (source in keys) return keys[source as keyof typeof keys]
 }
 
 export function AIWebSearchCard() {
-  const { t } = useI18n()
-  const [settings, setSettings] = useState<AIWebSearchSettings>({
-    enabled: false,
-    backend: 'ddgs',
-    proxy: '',
-    braveKeySet: false,
-    tavilyKeySet: false,
-  })
-  const [loading, setLoading] = useState(true)
+  const {
+    t: { aiConfig: t },
+  } = useI18n()
+  const [saved, setSaved] = useState<Draft>()
+  const [draft, setDraft] = useState<Draft>()
   const [saving, setSaving] = useState(false)
-  const [testing, setTesting] = useState(false)
-  const [braveKey, setBraveKey] = useState('')
-  const [tavilyKey, setTavilyKey] = useState('')
+  const [testing, setTesting] = useState<AIWebSearchBackend>()
+  const [failed, setFailed] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [editing, setEditing] = useState(false)
 
   useEffect(() => {
     let cancelled = false
-    void getAIWebSearchSettings()
-      .then((next) => {
-        if (!cancelled) setSettings(next)
+    getAIWebSearchSettings()
+      .then((data) => {
+        if (!cancelled) {
+          setSaved(data)
+          setDraft(data)
+        }
       })
       .catch((error) => {
-        if (!cancelled) toast.error(`${t.aiConfig.webSearchLoadFailed}: ${errorMessage(error)}`)
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
+        if (!cancelled) {
+          setLoadFailed(true)
+          toast.error(t.webSearchLoadFailed + ' ' + String(error))
+        }
       })
     return () => {
       cancelled = true
     }
-  }, [t.aiConfig.webSearchLoadFailed])
+  }, [t.webSearchLoadFailed])
 
-  const backendLabel = (backend: AIWebSearchBackend) => {
-    switch (backend) {
-      case 'brave-free':
-        return t.aiConfig.webSearchBackendBrave
-      case 'tavily':
-        return t.aiConfig.webSearchBackendTavily
-      case 'deepseek':
-        return t.aiConfig.webSearchBackendDeepSeek
-      case 'deepseek-search':
-        return t.aiConfig.webSearchBackendDeepSeekSearch
-      case 'qwen-search':
-        return t.aiConfig.webSearchBackendQwenSearch
-      default:
-        return t.aiConfig.webSearchBackendDDGS
-    }
+  const rekey = !!saved?.deepSeekKeySet && draft?.deepSeekBaseUrl !== saved.deepSeekBaseUrl
+  function ready(source: AIWebSearchBackend, data: Draft) {
+    if (source === 'searxng') return !!data.searxngBaseUrl.trim()
+    const pair = credential(source, data)
+    return !pair || data[pair[1]] || !!data[pair[0]]?.trim()
   }
+  const dirty = saved !== draft
+  const incomplete =
+    draft &&
+    ((rekey && !draft.deepSeekApiKey?.trim()) ||
+      (draft.enabled &&
+        (!ready(draft.backend, draft) || (draft.fallbackEnabled && !ready(draft.fallback, draft)))))
 
-  const update = (next: Partial<AIWebSearchSettings>) => {
-    setSettings((current) => ({ ...current, ...next }))
+  useEffect(() => {
+    if (!draft || !dirty || saving || failed || incomplete || editing) return
+    const timer = setTimeout(() => {
+      setSaving(true)
+      saveAIWebSearchSettings(draft)
+        .then((data) => {
+          setSaved(data)
+          setDraft((current) => {
+            if (!current || current === draft) return data
+            const next = { ...current }
+            for (const [field, flag] of Object.values(keys)) {
+              next[flag] = data[flag]
+              if (next[field] === draft[field]) delete next[field]
+            }
+            return next
+          })
+        })
+        .catch((error) => {
+          setFailed(true)
+          toast.error(t.webSearchSaveFailed + ' ' + String(error))
+        })
+        .finally(() => setSaving(false))
+    }, 120)
+    return () => clearTimeout(timer)
+  }, [draft, dirty, saving, failed, incomplete, editing, t.webSearchSaveFailed])
+
+  if (!draft)
+    return (
+      <div className="p-4 text-sm">
+        {loadFailed ? t.webSearchLoadFailed : <Loader2 className="size-4 animate-spin" />}
+      </div>
+    )
+  const s = draft
+  const labels = {
+    'deepseek-search': 'DeepSeek Search',
+    cleversee: t.webSearchAli,
+    searxng: 'SearXNG',
+    ddgs: 'DuckDuckGo',
+    'brave-free': 'Brave',
+    tavily: 'Tavily',
+    deepseek: t.webSearchLegacy,
+    'qwen-search': t.webSearchQwen,
   }
-
-  // 开关、来源、代理与 Key 都直接落盘，不再提供单独的保存按钮。
-  const persistSettings = async (next: AIWebSearchSettings) => {
-    // Brave/Tavily 必须先有 Key，否则后端会直接拒绝；先留在本地状态，等 Key 填好再落盘。
-    const missingKey =
-      (next.backend === 'brave-free' && !next.braveKeySet && !braveKey.trim()) ||
-      (next.backend === 'tavily' && !next.tavilyKeySet && !tavilyKey.trim())
-    if (missingKey) return
-
-    setSaving(true)
+  function change(patch: Partial<Draft>) {
+    setFailed(false)
+    setDraft((current) => {
+      if (!current) return current
+      const next = { ...current, ...patch }
+      if (
+        next.backend !== 'deepseek-search' &&
+        (!next.fallbackEnabled || next.fallback !== 'deepseek-search') &&
+        rekey
+      ) {
+        next.deepSeekBaseUrl = saved!.deepSeekBaseUrl
+        next.deepSeekApiKey = undefined
+      }
+      return next
+    })
+  }
+  async function test(backend: AIWebSearchBackend) {
+    setTesting(backend)
     try {
-      const saved = await saveAIWebSearchSettings({
-        enabled: next.enabled,
-        backend: next.backend,
-        proxy: next.proxy,
-        braveApiKey: braveKey.trim() || undefined,
-        tavilyApiKey: tavilyKey.trim() || undefined,
-      })
-      setSettings(saved)
-      setBraveKey('')
-      setTavilyKey('')
+      const results = await testAIWebSearch({ ...s, backend })
+      toast.success(t.webSearchTestSuccess.replace('{count}', String(results.length)))
     } catch (error) {
-      toast.error(`${t.aiConfig.webSearchSaveFailed}: ${errorMessage(error)}`)
+      toast.error(t.webSearchTestFailed + ' ' + String(error))
     } finally {
-      setSaving(false)
+      setTesting(undefined)
     }
   }
-
-  const updateAndSave = (next: Partial<AIWebSearchSettings>) => {
-    const merged = { ...settings, ...next }
-    setSettings(merged)
-    void persistSettings(merged)
+  const edit = {
+    onFocus: () => setEditing(true),
+    onBlur: () => setEditing(false),
+    onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => {
+      if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur()
+    },
   }
-
-  const test = async () => {
-    setTesting(true)
-    try {
-      const results = await testAIWebSearch({
-        backend: settings.backend,
-        proxy: settings.proxy,
-        braveApiKey: braveKey.trim() || undefined,
-        tavilyApiKey: tavilyKey.trim() || undefined,
-      })
-      toast.success(t.aiConfig.webSearchTestSuccess.replace('{count}', String(results.length)))
-    } catch (error) {
-      toast.error(`${t.aiConfig.webSearchTestFailed}: ${errorMessage(error)}`)
-    } finally {
-      setTesting(false)
-    }
-  }
-
-  return (
-    <div className="rounded-md border bg-card p-4 shadow-sm">
-      <div className="mb-3 flex items-center justify-between gap-3 border-b pb-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <Search className="h-4 w-4 shrink-0 text-primary/70" />
-          <h3 className="truncate text-sm font-semibold">{t.aiConfig.webSearchTitle}</h3>
+  function fields(backup: boolean) {
+    const source = backup ? s.fallback : s.backend
+    const title = backup ? t.webSearchFallback : t.webSearchPrimary
+    const pair = credential(source, s)
+    const probe = (
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="shrink-0 gap-1.5"
+        disabled={
+          !!testing || !ready(source, s) || (source === 'deepseek-search' && rekey && !s.deepSeekApiKey)
+        }
+        aria-label={title + ' · ' + t.webSearchTest}
+        onClick={() => test(source)}
+      >
+        {testing === source ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
+        {t.webSearchTest}
+      </Button>
+    )
+    return (
+      <section className="grid min-w-0 gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="text-sm font-semibold">{title}</h4>
+          {backup ? (
+            <Switch
+              checked={s.fallbackEnabled}
+              aria-label={title}
+              onCheckedChange={(fallbackEnabled) =>
+                change({
+                  fallbackEnabled,
+                  fallback:
+                    s.fallback && s.fallback !== s.backend
+                      ? s.fallback
+                      : s.backend === 'cleversee'
+                        ? 'deepseek-search'
+                        : 'cleversee',
+                })
+              }
+            />
+          ) : (
+            probe
+          )}
         </div>
+        {backup && s.fallbackEnabled && (
+          <p className="-mt-2 text-xs text-muted-foreground">{t.webSearchFallbackHint}</p>
+        )}
+        {(!backup || s.fallbackEnabled) && (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <Select
+                value={source}
+                onValueChange={(v: AIWebSearchBackend) =>
+                  change(
+                    backup
+                      ? { fallback: v }
+                      : { backend: v, fallback: v === s.fallback ? s.backend : s.fallback },
+                  )
+                }
+              >
+                <SelectTrigger aria-label={title} className="h-9 min-w-0 flex-[2_1_10rem]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {sources
+                    .filter((v) => !backup || v !== s.backend)
+                    .map((v) => (
+                      <SelectItem key={v} value={v}>
+                        {labels[v]}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+              {source === 'cleversee' && (
+                <Select
+                  value={s.cleverSeeEngine}
+                  onValueChange={(cleverSeeEngine) => change({ cleverSeeEngine })}
+                >
+                  <SelectTrigger aria-label={t.webSearchEdition} className="h-9 flex-[1_1_8rem]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="CNLiteBasic">{t.webSearchLite}</SelectItem>
+                    <SelectItem value="CNAuto">{t.webSearchAuto}</SelectItem>
+                    <SelectItem value="GlobalAdvanced">{t.webSearchGlobal}</SelectItem>
+                  </SelectContent>
+                </Select>
+              )}
+              {backup && !pair && probe}
+            </div>
+            {source === 'deepseek-search' && (
+              <div className="flex flex-wrap gap-4 text-xs">
+                {[true, false].map((value) => (
+                  <label key={String(value)} className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="radio"
+                      name="search-credential"
+                      className="accent-primary"
+                      checked={s.independent === value}
+                      onChange={() =>
+                        change({
+                          independent: value,
+                          ...(!value && rekey
+                            ? { deepSeekBaseUrl: saved?.deepSeekBaseUrl, deepSeekApiKey: undefined }
+                            : {}),
+                        })
+                      }
+                    />
+                    {value ? t.webSearchIndependent : t.webSearchReuse}
+                  </label>
+                ))}
+              </div>
+            )}
+            {(source === 'searxng' || (source === 'deepseek-search' && s.independent)) && (
+              <div className="grid gap-1.5">
+                <Label htmlFor={source + '-url'} className="text-xs">
+                  Base URL
+                </Label>
+                {source === 'searxng' ? (
+                  <Input
+                    {...edit}
+                    id={source + '-url'}
+                    value={s.searxngBaseUrl}
+                    placeholder="https://search.example.com"
+                    onChange={(e) => change({ searxngBaseUrl: e.target.value })}
+                  />
+                ) : (
+                  <Input
+                    {...edit}
+                    id={source + '-url'}
+                    value={s.deepSeekBaseUrl}
+                    placeholder="https://api.deepseek.com"
+                    onChange={(e) => change({ deepSeekBaseUrl: e.target.value, deepSeekApiKey: undefined })}
+                  />
+                )}
+                {source === 'searxng' && (
+                  <span className="text-xs text-muted-foreground">{t.webSearchJSON}</span>
+                )}
+              </div>
+            )}
+            {pair && (
+              <div className="grid gap-1.5">
+                <Label htmlFor={source + '-key'} className="text-xs">
+                  API Key
+                </Label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <PasswordInput
+                    {...edit}
+                    key={source}
+                    id={source + '-key'}
+                    className="min-w-0 flex-[1_1_13rem]"
+                    autoComplete="new-password"
+                    value={s[pair[0]] ?? ''}
+                    placeholder={
+                      source === 'deepseek-search' && rekey
+                        ? t.webSearchRekey
+                        : s[pair[1]]
+                          ? t.webSearchMask
+                          : t.webSearchKeyRequired
+                    }
+                    onChange={(e) => change({ [pair[0]]: e.target.value || undefined })}
+                  />
+                  {backup && probe}
+                </div>
+              </div>
+            )}
+            {(source === 'deepseek' || source === 'qwen-search') && (
+              <p className="text-xs text-muted-foreground">{t.webSearchReuse}</p>
+            )}
+          </>
+        )}
+      </section>
+    )
+  }
+  return (
+    <div className="grid min-w-0 gap-4 rounded-md border bg-card p-4 shadow-sm">
+      <div className="flex items-center gap-2 border-b pb-3">
+        <Search className="size-4 text-primary" />
+        <h3 className="flex-1 text-sm font-semibold">{t.webSearchTitle}</h3>
+        <span className="flex items-center gap-1 text-xs text-muted-foreground" aria-live="polite">
+          {!dirty && <Check className="size-3.5" />}
+          {saving ? t.webSearchSaving : dirty ? t.webSearchPending : t.webSearchDone}
+        </span>
+        {failed && (
+          <Button variant="outline" size="sm" onClick={() => setFailed(false)}>
+            {t.webSearchSave}
+          </Button>
+        )}
         <Switch
-          aria-label={t.aiConfig.webSearchTitle}
-          checked={settings.enabled}
-          disabled={loading || saving}
-          onCheckedChange={(enabled) => updateAndSave({ enabled })}
+          aria-label={t.webSearchTitle}
+          checked={s.enabled}
+          onCheckedChange={(enabled) => change({ enabled })}
         />
       </div>
-
-      <Alert className="mb-4 border-border/70 bg-muted/30 py-2.5">
-        <Info className="h-4 w-4 text-primary/70" />
-        <AlertDescription className="text-xs leading-relaxed">
-          {t.aiConfig.webSearchDescription}
-        </AlertDescription>
-      </Alert>
-
-      <div className="grid gap-4">
-        <div className="grid gap-1.5">
-          <Label className="text-xs">{t.aiConfig.webSearchSource}</Label>
-          <Select
-            value={settings.backend}
-            disabled={loading || saving}
-            onValueChange={(value: AIWebSearchBackend) => updateAndSave({ backend: value })}
-          >
-            <SelectTrigger className="h-9">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {BACKENDS.map((backend) => (
-                <SelectItem key={backend} value={backend}>
-                  {backendLabel(backend)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-
-          </Select>
-        </div>
-
-        {PROFILE_BACKENDS.has(settings.backend) ? (
-          <p className="text-xs text-muted-foreground">{t.aiConfig.webSearchProfileBackendHint}</p>
-        ) : null}
-
-        {settings.backend === 'brave-free' ? (
-          <div className="grid gap-1.5">
-            <Label htmlFor="ai-web-search-brave-key" className="text-xs">
-              {t.aiConfig.webSearchBraveKey}
-            </Label>
-            <PasswordInput
-              id="ai-web-search-brave-key"
-              className="h-9"
-              value={braveKey}
-              disabled={loading || saving}
-              placeholder={settings.braveKeySet ? t.aiConfig.webSearchKeyConfigured : t.aiConfig.webSearchKeyRequired}
-              onChange={(event) => setBraveKey(event.target.value)}
-              onBlur={() => void persistSettings(settings)}
-            />
-          </div>
-        ) : null}
-
-        {settings.backend === 'tavily' ? (
-          <div className="grid gap-1.5">
-            <Label htmlFor="ai-web-search-tavily-key" className="text-xs">
-              {t.aiConfig.webSearchTavilyKey}
-            </Label>
-            <PasswordInput
-              id="ai-web-search-tavily-key"
-              className="h-9"
-              value={tavilyKey}
-              disabled={loading || saving}
-              placeholder={settings.tavilyKeySet ? t.aiConfig.webSearchKeyConfigured : t.aiConfig.webSearchKeyRequired}
-              onChange={(event) => setTavilyKey(event.target.value)}
-              onBlur={() => void persistSettings(settings)}
-            />
-          </div>
-        ) : null}
-
-        <div className="grid gap-1.5">
-          <Label htmlFor="ai-web-search-proxy" className="text-xs">
-            {t.aiConfig.webSearchProxy}
-          </Label>
-          <Input
-            id="ai-web-search-proxy"
-            className="h-9 font-mono text-xs"
-            value={settings.proxy}
-            disabled={loading || saving}
-            placeholder={t.aiConfig.webSearchProxyPlaceholder}
-            onChange={(event) => update({ proxy: event.target.value })}
-            onBlur={() => void persistSettings(settings)}
-          />
-          <p className="text-[11px] leading-relaxed text-muted-foreground">{t.aiConfig.webSearchProxyHint}</p>
-        </div>
-
-        <p className="text-[11px] leading-relaxed text-muted-foreground">
-          {settings.enabled ? t.aiConfig.webSearchTotalEnabled : t.aiConfig.webSearchTotalDisabled}
-        </p>
-
-        <p className="text-[11px] leading-relaxed text-muted-foreground">
-          {t.aiConfig.webSearchAutoSaveHint}
-        </p>
-
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button type="button" size="sm" variant="outline" className="h-8" onClick={() => void test()} disabled={loading || saving || testing}>
-            {testing ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
-            {testing ? t.aiConfig.webSearchTesting : t.aiConfig.webSearchTest}
-          </Button>
-        </div>
-      </div>
+      {fields(false)}
+      <div className="border-t pt-4">{fields(true)}</div>
+      <details className="group min-w-0 border-t pt-4">
+        <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium">
+          <Network className="size-4 text-muted-foreground" />
+          {t.webSearchEgress}
+          <span className="ml-auto truncate text-xs text-muted-foreground">
+            {s.proxy ? s.proxy.replace(/^.*@/, '') : t.webSearchDirect}
+          </span>
+          <ChevronRight className="size-4 shrink-0 group-open:rotate-90" />
+        </summary>
+        <Input
+          {...edit}
+          aria-label={t.webSearchEgress}
+          className="mt-3"
+          value={s.proxy}
+          placeholder={t.webSearchProxyPlaceholder}
+          onChange={(e) => change({ proxy: e.target.value })}
+        />
+      </details>
     </div>
   )
 }
