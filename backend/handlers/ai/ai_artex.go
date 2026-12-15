@@ -231,6 +231,10 @@ func artexFallbackProfiles() ([]artexdb.LLMProfile, bool, error) {
 		}
 		profile, err := artexProfile(providerID, "")
 		if err != nil {
+			// A selected channel that is disabled or missing its key cannot be
+			// used. Skipping is intentional, but it silently shortens the task's
+			// backup chain, so say which one and why.
+			log.Printf("[orchestration] 备用渠道 %s 当前不可用，已跳过: %v", providerID, err)
 			continue
 		}
 		profile.Name += " fallback"
