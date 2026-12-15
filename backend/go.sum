@@ -889,6 +889,8 @@ github.com/qiwentaidi/fingers v0.3.1 h1:NLp/T8QCty25CDKJSi28jTkJieohM6aLeCs4WDqu
 github.com/qiwentaidi/fingers v0.3.1/go.mod h1:ISQ15hyu5/RXr7awDy96vD1+35Xali5aAZwFSfBl8KY=
 github.com/qiwentaidi/gonmap v0.1.6 h1:IQt0kEB+GpDPyWNdtUBDe/EcxTFkMDMYHfW/m2J06+Y=
 github.com/qiwentaidi/gonmap v0.1.6/go.mod h1:bMhp5I58FwK1TcjZD/44bTl+79mI2VND4xOX2C0CPDY=
+github.com/qiwentaidi/gonmap v0.1.7 h1:+UHd6G3iYU7R0E2zA3sq+o6fMx+RgkPcCSDfM/H6vws=
+github.com/qiwentaidi/gonmap v0.1.7/go.mod h1:bMhp5I58FwK1TcjZD/44bTl+79mI2VND4xOX2C0CPDY=
 github.com/qiwentaidi/gozero v0.0.1-hephaestus h1:c+Im6ZuIcznVpjeNUnvlJpDpwzarK2pnA6nKWBAP55U=
 github.com/qiwentaidi/gozero v0.0.1-hephaestus/go.mod h1:9lmGPBDGZVANzCGjQg+V32n8Y3Cgjo/4kT0E88lsVTI=
 github.com/qiwentaidi/telnet v0.0.2 h1:Pu0pYiaRLMGy+7zUi6OPOuGxR3OMdOqioNYXtEPCRKg=

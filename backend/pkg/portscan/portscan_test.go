@@ -11,6 +11,7 @@ import (
 
 	"hephaestus-backend/pkg/synpriv"
 	"hephaestus-backend/pkg/taskstate"
+	"hephaestus-backend/pkg/types"
 
 	gonmap "github.com/qiwentaidi/gonmap/lib"
 )
@@ -30,6 +31,61 @@ func TestSYNDiscoveryWithoutAuthorizationFailsWithoutConnectFallback(t *testing.
 	if !strings.Contains(err.Error(), "重新授权 SYN") {
 		t.Fatalf("expected actionable authorization error, got %v", err)
 	}
+}
+
+func TestTcpScanAppliesDefaultVersionIntensity(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				_ = c.SetDeadline(time.Now().Add(100 * time.Millisecond))
+				buf := make([]byte, 64)
+				n, _ := c.Read(buf)
+				if string(buf[:n]) == "JDWP-Handshake" {
+					_, _ = c.Write([]byte("JDWP-Handshake"))
+				}
+			}(conn)
+		}
+	}()
+
+	port := listener.Addr().(*net.TCPAddr).Port
+	addresses := make(chan Address, 1)
+	addresses <- Address{IP: "127.0.0.1", Port: port, Protocol: gonmap.ScanProtocolTCP}
+	close(addresses)
+
+	results := make(chan *types.PortInfo, 8)
+	err = TcpScanWithDiscovery(context.Background(), "version-intensity", addresses, 1, 1, "", 0,
+		TCPDiscoveryConfig{Mode: gonmap.PortDiscoveryModeConnect},
+		func(result *types.PortInfo) {
+			if result != nil {
+				results <- result
+			}
+		}, nil)
+	if err != nil {
+		t.Fatalf("port scan failed: %v", err)
+	}
+	close(results)
+
+	for result := range results {
+		if result.Port != port {
+			continue
+		}
+		if result.Protocol != "jdwp" {
+			t.Fatalf("expected default version intensity to identify jdwp on port %d, got %#v", port, result)
+		}
+		return
+	}
+	t.Fatalf("port %d was not reported", port)
 }
 
 func TestSYNHelperFailureDoesNotFallBackToConnect(t *testing.T) {

@@ -88,10 +88,7 @@ func TcpScanWithDiscovery(ctx context.Context, taskId string, addresses <-chan A
 		ctx = context.WithValue(ctx, synTaskIDKey{}, taskId)
 	}
 
-	scanner := gonmap.New(&gonmap.Options{
-		Timeout:  time.Second * time.Duration(timeout),
-		ProxyURL: proxyURL,
-	})
+	scanner := newPortScanScanner(timeout, proxyURL)
 	groups := collectAddressGroups(ctx, addresses)
 	prioritizeAddressGroups(groups, discoveryConfig.HostOrder)
 	if discoveryConfig.normalized().Mode == gonmap.PortDiscoveryModeSYN && contextError(ctx) != nil {
@@ -104,6 +101,17 @@ func TcpScanWithDiscovery(ctx context.Context, taskId string, addresses <-chan A
 		return contextError(ctx)
 	}
 	return err
+}
+
+func newPortScanScanner(timeout int, proxyURL string) *gonmap.SDK {
+	return gonmap.New(&gonmap.Options{
+		Timeout:  time.Second * time.Duration(timeout),
+		ProxyURL: proxyURL,
+		// Match nmap -sV's default probe intensity. The SDK applies this to
+		// every scan and to BatchScanOptions.FingerprintOptions because zero
+		// fields there do not override the SDK default.
+		VersionIntensity: gonmap.DefaultVersionIntensity,
+	})
 }
 
 type Address struct {
