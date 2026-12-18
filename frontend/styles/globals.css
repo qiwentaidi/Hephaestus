@@ -237,41 +237,6 @@ html.light,
   --warning-foreground: #1c2024;
   --error: #e5484d;
   --error-foreground: #ffffff;
-  --tone-blue: #0b6bcb;
-  --tone-blue-soft: #edf6ff;
-  --tone-blue-border: #b6dbff;
-  --tone-blue-icon-bg: rgb(11 107 203 / 0.12);
-  --tone-blue-icon-border: transparent;
-  --tone-green: #18794e;
-  --tone-green-soft: #e9f9ee;
-  --tone-green-border: #b7dfc4;
-  --tone-green-icon-bg: rgb(24 121 78 / 0.12);
-  --tone-green-icon-border: transparent;
-  --tone-purple: #6e56cf;
-  --tone-purple-soft: #f4f0fe;
-  --tone-purple-border: #d5c8ff;
-  --tone-purple-icon-bg: rgb(110 86 207 / 0.12);
-  --tone-purple-icon-border: transparent;
-  --tone-amber: #946800;
-  --tone-amber-soft: #fff7e6;
-  --tone-amber-border: #f3d673;
-  --tone-amber-icon-bg: rgb(148 104 0 / 0.12);
-  --tone-amber-icon-border: transparent;
-  --tone-orange: #b35900;
-  --tone-orange-soft: #fff1e7;
-  --tone-orange-border: #ffcf9b;
-  --tone-orange-icon-bg: rgb(179 89 0 / 0.12);
-  --tone-orange-icon-border: transparent;
-  --tone-red: #cd2b31;
-  --tone-red-soft: #fff0ee;
-  --tone-red-border: #f5c2c7;
-  --tone-red-icon-bg: rgb(205 43 49 / 0.12);
-  --tone-red-icon-border: transparent;
-  --tone-slate: #5c6670;
-  --tone-slate-soft: #f3f4f6;
-  --tone-slate-border: #d7dce2;
-  --tone-slate-icon-bg: rgb(92 102 112 / 0.1);
-  --tone-slate-icon-border: transparent;
 }
 
 /* Glass：浅色玻璃主题，使用冷光背景 + 半透明界面层 */
@@ -324,41 +289,6 @@ html.glass, .glass {
   --warning-foreground: #1f2937;
   --error: #e5484d;
   --error-foreground: #ffffff;
-  --tone-blue: #1e5bc2;
-  --tone-blue-soft: rgb(40 104 216 / 0.12);
-  --tone-blue-border: rgb(40 104 216 / 0.26);
-  --tone-blue-icon-bg: rgb(40 104 216 / 0.14);
-  --tone-blue-icon-border: transparent;
-  --tone-green: #18794e;
-  --tone-green-soft: rgb(32 160 107 / 0.12);
-  --tone-green-border: rgb(32 160 107 / 0.24);
-  --tone-green-icon-bg: rgb(32 160 107 / 0.14);
-  --tone-green-icon-border: transparent;
-  --tone-purple: #1d70d6;
-  --tone-purple-soft: rgb(29 112 214 / 0.12);
-  --tone-purple-border: rgb(29 112 214 / 0.22);
-  --tone-purple-icon-bg: rgb(29 112 214 / 0.14);
-  --tone-purple-icon-border: transparent;
-  --tone-amber: #946800;
-  --tone-amber-soft: rgb(245 158 11 / 0.13);
-  --tone-amber-border: rgb(245 158 11 / 0.24);
-  --tone-amber-icon-bg: rgb(245 158 11 / 0.15);
-  --tone-amber-icon-border: transparent;
-  --tone-orange: #b85f00;
-  --tone-orange-soft: rgb(249 115 22 / 0.12);
-  --tone-orange-border: rgb(249 115 22 / 0.22);
-  --tone-orange-icon-bg: rgb(249 115 22 / 0.14);
-  --tone-orange-icon-border: transparent;
-  --tone-red: #cd2b31;
-  --tone-red-soft: rgb(229 72 77 / 0.12);
-  --tone-red-border: rgb(229 72 77 / 0.24);
-  --tone-red-icon-bg: rgb(229 72 77 / 0.14);
-  --tone-red-icon-border: transparent;
-  --tone-slate: #5c6678;
-  --tone-slate-soft: rgb(255 255 255 / 0.3);
-  --tone-slate-border: rgb(255 255 255 / 0.46);
-  --tone-slate-icon-bg: rgb(92 102 120 / 0.1);
-  --tone-slate-icon-border: transparent;
   --glass-container: #ffffff;
   --glass-box-bg: color-mix(in srgb, var(--glass-container) 42%, transparent);
   --glass-box-bg-strong: color-mix(in srgb, var(--glass-container) 68%, transparent);
@@ -452,41 +382,6 @@ html.flame, .flame {
   --warning-foreground: oklch(0.12 0.01 270);
   --error: oklch(0.55 0.25 15);
   --error-foreground: oklch(0.98 0.01 90);
-  --tone-blue: #60a5fa;
-  --tone-blue-soft: rgb(59 130 246 / 0.1);
-  --tone-blue-border: rgb(59 130 246 / 0.2);
-  --tone-blue-icon-bg: rgb(59 130 246 / 0.2);
-  --tone-blue-icon-border: transparent;
-  --tone-green: #34d399;
-  --tone-green-soft: rgb(16 185 129 / 0.1);
-  --tone-green-border: rgb(16 185 129 / 0.2);
-  --tone-green-icon-bg: rgb(16 185 129 / 0.2);
-  --tone-green-icon-border: transparent;
-  --tone-purple: #c084fc;
-  --tone-purple-soft: rgb(168 85 247 / 0.1);
-  --tone-purple-border: rgb(168 85 247 / 0.2);
-  --tone-purple-icon-bg: rgb(168 85 247 / 0.2);
-  --tone-purple-icon-border: transparent;
-  --tone-amber: #fbbf24;
-  --tone-amber-soft: rgb(245 158 11 / 0.1);
-  --tone-amber-border: rgb(245 158 11 / 0.2);
-  --tone-amber-icon-bg: rgb(245 158 11 / 0.2);
-  --tone-amber-icon-border: transparent;
-  --tone-orange: #fb923c;
-  --tone-orange-soft: rgb(249 115 22 / 0.1);
-  --tone-orange-border: rgb(249 115 22 / 0.2);
-  --tone-orange-icon-bg: rgb(249 115 22 / 0.2);
-  --tone-orange-icon-border: transparent;
-  --tone-red: #f87171;
-  --tone-red-soft: rgb(239 68 68 / 0.1);
-  --tone-red-border: rgb(239 68 68 / 0.2);
-  --tone-red-icon-bg: rgb(239 68 68 / 0.2);
-  --tone-red-icon-border: transparent;
-  --tone-slate: #cbd5e1;
-  --tone-slate-soft: rgb(100 116 139 / 0.1);
-  --tone-slate-border: rgb(100 116 139 / 0.2);
-  --tone-slate-icon-bg: rgb(100 116 139 / 0.2);
-  --tone-slate-icon-border: transparent;
 }
 
 /* Paper Ink：纸墨浅色主题 */
@@ -538,41 +433,6 @@ html.paper-ink, .paper-ink {
   --warning-foreground: #1f2937;
   --error: #b42318;
   --error-foreground: #ffffff;
-  --tone-blue: #255f99;
-  --tone-blue-soft: #edf4fb;
-  --tone-blue-border: #b8cfe5;
-  --tone-blue-icon-bg: rgb(37 95 153 / 0.12);
-  --tone-blue-icon-border: transparent;
-  --tone-green: #27573c;
-  --tone-green-soft: #e4f1e7;
-  --tone-green-border: #a8c7b0;
-  --tone-green-icon-bg: rgb(39 87 60 / 0.12);
-  --tone-green-icon-border: transparent;
-  --tone-purple: #7058a3;
-  --tone-purple-soft: #f3effb;
-  --tone-purple-border: #d1c6e8;
-  --tone-purple-icon-bg: rgb(112 88 163 / 0.12);
-  --tone-purple-icon-border: transparent;
-  --tone-amber: #7a5410;
-  --tone-amber-soft: #f9eed6;
-  --tone-amber-border: #dcbc80;
-  --tone-amber-icon-bg: rgb(122 84 16 / 0.12);
-  --tone-amber-icon-border: transparent;
-  --tone-orange: #a85c24;
-  --tone-orange-soft: #faeee7;
-  --tone-orange-border: #e6c3ac;
-  --tone-orange-icon-bg: rgb(168 92 36 / 0.12);
-  --tone-orange-icon-border: transparent;
-  --tone-red: #b6382a;
-  --tone-red-soft: #fbefed;
-  --tone-red-border: #ebc5bf;
-  --tone-red-icon-bg: rgb(182 56 42 / 0.12);
-  --tone-red-icon-border: transparent;
-  --tone-slate: #5e6673;
-  --tone-slate-soft: #f3efe8;
-  --tone-slate-border: #d9d0c4;
-  --tone-slate-icon-bg: rgb(94 102 115 / 0.1);
-  --tone-slate-icon-border: transparent;
   --theme-background-image: url("/theme-backgrounds/qinglan-mountain-light.svg");
   --theme-background-opacity: 1;
 }
@@ -627,41 +487,6 @@ html.qinglan-dark, .qinglan-dark {
   --warning-foreground: #081217;
   --error: #ef8a78;
   --error-foreground: #081217;
-  --tone-blue: #86b6d0;
-  --tone-blue-soft: color-mix(in srgb, var(--tone-blue) 16%, var(--card));
-  --tone-blue-border: color-mix(in srgb, var(--tone-blue) 40%, var(--border));
-  --tone-blue-icon-bg: color-mix(in srgb, var(--tone-blue) 18%, transparent);
-  --tone-blue-icon-border: color-mix(in srgb, var(--tone-blue) 28%, transparent);
-  --tone-green: #84bf9b;
-  --tone-green-soft: color-mix(in srgb, var(--tone-green) 16%, var(--card));
-  --tone-green-border: color-mix(in srgb, var(--tone-green) 40%, var(--border));
-  --tone-green-icon-bg: color-mix(in srgb, var(--tone-green) 18%, transparent);
-  --tone-green-icon-border: color-mix(in srgb, var(--tone-green) 28%, transparent);
-  --tone-purple: #b7a5d8;
-  --tone-purple-soft: color-mix(in srgb, var(--tone-purple) 16%, var(--card));
-  --tone-purple-border: color-mix(in srgb, var(--tone-purple) 40%, var(--border));
-  --tone-purple-icon-bg: color-mix(in srgb, var(--tone-purple) 18%, transparent);
-  --tone-purple-icon-border: color-mix(in srgb, var(--tone-purple) 28%, transparent);
-  --tone-amber: #e4bf70;
-  --tone-amber-soft: color-mix(in srgb, var(--tone-amber) 16%, var(--card));
-  --tone-amber-border: color-mix(in srgb, var(--tone-amber) 40%, var(--border));
-  --tone-amber-icon-bg: color-mix(in srgb, var(--tone-amber) 18%, transparent);
-  --tone-amber-icon-border: color-mix(in srgb, var(--tone-amber) 28%, transparent);
-  --tone-orange: #e6a16d;
-  --tone-orange-soft: color-mix(in srgb, var(--tone-orange) 16%, var(--card));
-  --tone-orange-border: color-mix(in srgb, var(--tone-orange) 40%, var(--border));
-  --tone-orange-icon-bg: color-mix(in srgb, var(--tone-orange) 18%, transparent);
-  --tone-orange-icon-border: color-mix(in srgb, var(--tone-orange) 28%, transparent);
-  --tone-red: #ef8a78;
-  --tone-red-soft: color-mix(in srgb, var(--tone-red) 16%, var(--card));
-  --tone-red-border: color-mix(in srgb, var(--tone-red) 40%, var(--border));
-  --tone-red-icon-bg: color-mix(in srgb, var(--tone-red) 18%, transparent);
-  --tone-red-icon-border: color-mix(in srgb, var(--tone-red) 28%, transparent);
-  --tone-slate: #9cb0ae;
-  --tone-slate-soft: color-mix(in srgb, var(--tone-slate) 16%, var(--card));
-  --tone-slate-border: color-mix(in srgb, var(--tone-slate) 40%, var(--border));
-  --tone-slate-icon-bg: color-mix(in srgb, var(--tone-slate) 18%, transparent);
-  --tone-slate-icon-border: color-mix(in srgb, var(--tone-slate) 28%, transparent);
   --theme-background-image: url("/theme-backgrounds/qinglan-mountain-dark.svg");
   --theme-background-opacity: 1;
 }
@@ -716,41 +541,6 @@ html.dark, .dark {
   --warning-foreground: #21201c;
   --error: #e5484d;
   --error-foreground: #ffffff;
-  --tone-blue: #60a5fa;
-  --tone-blue-soft: rgb(59 130 246 / 0.1);
-  --tone-blue-border: rgb(59 130 246 / 0.2);
-  --tone-blue-icon-bg: rgb(59 130 246 / 0.2);
-  --tone-blue-icon-border: transparent;
-  --tone-green: #34d399;
-  --tone-green-soft: rgb(16 185 129 / 0.1);
-  --tone-green-border: rgb(16 185 129 / 0.2);
-  --tone-green-icon-bg: rgb(16 185 129 / 0.2);
-  --tone-green-icon-border: transparent;
-  --tone-purple: #c084fc;
-  --tone-purple-soft: rgb(168 85 247 / 0.1);
-  --tone-purple-border: rgb(168 85 247 / 0.2);
-  --tone-purple-icon-bg: rgb(168 85 247 / 0.2);
-  --tone-purple-icon-border: transparent;
-  --tone-amber: #fbbf24;
-  --tone-amber-soft: rgb(245 158 11 / 0.1);
-  --tone-amber-border: rgb(245 158 11 / 0.2);
-  --tone-amber-icon-bg: rgb(245 158 11 / 0.2);
-  --tone-amber-icon-border: transparent;
-  --tone-orange: #fb923c;
-  --tone-orange-soft: rgb(249 115 22 / 0.1);
-  --tone-orange-border: rgb(249 115 22 / 0.2);
-  --tone-orange-icon-bg: rgb(249 115 22 / 0.2);
-  --tone-orange-icon-border: transparent;
-  --tone-red: #f87171;
-  --tone-red-soft: rgb(239 68 68 / 0.1);
-  --tone-red-border: rgb(239 68 68 / 0.2);
-  --tone-red-icon-bg: rgb(239 68 68 / 0.2);
-  --tone-red-icon-border: transparent;
-  --tone-slate: #cbd5e1;
-  --tone-slate-soft: rgb(100 116 139 / 0.1);
-  --tone-slate-border: rgb(100 116 139 / 0.2);
-  --tone-slate-icon-bg: rgb(100 116 139 / 0.2);
-  --tone-slate-icon-border: transparent;
 }
 
 /* shadcn/ui default Neutral palette: https://ui.shadcn.com/docs/theming */
@@ -842,41 +632,6 @@ html.shadcn-dark, .shadcn-dark {
   --warning-foreground: #21201c;
   --error: #e5484d;
   --error-foreground: #ffffff;
-  --tone-blue: #60a5fa;
-  --tone-blue-soft: rgb(59 130 246 / 0.1);
-  --tone-blue-border: rgb(59 130 246 / 0.2);
-  --tone-blue-icon-bg: rgb(59 130 246 / 0.2);
-  --tone-blue-icon-border: transparent;
-  --tone-green: #34d399;
-  --tone-green-soft: rgb(16 185 129 / 0.1);
-  --tone-green-border: rgb(16 185 129 / 0.2);
-  --tone-green-icon-bg: rgb(16 185 129 / 0.2);
-  --tone-green-icon-border: transparent;
-  --tone-purple: #c084fc;
-  --tone-purple-soft: rgb(168 85 247 / 0.1);
-  --tone-purple-border: rgb(168 85 247 / 0.2);
-  --tone-purple-icon-bg: rgb(168 85 247 / 0.2);
-  --tone-purple-icon-border: transparent;
-  --tone-amber: #fbbf24;
-  --tone-amber-soft: rgb(245 158 11 / 0.1);
-  --tone-amber-border: rgb(245 158 11 / 0.2);
-  --tone-amber-icon-bg: rgb(245 158 11 / 0.2);
-  --tone-amber-icon-border: transparent;
-  --tone-orange: #fb923c;
-  --tone-orange-soft: rgb(249 115 22 / 0.1);
-  --tone-orange-border: rgb(249 115 22 / 0.2);
-  --tone-orange-icon-bg: rgb(249 115 22 / 0.2);
-  --tone-orange-icon-border: transparent;
-  --tone-red: #f87171;
-  --tone-red-soft: rgb(239 68 68 / 0.1);
-  --tone-red-border: rgb(239 68 68 / 0.2);
-  --tone-red-icon-bg: rgb(239 68 68 / 0.2);
-  --tone-red-icon-border: transparent;
-  --tone-slate: #cbd5e1;
-  --tone-slate-soft: rgb(100 116 139 / 0.1);
-  --tone-slate-border: rgb(100 116 139 / 0.2);
-  --tone-slate-icon-bg: rgb(100 116 139 / 0.2);
-  --tone-slate-icon-border: transparent;
 }
 
 /* Graphite：石墨灰主题 */
@@ -928,41 +683,6 @@ html.graphite, .graphite {
   --warning-foreground: #1e2125;
   --error: #d36262;
   --error-foreground: #ffffff;
-  --tone-blue: #8eb2d7;
-  --tone-blue-soft: rgb(78 166 216 / 0.12);
-  --tone-blue-border: rgb(78 166 216 / 0.22);
-  --tone-blue-icon-bg: rgb(78 166 216 / 0.2);
-  --tone-blue-icon-border: transparent;
-  --tone-green: #7dc28f;
-  --tone-green-soft: rgb(88 161 111 / 0.12);
-  --tone-green-border: rgb(88 161 111 / 0.22);
-  --tone-green-icon-bg: rgb(88 161 111 / 0.2);
-  --tone-green-icon-border: transparent;
-  --tone-purple: #ad9bd3;
-  --tone-purple-soft: rgb(141 113 187 / 0.12);
-  --tone-purple-border: rgb(141 113 187 / 0.22);
-  --tone-purple-icon-bg: rgb(141 113 187 / 0.2);
-  --tone-purple-icon-border: transparent;
-  --tone-amber: #deb36a;
-  --tone-amber-soft: rgb(208 163 92 / 0.12);
-  --tone-amber-border: rgb(208 163 92 / 0.22);
-  --tone-amber-icon-bg: rgb(208 163 92 / 0.2);
-  --tone-amber-icon-border: transparent;
-  --tone-orange: #d78b62;
-  --tone-orange-soft: rgb(215 139 98 / 0.12);
-  --tone-orange-border: rgb(215 139 98 / 0.22);
-  --tone-orange-icon-bg: rgb(215 139 98 / 0.2);
-  --tone-orange-icon-border: transparent;
-  --tone-red: #e08989;
-  --tone-red-soft: rgb(211 98 98 / 0.12);
-  --tone-red-border: rgb(211 98 98 / 0.22);
-  --tone-red-icon-bg: rgb(211 98 98 / 0.2);
-  --tone-red-icon-border: transparent;
-  --tone-slate: #c7ccd4;
-  --tone-slate-soft: rgb(120 128 140 / 0.12);
-  --tone-slate-border: rgb(120 128 140 / 0.22);
-  --tone-slate-icon-bg: rgb(120 128 140 / 0.2);
-  --tone-slate-icon-border: transparent;
 }
 
 @theme inline {
@@ -1009,27 +729,6 @@ html.graphite, .graphite {
   --color-warning-foreground: var(--warning-foreground);
   --color-error: var(--error);
   --color-error-foreground: var(--error-foreground);
-  --color-tone-blue: var(--tone-blue);
-  --color-tone-blue-soft: var(--tone-blue-soft);
-  --color-tone-blue-border: var(--tone-blue-border);
-  --color-tone-green: var(--tone-green);
-  --color-tone-green-soft: var(--tone-green-soft);
-  --color-tone-green-border: var(--tone-green-border);
-  --color-tone-purple: var(--tone-purple);
-  --color-tone-purple-soft: var(--tone-purple-soft);
-  --color-tone-purple-border: var(--tone-purple-border);
-  --color-tone-amber: var(--tone-amber);
-  --color-tone-amber-soft: var(--tone-amber-soft);
-  --color-tone-amber-border: var(--tone-amber-border);
-  --color-tone-orange: var(--tone-orange);
-  --color-tone-orange-soft: var(--tone-orange-soft);
-  --color-tone-orange-border: var(--tone-orange-border);
-  --color-tone-red: var(--tone-red);
-  --color-tone-red-soft: var(--tone-red-soft);
-  --color-tone-red-border: var(--tone-red-border);
-  --color-tone-slate: var(--tone-slate);
-  --color-tone-slate-soft: var(--tone-slate-soft);
-  --color-tone-slate-border: var(--tone-slate-border);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -2880,25 +2579,25 @@ html.graphite, .graphite {
 .hljs-attr,
 .hljs-template-tag,
 .hljs-regexp {
-  color: var(--tone-green, #18794e);
+  color: var(--success);
 }
 
 .hljs-number,
 .hljs-literal,
 .hljs-variable,
 .hljs-template-variable {
-  color: var(--tone-amber, #b45309);
+  color: var(--warning);
 }
 
 .hljs-title,
 .hljs-function,
 .hljs-section {
-  color: var(--tone-blue, #0b6bcb);
+  color: var(--info);
 }
 
 .hljs-type,
 .hljs-class .hljs-title {
-  color: var(--tone-purple, #7c3aed);
+  color: var(--chart-4);
 }
 
 .asset-table-loading-surface {

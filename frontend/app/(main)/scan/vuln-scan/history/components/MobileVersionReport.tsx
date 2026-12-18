@@ -115,7 +115,7 @@ export function MobileVersionReport({
           <div
             className={cn(
               'h-full rounded-full',
-              version.status === 'completed' ? 'bg-tone-green' : 'bg-tone-amber',
+              version.status === 'completed' ? 'bg-emerald-500' : 'bg-amber-500',
             )}
             style={{ width: `${Math.min(100, Math.max(0, version.progress))}%` }}
           />
@@ -144,7 +144,7 @@ export function MobileVersionReport({
                   <b
                     className={cn(
                       'text-[21px] font-semibold leading-none tracking-tight tabular-nums',
-                      meta.isVulnerability && 'text-tone-orange',
+                      meta.isVulnerability && 'text-orange-700 dark:text-orange-300',
                     )}
                   >
                     {value}
@@ -251,8 +251,8 @@ function MobileDeltaPill({
         'inline-flex h-[16px] items-center rounded px-1 text-[9.5px] font-semibold tabular-nums',
         isVulnerability
           ? delta.direction === 'down'
-            ? 'bg-tone-green-soft text-tone-green'
-            : 'bg-tone-red-soft text-tone-red'
+            ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+            : 'bg-red-500/10 text-red-700 dark:text-red-300'
           : 'bg-muted text-muted-foreground',
       )}
     >
@@ -414,8 +414,8 @@ function MobileSeverity({
             className={cn(
               'inline-flex h-[18px] items-center rounded px-1.5 text-[10px] font-semibold tabular-nums',
               vulnDelta < 0
-                ? 'bg-tone-green-soft text-tone-green'
-                : 'bg-tone-red-soft text-tone-red',
+                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                : 'bg-red-500/10 text-red-700 dark:text-red-300',
             )}
           >
             {t.vulnScan.history.vsPrevious.replace(
@@ -428,7 +428,7 @@ function MobileSeverity({
 
       {total === 0 ? (
         <div className="flex flex-col items-center justify-center gap-2 py-5 text-center">
-          <span className="grid h-11 w-11 place-items-center rounded-full bg-tone-green-soft text-tone-green">
+          <span className="grid h-11 w-11 place-items-center rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
             <ShieldCheck className="h-5 w-5" />
           </span>
           <span className="text-[13px] font-semibold">{t.vulnScan.history.noFindings}</span>
@@ -577,9 +577,9 @@ function MobileSummary({
                 className={cn(
                   'mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md',
                   semantic && item.delta.direction === 'down'
-                    ? 'bg-tone-green-soft text-tone-green'
+                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                     : semantic && item.delta.direction === 'up'
-                      ? 'bg-tone-red-soft text-tone-red'
+                      ? 'bg-red-500/10 text-red-700 dark:text-red-300'
                       : 'bg-muted text-muted-foreground',
                 )}
               >

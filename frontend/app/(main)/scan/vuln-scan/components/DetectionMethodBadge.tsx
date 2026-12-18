@@ -10,8 +10,8 @@ export function DetectionMethodBadge({ principle, labels }: DetectionMethodBadge
     <Badge
       variant="outline"
       className={principle
-        ? 'bg-tone-amber-soft border-tone-amber-border text-tone-amber'
-        : 'bg-tone-green-soft border-tone-green-border text-tone-green'}
+        ? 'bg-amber-500/10 border-amber-500/35 text-amber-700 dark:text-amber-300'
+        : 'bg-emerald-500/10 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'}
     >
       {principle ? labels.principleDetection : labels.actualExploit}
     </Badge>

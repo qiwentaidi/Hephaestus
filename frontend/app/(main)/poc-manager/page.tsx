@@ -1002,7 +1002,7 @@ export default function PoCManagerPage() {
             <div className="text-[11px]">
               <Badge
                 variant="outline"
-                className="max-w-[180px] justify-start text-left bg-tone-blue-soft border-tone-blue-border text-tone-blue"
+                className="max-w-[180px] justify-start text-left bg-blue-500/10 border-blue-500/35 text-blue-700 dark:text-blue-300"
                 title={item.author}
               >
                 <span className="block min-w-0 truncate">@{item.author}</span>
@@ -1042,7 +1042,7 @@ export default function PoCManagerPage() {
               <TooltipTrigger asChild>
                 <Badge
                   variant="outline"
-                  className="max-w-[170px] justify-start text-left bg-tone-blue-soft border-tone-blue-border text-tone-blue"
+                  className="max-w-[170px] justify-start text-left bg-blue-500/10 border-blue-500/35 text-blue-700 dark:text-blue-300"
                 >
                   <span className="block min-w-0 truncate">{tag}</span>
                 </Badge>
@@ -1060,7 +1060,7 @@ export default function PoCManagerPage() {
               <TooltipTrigger asChild>
                 <Badge
                   variant="outline"
-                  className="max-w-[170px] justify-start text-left bg-tone-blue-soft border-tone-blue-border text-tone-blue"
+                  className="max-w-[170px] justify-start text-left bg-blue-500/10 border-blue-500/35 text-blue-700 dark:text-blue-300"
                 >
                   <span className="block min-w-0 truncate">{item.relatedFingerprint}</span>
                 </Badge>
@@ -1082,14 +1082,14 @@ export default function PoCManagerPage() {
           {item.detectionMethod === 'principle' ? (
             <Badge
               variant="outline"
-              className="bg-tone-amber-soft border-tone-amber-border text-tone-amber"
+              className="bg-amber-500/10 border-amber-500/35 text-amber-700 dark:text-amber-300"
             >
               {t.pocManager.methods.principle}
             </Badge>
           ) : (
             <Badge
               variant="outline"
-              className="bg-tone-green-soft border-tone-green-border text-tone-green"
+              className="bg-emerald-500/10 border-emerald-500/35 text-emerald-700 dark:text-emerald-300"
             >
               {t.pocManager.methods.exploit}
             </Badge>
@@ -1097,7 +1097,7 @@ export default function PoCManagerPage() {
           {item.dast && (
             <Badge
               variant="outline"
-              className="bg-tone-blue-soft border-tone-blue-border text-tone-blue"
+              className="bg-blue-500/10 border-blue-500/35 text-blue-700 dark:text-blue-300"
             >
               {t.pocManager.methods.allTargets}
             </Badge>
@@ -1126,7 +1126,7 @@ export default function PoCManagerPage() {
                   <TooltipTrigger asChild>
                     <Badge
                       variant="outline"
-                      className="max-w-[90px] cursor-help justify-start text-left bg-tone-amber-soft border-tone-amber-border text-tone-amber"
+                      className="max-w-[90px] cursor-help justify-start text-left bg-amber-500/10 border-amber-500/35 text-amber-700 dark:text-amber-300"
                     >
                       <span className="block min-w-0 truncate">{cwe}</span>
                     </Badge>

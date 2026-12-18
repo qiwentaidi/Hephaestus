@@ -490,18 +490,18 @@ function sessionStatusMeta(status: string, l: WorkbenchMessages) {
     case 'waiting':
       return { label: l.waiting, icon: Clock3, className: 'text-muted-foreground' }
     case 'waiting_approval':
-      return { label: l.waitingApproval, icon: ShieldCheck, className: 'text-tone-amber' }
+      return { label: l.waitingApproval, icon: ShieldCheck, className: 'text-amber-700 dark:text-amber-300' }
     case 'pending':
     case 'queued':
       return { label: l.queued, icon: Clock3, className: 'text-muted-foreground' }
     case 'blocked':
-      return { label: l.incomplete, icon: CirclePause, className: 'text-tone-amber' }
+      return { label: l.incomplete, icon: CirclePause, className: 'text-amber-700 dark:text-amber-300' }
     case 'failed':
     case 'error':
       return { label: l.executionFailed, icon: AlertTriangle, className: 'text-destructive' }
     case 'paused':
     case 'pausing':
-      return { label: l.paused, icon: CirclePause, className: 'text-tone-amber' }
+      return { label: l.paused, icon: CirclePause, className: 'text-amber-700 dark:text-amber-300' }
     case 'not_executed':
       return { label: l.taskEndedUnexecuted, icon: CirclePause, className: 'text-muted-foreground' }
     case 'goal_stopped':
@@ -3324,7 +3324,7 @@ function AIWorkbenchContent() {
   const conversationLoading = sessionLoading && Boolean(pendingSessionId) && session?.task.id !== pendingSessionId
   const mainChatContent = <>
     <div className="min-h-0 flex-1" style={{ marginBottom: composerHeight }}>
-      {sessionLoadError && !session ? <div className="flex h-full items-center justify-center px-6 py-10"><div className="max-w-md text-center"><AlertTriangle className="mx-auto h-8 w-8 text-tone-amber" aria-hidden="true" /><h2 className="mt-3 text-base font-semibold text-foreground">{l.loadSessionFailed}</h2><p className="mt-2 break-words text-sm leading-6 text-muted-foreground">{sessionLoadError}</p><Button type="button" className="mt-4" onClick={() => { if (activeSessionId) void loadSession(activeSessionId) }}>{l.retry}</Button></div></div> : conversationLoading ? <div role="status" aria-live="polite" className="flex h-full flex-col items-center justify-center gap-3 px-6 py-10 text-center"><Spinner aria-hidden="true" className="size-6 text-muted-foreground motion-reduce:animate-none" /><p className="text-sm text-muted-foreground">{l.loadingSession}</p></div> : <ConversationStream key={activeSessionId || 'empty'} session={session} liveAssistantText={liveAssistantText} working={working} bottomInset={0} revealTurnSignal={revealTurnSignal} editingMessageId={editingMessageId} editedContent={editedMessageContent} onEditStart={handleEditStart} onEditChange={setEditedMessageContent} onEditCancel={handleEditCancel} onEditSubmit={handleEditResend} onQuote={setMessageQuote} onSideChat={openSideChat} onDownloadReport={downloadActiveReport} />}
+      {sessionLoadError && !session ? <div className="flex h-full items-center justify-center px-6 py-10"><div className="max-w-md text-center"><AlertTriangle className="mx-auto h-8 w-8 text-amber-700 dark:text-amber-300" aria-hidden="true" /><h2 className="mt-3 text-base font-semibold text-foreground">{l.loadSessionFailed}</h2><p className="mt-2 break-words text-sm leading-6 text-muted-foreground">{sessionLoadError}</p><Button type="button" className="mt-4" onClick={() => { if (activeSessionId) void loadSession(activeSessionId) }}>{l.retry}</Button></div></div> : conversationLoading ? <div role="status" aria-live="polite" className="flex h-full flex-col items-center justify-center gap-3 px-6 py-10 text-center"><Spinner aria-hidden="true" className="size-6 text-muted-foreground motion-reduce:animate-none" /><p className="text-sm text-muted-foreground">{l.loadingSession}</p></div> : <ConversationStream key={activeSessionId || 'empty'} session={session} liveAssistantText={liveAssistantText} working={working} bottomInset={0} revealTurnSignal={revealTurnSignal} editingMessageId={editingMessageId} editedContent={editedMessageContent} onEditStart={handleEditStart} onEditChange={setEditedMessageContent} onEditCancel={handleEditCancel} onEditSubmit={handleEditResend} onQuote={setMessageQuote} onSideChat={openSideChat} onDownloadReport={downloadActiveReport} />}
     </div>
     {session?.task.agentRole === 'planner' ? (
       <div className="mx-3 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/35 px-3 py-2 text-xs text-muted-foreground">

@@ -16,7 +16,7 @@ export function PlanStatusBadge({ status }: { status: string }) {
     pausing: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
     cancelling: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
     pending: 'border-border bg-muted/40 text-muted-foreground',
-    running: 'border-tone-amber-border bg-tone-amber-soft text-tone-amber',
+    running: 'border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300',
     blocked: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
   }
   return <Badge variant="outline" className={classes[status] || classes.pending}>{label}</Badge>

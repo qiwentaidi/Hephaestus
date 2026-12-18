@@ -172,27 +172,6 @@ const LIGHT_DEFAULTS: CustomThemeDefinition = {
   },
 }
 
-const TONE_COLORS: Record<ThemeBase, Record<string, string>> = {
-  dark: {
-    blue: '#60a5fa',
-    green: '#34d399',
-    purple: '#c084fc',
-    amber: '#fbbf24',
-    orange: '#fb923c',
-    red: '#f87171',
-    slate: '#94a3b8',
-  },
-  light: {
-    blue: '#0b6bcb',
-    green: '#18794e',
-    purple: '#6e56cf',
-    amber: '#946800',
-    orange: '#b35900',
-    red: '#cd2b31',
-    slate: '#5c6670',
-  },
-}
-
 const BUILT_IN_THEME_BASES: Record<string, ThemeBase> = {
   flame: 'dark',
   dark: 'dark',
@@ -575,14 +554,7 @@ export function parseThemeDefinition(value: unknown): CustomThemeDefinition {
 }
 
 export function themeToCssVars(definition: CustomThemeDefinition): Record<string, string> {
-  const { colors, base } = definition
-  const tone = {
-    ...TONE_COLORS[base],
-    blue: colors.info,
-    green: colors.success,
-    amber: colors.warning,
-    red: colors.destructive,
-  }
+  const { colors } = definition
 
   const vars: Record<string, string> = {
     '--background': colors.background,
@@ -628,14 +600,6 @@ export function themeToCssVars(definition: CustomThemeDefinition): Record<string
     '--warning-foreground': contrastForeground(colors.warning),
     '--error': colors.destructive,
     '--error-foreground': contrastForeground(colors.destructive),
-  }
-
-  for (const [name, color] of Object.entries(tone)) {
-    vars[`--tone-${name}`] = color
-    vars[`--tone-${name}-soft`] = `color-mix(in srgb, var(--tone-${name}) 14%, var(--background))`
-    vars[`--tone-${name}-border`] = `color-mix(in srgb, var(--tone-${name}) 34%, var(--background))`
-    vars[`--tone-${name}-icon-bg`] = `color-mix(in srgb, var(--tone-${name}) 18%, transparent)`
-    vars[`--tone-${name}-icon-border`] = `color-mix(in srgb, var(--tone-${name}) 26%, transparent)`
   }
 
   for (const [name, value] of Object.entries(definition.overrides ?? {})) {

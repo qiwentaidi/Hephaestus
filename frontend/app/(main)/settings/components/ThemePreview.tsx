@@ -79,7 +79,7 @@ export function ThemePreview({
           </div>
           <div className="flex gap-1">
             <div className="h-1.5 w-1/2 rounded-sm bg-[var(--muted)]" />
-            <div className="h-1.5 w-1/4 rounded-sm bg-[var(--tone-green-soft)]" />
+            <div className="h-1.5 w-1/4 rounded-sm bg-success/10" />
             <div className="h-1.5 w-1/4 rounded-sm bg-[var(--destructive)]" />
           </div>
         </div>
@@ -114,7 +114,7 @@ export function ThemePreview({
   const showcaseStyle = {
     ...style,
     backgroundImage:
-      'radial-gradient(circle at 8% 0%, color-mix(in srgb, var(--primary) 18%, transparent), transparent 33%), radial-gradient(circle at 95% 85%, color-mix(in srgb, var(--tone-blue) 13%, transparent), transparent 30%)',
+      'radial-gradient(circle at 8% 0%, color-mix(in srgb, var(--primary) 18%, transparent), transparent 33%), radial-gradient(circle at 95% 85%, color-mix(in srgb, var(--info) 13%, transparent), transparent 30%)',
   } as CSSProperties
 
   return (
@@ -130,9 +130,9 @@ export function ThemePreview({
     >
       <ThemePreviewBackdrop definition={definition} />
       <div className="flex items-center gap-1.5 border-b border-[var(--border)] bg-[var(--card)]/80 px-3 py-2 backdrop-blur-sm">
-        <span className="h-2 w-2 rounded-full bg-[var(--tone-red)]" />
-        <span className="h-2 w-2 rounded-full bg-[var(--tone-amber)]" />
-        <span className="h-2 w-2 rounded-full bg-[var(--tone-green)]" />
+        <span className="h-2 w-2 rounded-full bg-destructive" />
+        <span className="h-2 w-2 rounded-full bg-warning" />
+        <span className="h-2 w-2 rounded-full bg-success" />
         <span className="ml-2 text-[10px] font-medium text-[var(--muted-foreground)]">Theme showcase</span>
         <span className="ml-auto rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-0.5 text-[10px] text-[var(--muted-foreground)]">
           Live preview
@@ -169,7 +169,7 @@ export function ThemePreview({
             <section className="rounded-xl border border-[var(--border)] bg-[var(--background)]/80 p-3">
               <div className="mb-3 flex items-center justify-between">
                 <div className="text-xs font-semibold">Build a scan</div>
-                <span className="rounded-full bg-[var(--tone-green-soft)] px-2 py-0.5 text-[10px] text-[var(--tone-green)]">Ready</span>
+                <span className="rounded-full bg-success/10 px-2 py-0.5 text-[10px] text-success">Ready</span>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
                 <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--card)] px-2.5 py-2 text-[10px] text-[var(--muted-foreground)]">Target URL <span className="ml-1 text-[var(--foreground)]">api.example.com</span></div>
@@ -184,7 +184,7 @@ export function ThemePreview({
                 <div className="flex items-center justify-between text-[10px] text-[var(--muted-foreground)]"><span>Discovery</span><span>72%</span></div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-[var(--muted)]"><div className="h-full w-[72%] rounded-full bg-[var(--primary)]" /></div>
                 <div className="flex items-center justify-between text-[10px] text-[var(--muted-foreground)]"><span>Verification</span><span>38%</span></div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-[var(--muted)]"><div className="h-full w-[38%] rounded-full bg-[var(--tone-orange)]" /></div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-[var(--muted)]"><div className="h-full w-[38%] rounded-full bg-warning" /></div>
               </div>
             </section>
 
@@ -195,10 +195,10 @@ export function ThemePreview({
               </div>
               <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-2.5">
                 <div className="text-[10px] text-[var(--muted-foreground)]">Contrast score</div>
-                <div className="mt-1 flex items-end justify-between"><span className="text-xl font-semibold">AA</span><span className="text-[10px] text-[var(--tone-green)]">Accessible</span></div>
+                <div className="mt-1 flex items-end justify-between"><span className="text-xl font-semibold">AA</span><span className="text-[10px] text-success">Accessible</span></div>
                 <div className="mt-2 flex gap-1.5">{['var(--primary)', 'var(--success)', 'var(--warning)', 'var(--destructive)'].map((token) => <span key={token} className="h-2 flex-1 rounded-full" style={{ backgroundColor: token }} />)}</div>
               </div>
-              <div className="mt-2 flex items-center gap-2 rounded-lg border border-[var(--tone-blue-border)] bg-[var(--tone-blue-soft)] px-2.5 py-2 text-[10px] text-[var(--tone-blue)]"><CircleAlert className="h-3.5 w-3.5" />All tokens update in real time.</div>
+              <div className="mt-2 flex items-center gap-2 rounded-lg border border-info/35 bg-info/10 px-2.5 py-2 text-[10px] text-info"><CircleAlert className="h-3.5 w-3.5" />All tokens update in real time.</div>
             </section>
           </div>
 

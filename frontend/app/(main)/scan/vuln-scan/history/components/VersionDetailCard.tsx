@@ -157,7 +157,7 @@ export function VersionDetailCard({
                   <span
                     className={cn(
                       'text-[25px] font-semibold leading-none tracking-tight tabular-nums',
-                      meta.isVulnerability && 'text-tone-orange',
+                      meta.isVulnerability && 'text-orange-700 dark:text-orange-300',
                     )}
                   >
                     {value}
@@ -249,8 +249,8 @@ function DeltaPill({
         'inline-flex h-[18px] items-center gap-0.5 rounded px-1.5 text-[10px] font-semibold tabular-nums',
         isVulnerability
           ? delta.direction === 'down'
-            ? 'bg-tone-green-soft text-tone-green'
-            : 'bg-tone-red-soft text-tone-red'
+            ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+            : 'bg-red-500/10 text-red-700 dark:text-red-300'
           : 'bg-muted text-muted-foreground',
       )}
     >
@@ -429,8 +429,8 @@ function SeverityPanel({
             className={cn(
               'inline-flex h-[18px] items-center rounded px-1.5 text-[10px] font-semibold tabular-nums',
               vulnDelta < 0
-                ? 'bg-tone-green-soft text-tone-green'
-                : 'bg-tone-red-soft text-tone-red',
+                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                : 'bg-red-500/10 text-red-700 dark:text-red-300',
             )}
           >
             {t.vulnScan.history.vsPrevious.replace(
@@ -443,7 +443,7 @@ function SeverityPanel({
 
       {total === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 py-4 text-center">
-          <span className="grid h-12 w-12 place-items-center rounded-full bg-tone-green-soft text-tone-green">
+          <span className="grid h-12 w-12 place-items-center rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
             <ShieldCheck className="h-6 w-6" />
           </span>
           <span className="text-sm font-semibold">{t.vulnScan.history.noFindings}</span>
@@ -465,7 +465,7 @@ function SeverityPanel({
                 <span
                   className={cn(
                     'mt-1 text-[10px]',
-                    allLow ? 'text-tone-blue' : 'text-muted-foreground',
+                    allLow ? 'text-blue-700 dark:text-blue-300' : 'text-muted-foreground',
                   )}
                 >
                   {allLow
@@ -720,9 +720,9 @@ function ChangeSummaryPanel({
                   className={cn(
                     'mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md',
                     semantic && item.delta.direction === 'down'
-                      ? 'bg-tone-green-soft text-tone-green'
+                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                       : semantic && item.delta.direction === 'up'
-                        ? 'bg-tone-red-soft text-tone-red'
+                        ? 'bg-red-500/10 text-red-700 dark:text-red-300'
                         : 'bg-muted text-muted-foreground',
                   )}
                 >

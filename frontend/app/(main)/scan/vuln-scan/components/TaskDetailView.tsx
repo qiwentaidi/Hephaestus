@@ -222,7 +222,7 @@ export function TaskDetailView({
   const getCombinationModuleMeta = (moduleId: string) => {
     switch (String(moduleId || "").toLowerCase()) {
       case "subdomain":
-        return { label: t.vulnScan.taskManagement.subdomain, icon: Captions, tone: "text-tone-green" };
+        return { label: t.vulnScan.taskManagement.subdomain, icon: Captions, tone: "text-emerald-700 dark:text-emerald-300" };
       case "portscan":
         return { label: t.vulnScan.taskManagement.portscan, icon: Server, tone: "text-emerald-500 dark:text-emerald-400" };
       case "webscan":
@@ -1112,7 +1112,7 @@ export function TaskDetailView({
                   <SelectItem key={task.id} value={task.id}>
                     <div className="flex min-w-0 max-w-full items-center gap-2">
                       {normalizeScanType(task.scanType) === "subdomain" ? (
-                        <Captions className="h-3 w-3 shrink-0 text-tone-green" />
+                        <Captions className="h-3 w-3 shrink-0 text-emerald-700 dark:text-emerald-300" />
                       ) : normalizeScanType(task.scanType) === "webscan" ? (
                         <Globe className="w-3 h-3 text-blue-600 dark:text-blue-400" />
                       ) : normalizeScanType(task.scanType) === "portscan" ? (

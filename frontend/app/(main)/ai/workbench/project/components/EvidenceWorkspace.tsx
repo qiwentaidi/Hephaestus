@@ -10,6 +10,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { getAIWorkbenchProjectEvidenceEntry, listAIWorkbenchProjectEvidence, type AIWorkbenchEvidenceCounts, type AIWorkbenchProjectEvidenceItem, type AIWorkbenchPenTestSessionBlackboard as Blackboard } from '@/lib/api/ai-workbench'
 import { explorationHref, type ExplorationEdge, type ExplorationGraph, type ExplorationKind } from '@/lib/exploration-graph'
 import { findingDetailHref } from '@/lib/finding-detail'
+import { findingSeverityBadgeClassName } from '@/lib/finding-badge'
 import { useI18n } from '@/lib/i18n'
 import { relationNames, stateNames } from '../../exploration/ExplorationClient'
 import { ExecutionEvidence } from '../../components/ExecutionEvidence'
@@ -259,7 +260,7 @@ export function EvidenceWorkspace({ projectId, source, kind, onKindChange, revis
           <article key={active.id}>
             <div className={doc.bar}>
               <Badge variant="outline">{kindLabel(active.kind, zh)}</Badge>
-              {active.severity ? <Badge variant="outline" className={doc.severityBadge}>{active.severityLabel || active.severity}</Badge> : null}
+              {active.severity ? <Badge variant="outline" className={findingSeverityBadgeClassName(active.severity)}>{active.severityLabel || active.severity}</Badge> : null}
               {active.status ? <Badge variant="outline" className="bg-muted/40 text-muted-foreground">{stateNames[active.status]?.[zh ? 0 : 1] || active.status}</Badge> : null}
               <div className={doc.barActions}>
                 {activeInGraph ? <Button size="sm" variant="ghost" onClick={() => onLocate(active.id)}>{zh ? '图中定位' : 'Locate in graph'}</Button> : null}

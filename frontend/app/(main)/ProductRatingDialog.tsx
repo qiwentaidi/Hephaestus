@@ -72,9 +72,9 @@ export function ProductRatingDialog({
                   ))}
                 </div>
                 <span aria-hidden="true" className="pointer-events-none relative size-6">
-                  <Star className={cn("size-6", star <= rating ? "fill-current text-tone-amber" : "text-muted-foreground")} />
+                  <Star className={cn("size-6", star <= rating ? "fill-current text-amber-700 dark:text-amber-300" : "text-muted-foreground")} />
                   {rating === star - 0.5 && (
-                    <Star className="absolute inset-0 size-6 fill-current text-tone-amber [clip-path:inset(0_50%_0_0)]" />
+                    <Star className="absolute inset-0 size-6 fill-current text-amber-700 dark:text-amber-300 [clip-path:inset(0_50%_0_0)]" />
                   )}
                 </span>
               </div>

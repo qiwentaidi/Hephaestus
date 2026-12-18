@@ -305,10 +305,10 @@ export function VersionListCard({
                     'h-[6px] w-[6px] shrink-0 rounded-full',
                     event.kind === 'complete'
                       ? event.status === 'failed'
-                        ? 'bg-tone-red'
+                        ? 'bg-red-500'
                         : event.status === 'cancelled'
                           ? 'bg-muted-foreground/40'
-                          : 'bg-tone-green'
+                          : 'bg-emerald-500'
                       : event.status === 'cancelled'
                         ? 'bg-muted-foreground/40'
                         : 'bg-primary',

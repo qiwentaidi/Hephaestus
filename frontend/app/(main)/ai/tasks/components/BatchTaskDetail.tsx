@@ -69,7 +69,7 @@ export function BatchTaskDetail({ queue, projectName, actions, busy, onRetryFail
         <span aria-hidden>·</span><span>{l.processed} {counts.processed}/{counts.total}</span>
         <span aria-hidden>·</span><span>{l.concurrency} {queue.concurrency}</span>
       </div>
-      {queue.error && <Alert className="mt-3 max-h-24 overflow-auto border-tone-amber-border"><AlertDescription className="break-words">{queue.error}</AlertDescription></Alert>}
+      {queue.error && <Alert className="mt-3 max-h-24 overflow-auto border-amber-500/35"><AlertDescription className="break-words">{queue.error}</AlertDescription></Alert>}
     </header>
     <div className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b">
       <div role="group" aria-label={l.itemList} className="flex min-w-0 max-w-full gap-3 overflow-x-auto">

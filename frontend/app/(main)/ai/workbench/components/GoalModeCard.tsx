@@ -16,7 +16,7 @@ export function GoalModeCard({ goal, variant = 'card' }: { goal?: GoalRun | null
   const statusClass = goal.status === 'active' || goal.status === 'in_progress'
     ? 'text-primary'
     : goal.status === 'blocked' || goal.status === 'stopping'
-      ? 'text-tone-amber'
+      ? 'text-amber-700 dark:text-amber-300'
       : goal.status === 'failed'
         ? 'text-destructive'
         : 'text-muted-foreground'

@@ -167,18 +167,18 @@ export function isCompletedVersion(version: ScanVersion): boolean {
 }
 
 export function getVersionProgressTone(version: ScanVersion): string {
-  if (version.status === 'completed') return 'bg-tone-green'
-  if (version.status === 'failed') return 'bg-tone-red'
+  if (version.status === 'completed') return 'bg-emerald-500'
+  if (version.status === 'failed') return 'bg-red-500'
   if (version.status === 'running' || version.status === 'recovering') return 'bg-primary'
-  return 'bg-tone-amber'
+  return 'bg-amber-500'
 }
 
 export const SEVERITY_ROWS = [
-  { key: 'criticalCount', labelKey: 'critical', color: 'var(--tone-red)' },
-  { key: 'highCount', labelKey: 'high', color: 'var(--tone-orange)' },
-  { key: 'mediumCount', labelKey: 'medium', color: 'var(--tone-amber)' },
-  { key: 'lowCount', labelKey: 'low', color: 'var(--tone-blue)' },
-  { key: 'infoCount', labelKey: 'info', color: 'var(--tone-slate)' },
+  { key: 'criticalCount', labelKey: 'critical', color: 'var(--color-red-500)' },
+  { key: 'highCount', labelKey: 'high', color: 'var(--color-orange-500)' },
+  { key: 'mediumCount', labelKey: 'medium', color: 'var(--color-amber-500)' },
+  { key: 'lowCount', labelKey: 'low', color: 'var(--color-blue-500)' },
+  { key: 'infoCount', labelKey: 'info', color: 'var(--color-slate-500)' },
 ] as const
 
 export type SeverityKey = (typeof SEVERITY_ROWS)[number]['key']

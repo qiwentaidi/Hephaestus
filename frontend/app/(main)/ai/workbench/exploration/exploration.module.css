@@ -51,7 +51,7 @@
 .canvas .flowing :global(.react-flow__edge-path) { animation: exploration-flow 1.4s linear infinite; }
 @keyframes exploration-flow { to { stroke-dashoffset: -24; } }
 .flowLegend { display: inline-flex; align-items: center; gap: 5px; }
-.flowLegendLine { width: 18px; height: 4px; overflow: visible; color: var(--tone-amber, #b7791f); }
+.flowLegendLine { width: 18px; height: 4px; overflow: visible; color: var(--color-amber-500); }
 .flowLegendLine line { stroke: currentColor; stroke-width: 1.5; stroke-dasharray: 5 4; animation: exploration-flow 1.4s linear infinite; }
 @media (prefers-reduced-motion: reduce) {
   .canvas .flowing :global(.react-flow__edge-path),

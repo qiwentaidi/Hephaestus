@@ -180,7 +180,7 @@ const createModuleCatalog = (t: any, webscanTitle: string): Record<ModuleId, {
   subdomain: {
     title: t.vulnScan.taskManagement.subdomain,
     description: t.vulnScan.combination.modules.subdomainDesc,
-    tone: "text-tone-green",
+    tone: "text-emerald-700 dark:text-emerald-300",
     icon: Captions,
   },
   portscan: {

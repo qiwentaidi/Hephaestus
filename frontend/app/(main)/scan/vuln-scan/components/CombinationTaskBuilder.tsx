@@ -35,7 +35,7 @@ const createModuleCatalog = (t: any): Record<ModuleId, {
     title: t.vulnScan.taskManagement.subdomain,
     description: t.vulnScan.combination.modules.subdomainDesc,
     icon: Captions,
-    tone: "text-tone-green",
+    tone: "text-emerald-700 dark:text-emerald-300",
   },
   portscan: {
     title: t.vulnScan.taskManagement.portscan,

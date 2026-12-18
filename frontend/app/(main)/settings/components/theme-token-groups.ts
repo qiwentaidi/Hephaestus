@@ -1,12 +1,4 @@
-export type TokenGroupId = 'surfaces' | 'sidebar' | 'tones'
-
-const tone = (name: string) => [
-  `--tone-${name}`,
-  `--tone-${name}-soft`,
-  `--tone-${name}-border`,
-  `--tone-${name}-icon-bg`,
-  `--tone-${name}-icon-border`,
-]
+export type TokenGroupId = 'surfaces' | 'sidebar'
 
 export const PRIMARY_TOKENS = [
   '--primary',
@@ -14,18 +6,17 @@ export const PRIMARY_TOKENS = [
   '--ring',
 ]
 
-export const SUCCESS_TOKENS = ['--success', '--success-foreground', ...tone('green')]
+export const SUCCESS_TOKENS = ['--success', '--success-foreground']
 
-export const WARNING_TOKENS = ['--warning', '--warning-foreground', ...tone('amber')]
+export const WARNING_TOKENS = ['--warning', '--warning-foreground']
 
-export const INFO_TOKENS = ['--info', '--info-foreground', ...tone('blue')]
+export const INFO_TOKENS = ['--info', '--info-foreground']
 
 export const DESTRUCTIVE_TOKENS = [
   '--destructive',
   '--destructive-foreground',
   '--error',
   '--error-foreground',
-  ...tone('red'),
 ]
 
 export const SIDEBAR_TOKENS = [
@@ -64,9 +55,6 @@ export const SURFACE_TOKENS = [
 ]
 
 
-export const TONE_SCALE_TOKENS = [...tone('purple'), ...tone('orange'), ...tone('slate')]
-
 export const GENERAL_TOKEN_GROUPS: Array<{ id: TokenGroupId; tokens: string[] }> = [
   { id: 'surfaces', tokens: SURFACE_TOKENS },
-  { id: 'tones', tokens: TONE_SCALE_TOKENS },
 ]

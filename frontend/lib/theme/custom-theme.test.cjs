@@ -52,7 +52,7 @@ test('builds a scoped stylesheet with derived semantic tokens', () => {
   assert.match(css, /^html\.custom \{/)
   assert.match(css, /color-scheme: dark;/)
   assert.match(css, /--background: #101114;/)
-  assert.match(css, /--tone-blue: #60a5fa;/)
+  assert.doesNotMatch(css, /--tone-/)
   assert.match(css, /--sidebar-accent: color-mix/)
   assert.doesNotMatch(css, /--chart-/)
 })
@@ -212,9 +212,9 @@ test('defaults status seeds and applies advanced token overrides', () => {
   })
   const vars = theme.themeToCssVars(withStatus)
   assert.equal(vars['--success'], '#00ff88')
-  assert.equal(vars['--tone-green'], '#00ff88')
   assert.equal(vars['--warning'], '#ffcc00')
-  assert.equal(vars['--tone-amber'], '#ffcc00')
+  assert.equal(vars['--tone-green'], undefined)
+  assert.equal(vars['--tone-amber'], undefined)
 
   const overridden = theme.parseThemeDefinition({
     ...validDefinition(),
@@ -239,9 +239,7 @@ test('rejects invalid or radius token overrides', () => {
 test('resolves derived token colors for the token inspector', () => {
   const vars = theme.themeToCssVars(theme.parseThemeDefinition(validDefinition()))
   assert.equal(theme.resolveThemeTokenColor('--background', vars), '#101114')
-  assert.equal(theme.resolveThemeTokenColor('--tone-blue', vars), '#60a5fa')
-  const soft = theme.resolveThemeTokenColor('--tone-blue-soft', vars)
-  assert.match(soft, /^#|^rgba/)
+  assert.equal(theme.resolveThemeTokenColor('--success', vars), '#34d399')
 })
 
 test('supports alpha colors end to end', () => {

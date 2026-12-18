@@ -55,6 +55,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useI18n } from '@/lib/i18n'
 import { themeToCssVars, type CustomThemeDefinition } from '@/lib/theme/custom-theme'
+import { findingSeverityBadgeClassName } from '@/lib/finding-badge'
 import { cn } from '@/lib/utils'
 
 const CARD = 'mb-3 break-inside-avoid rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 text-[var(--card-foreground)]'
@@ -289,7 +290,7 @@ export function ThemeStyleOverview({ definition, mode = 'components' }: ThemeSty
                 <span
                   className={cn(
                     'flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px]',
-                    step.state === 'done' && 'bg-[var(--tone-green-soft)] text-[var(--tone-green)]',
+                    step.state === 'done' && 'bg-success/10 text-success',
                     step.state === 'active' && 'bg-[var(--primary)] text-[var(--primary-foreground)]',
                     step.state === 'todo' && 'bg-[var(--muted)] text-[var(--muted-foreground)]',
                   )}
@@ -318,21 +319,16 @@ export function ThemeStyleOverview({ definition, mode = 'components' }: ThemeSty
               </TableHeader>
               <TableBody>
                 {[
-                  ['api.example.com', 'High', 'orange'],
-                  ['cdn.example.com', 'Medium', 'amber'],
-                  ['docs.example.com', 'Low', 'green'],
-                ].map(([host, level, tone]) => (
+                  ['api.example.com', 'High', 'high'],
+                  ['cdn.example.com', 'Medium', 'medium'],
+                  ['docs.example.com', 'Low', 'low'],
+                ].map(([host, level, severity]) => (
                   <TableRow key={host}>
                     <TableCell className="text-xs">{host}</TableCell>
                     <TableCell>
                       <Badge
                         variant="outline"
-                        className="text-[10px]"
-                        style={{
-                          backgroundColor: `var(--tone-${tone}-soft)`,
-                          borderColor: `var(--tone-${tone}-border)`,
-                          color: `var(--tone-${tone})`,
-                        }}
+                        className={cn('text-[10px]', findingSeverityBadgeClassName(severity))}
                       >
                         {level}
                       </Badge>
@@ -381,31 +377,31 @@ export function ThemeStyleOverview({ definition, mode = 'components' }: ThemeSty
         <section className={CARD}>
           <div className={TITLE}>{copy.alerts}</div>
           <div className="space-y-2">
-            <Alert className="border-[var(--tone-red-border)] bg-[var(--tone-red-soft)] py-2 text-[var(--tone-red)]">
+            <Alert className="border-destructive/35 bg-destructive/10 py-2 text-destructive">
               <XCircle />
               <AlertTitle className="text-xs">Error</AlertTitle>
-              <AlertDescription className="text-[10px] text-[var(--tone-red)]/80">
+              <AlertDescription className="text-[10px] text-destructive/80">
                 This is an error message.
               </AlertDescription>
             </Alert>
-            <Alert className="border-[var(--tone-amber-border)] bg-[var(--tone-amber-soft)] py-2 text-[var(--tone-amber)]">
+            <Alert className="border-warning/35 bg-warning/10 py-2 text-warning">
               <AlertTriangle />
               <AlertTitle className="text-xs">Warning</AlertTitle>
-              <AlertDescription className="text-[10px] text-[var(--tone-amber)]/80">
+              <AlertDescription className="text-[10px] text-warning/80">
                 This is a warning message.
               </AlertDescription>
             </Alert>
-            <Alert className="border-[var(--tone-green-border)] bg-[var(--tone-green-soft)] py-2 text-[var(--tone-green)]">
+            <Alert className="border-success/35 bg-success/10 py-2 text-success">
               <CheckCircle2 />
               <AlertTitle className="text-xs">Success</AlertTitle>
-              <AlertDescription className="text-[10px] text-[var(--tone-green)]/80">
+              <AlertDescription className="text-[10px] text-success/80">
                 The operation completed.
               </AlertDescription>
             </Alert>
-            <Alert className="border-[var(--tone-blue-border)] bg-[var(--tone-blue-soft)] py-2 text-[var(--tone-blue)]">
+            <Alert className="border-info/35 bg-info/10 py-2 text-info">
               <Info />
               <AlertTitle className="text-xs">Info</AlertTitle>
-              <AlertDescription className="text-[10px] text-[var(--tone-blue)]/80">
+              <AlertDescription className="text-[10px] text-info/80">
                 A neutral informational message.
               </AlertDescription>
             </Alert>
@@ -423,7 +419,7 @@ export function ThemeStyleOverview({ definition, mode = 'components' }: ThemeSty
             />
           </div>
           <div className="mt-3 flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--tone-green-soft)] text-[var(--tone-green)]">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-success/10 text-success">
               <Check className="h-4 w-4" />
             </span>
             <div className="min-w-0">
@@ -442,7 +438,7 @@ export function ThemeStyleOverview({ definition, mode = 'components' }: ThemeSty
             <Button size="sm" variant="outline" className="mt-2">Browse</Button>
           </div>
           <div className="mt-2 flex items-center gap-2 rounded-md border border-[var(--border)] px-2 py-1.5 text-xs">
-            <FileText className="h-3.5 w-3.5 text-[var(--tone-blue)]" />
+            <FileText className="h-3.5 w-3.5 text-info" />
             <span className="min-w-0 flex-1 truncate">report.pdf</span>
             <Button size="icon-sm" variant="ghost" className="h-5 w-5" aria-label="Remove">
               <X className="h-3 w-3" />
@@ -458,16 +454,17 @@ export function ThemeStyleOverview({ definition, mode = 'components' }: ThemeSty
             </span>
           </div>
           <div className="mt-2 flex flex-wrap gap-1">
-            {['blue', 'green', 'purple', 'amber', 'orange', 'red', 'slate'].map((name) => (
+            {[
+              ['primary', 'bg-primary/10 border-primary/35 text-primary'],
+              ['success', 'bg-success/10 border-success/35 text-success'],
+              ['warning', 'bg-warning/10 border-warning/35 text-warning'],
+              ['info', 'bg-info/10 border-info/35 text-info'],
+              ['destructive', 'bg-destructive/10 border-destructive/35 text-destructive'],
+            ].map(([name, className]) => (
               <Badge
                 key={name}
                 variant="outline"
-                className="text-[10px]"
-                style={{
-                  backgroundColor: `var(--tone-${name}-soft)`,
-                  borderColor: `var(--tone-${name}-border)`,
-                  color: `var(--tone-${name})`,
-                }}
+                className={cn('text-[10px]', className)}
               >
                 {name}
               </Badge>
@@ -479,7 +476,7 @@ export function ThemeStyleOverview({ definition, mode = 'components' }: ThemeSty
           <div className={TITLE}>{copy.overlays}</div>
           <div className="flex flex-wrap items-start gap-2">
             <div className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--popover)] px-2 py-1 text-xs text-[var(--popover-foreground)] shadow-sm">
-              <CheckCircle2 className="h-3.5 w-3.5 text-[var(--tone-green)]" />
+              <CheckCircle2 className="h-3.5 w-3.5 text-success" />
               Tooltip
             </div>
             <div className="w-32 rounded-md border border-[var(--border)] bg-[var(--popover)] p-1 text-xs text-[var(--popover-foreground)] shadow-md">

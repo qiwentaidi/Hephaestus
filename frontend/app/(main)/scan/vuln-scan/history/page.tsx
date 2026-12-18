@@ -607,11 +607,11 @@ function MobileVersionSwitcher({
         const active = version.version === activeVersion
         const dot =
           version.status === 'completed'
-            ? 'bg-tone-green'
+            ? 'bg-emerald-500'
             : version.status === 'failed'
-              ? 'bg-tone-red'
+              ? 'bg-red-500'
               : version.status === 'paused'
-                ? 'bg-tone-amber'
+                ? 'bg-amber-500'
                 : version.status === 'cancelled'
                   ? 'bg-muted-foreground/40'
                   : 'bg-primary'

@@ -489,7 +489,7 @@ export default function TaskManagement() {
     <AlertDialog open={deleteTargets.length > 0} onOpenChange={open => { if (!open && !busy) setDeleteKeys([]) }}>
       <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{countLabel(l.deleteConfirmMixed, deleteTargets.length)}</AlertDialogTitle><AlertDialogDescription>{l.deleteScopeMixed}</AlertDialogDescription></AlertDialogHeader>
         <ul className="max-h-48 space-y-2 overflow-y-auto rounded-md border p-3 text-sm">{deleteTargets.map(target => <li key={target.key} className="flex items-center justify-between gap-3"><span className="flex min-w-0 items-center gap-2"><Badge variant="outline" className="h-5 shrink-0 rounded px-1 text-[10px]">{target.kind === 'batch' ? l.batchTab : p.tab}</Badge><span className="break-words">{target.name}</span></span>{target.kind === 'batch' ? badge(target.status as BatchStatus) : <PlanStatusBadge status={target.status} />}</li>)}</ul>
-        {activeDeleteTargets && <p role="alert" className="text-sm text-tone-amber">{l.deleteStopped}</p>}
+        {activeDeleteTargets && <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">{l.deleteStopped}</p>}
         <AlertDialogFooter><AlertDialogCancel disabled={busy}>{l.cancel}</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={busy || activeDeleteTargets || !deleteTargets.length} onClick={event => { event.preventDefault(); void remove() }}>{busy ? l.loading : countLabel(l.deleteSelected, deleteTargets.length)}</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
