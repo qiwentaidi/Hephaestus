@@ -55,7 +55,7 @@ docker compose -f docker-compose.yml -f docker-compose.executor.yml up -d --buil
 
 主程序不是容器时，可以在新建智能编排表单的「关联任务」下方看到「执行器」状态；未配置隔离执行器且当前为 Linux Docker 宿主机时，会显示「生成一键部署命令」。点击后在部署对话框里复制以 `sudo` 执行的命令；执行器连接检测成功后，才会把本机 Unix socket + `socket-session` 连接配置写入后端并启用隔离执行。连接失败不会保存配置，也不会改变当前执行方式。
 
-生成的命令把当前数据目录按相同绝对路径 bind mount 给 manager/worker，在 `/etc/hephaestus-executor` 写入每任务 worker 的 Compose 项目，启动后调用同样的宿主网络策略脚本。默认镜像为 `ghcr.io/qiwentaidi/hephaestus-executor:latest`（需包含 `executor` 和 `executor-manager`），可用 `HEPHAESTUS_EXECUTOR_IMAGE` 覆盖。生成的 manager 配置通过 `HEPHAESTUS_EXECUTOR_SOCKET_UID`/`HEPHAESTUS_EXECUTOR_SOCKET_GID` 把 socket 与 0600 session 文件交给当前后端用户读取，避免要求二进制以 root 运行；manager/worker 仍以 root 执行以保留授权测试所需的 `NET_RAW`。
+生成的命令把当前数据目录按相同绝对路径 bind mount 给 manager/worker，在 `/etc/hephaestus-executor` 写入每任务 worker 的 Compose 项目，启动后调用同样的宿主网络策略脚本。默认镜像为 `ghcr.io/qiwentaidi/hephaestus-executor:latest`（需包含 `executor` 和 `executor-manager`，与主程序镜像随 `v*` tag 同版本发布），可用 `HEPHAESTUS_EXECUTOR_IMAGE` 覆盖。生成的 manager 配置通过 `HEPHAESTUS_EXECUTOR_SOCKET_UID`/`HEPHAESTUS_EXECUTOR_SOCKET_GID` 把 socket 与 0600 session 文件交给当前后端用户读取，避免要求二进制以 root 运行；manager/worker 仍以 root 执行以保留授权测试所需的 `NET_RAW`。
 
 此入口要求本机是 Linux 且后端不在容器内；桌面端和容器内主程序分别使用远程 executor 或上面的 Compose overlay。宿主防火墙规则在重启后不保留，需要重新执行生成的命令或 `deploy/executor-network/apply.sh`。
 

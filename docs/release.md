@@ -70,7 +70,7 @@ CI 只负责产出 Release，不再写官网记录。手动补写时 `publish_we
 ./scripts/build-desktop-release.sh --target darwin,windows    # 桌面端
 ```
 
-`docker-release.yml` 仍然按 `v*` tag 构建 `ghcr.io/qiwentaidi/hephaestus`。
+`docker-release.yml` 按 `v*` / `docker-v*` tag 同时构建 `ghcr.io/qiwentaidi/hephaestus` 和隔离执行器镜像 `ghcr.io/qiwentaidi/hephaestus-executor`，两者使用相同的 `$VERSION` 与 `latest` tag，均覆盖 `linux/amd64`、`linux/arm64`。executor 镜像来自 `docker/executor.Dockerfile`，同时包含 `executor` 和 `executor-manager`。
 
 ## 需要的仓库配置
 

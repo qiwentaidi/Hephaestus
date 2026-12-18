@@ -13,7 +13,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  # v*/docker-v* tag 同步发布主程序与隔离执行器，使用相同的版本号与 latest tag。
   IMAGE: ghcr.io/qiwentaidi/hephaestus
+  EXECUTOR_IMAGE: ghcr.io/qiwentaidi/hephaestus-executor
 
 jobs:
   prepare:
@@ -38,10 +40,10 @@ jobs:
           echo "build-time=$(date -u +%FT%TZ)" >> "$GITHUB_OUTPUT"
 
   build:
-    name: Build linux/${{ matrix.arch }}
+    name: Build linux/${{ matrix.arch }} images
     needs: prepare
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
+    timeout-minutes: 40
     permissions:
       contents: read
       packages: write
@@ -61,7 +63,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and push by digest
+      - name: Build and push Web image by digest
         id: image
         uses: docker/build-push-action@v6
         with:
@@ -77,6 +79,21 @@ jobs:
             GOPROXY=https://proxy.golang.org|direct
           cache-from: type=gha,scope=hephaestus-docker-${{ matrix.arch }}
           cache-to: type=gha,scope=hephaestus-docker-${{ matrix.arch }},mode=max
+      - name: Build and push executor image by digest
+        id: executor-image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/executor.Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=image,name=${{ env.EXECUTOR_IMAGE }},push-by-digest=true,name-canonical=true,push=true,oci-mediatypes=true
+          labels: |
+            org.opencontainers.image.version=${{ needs.prepare.outputs.version }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          build-args: |
+            GOPROXY=https://proxy.golang.org|direct
+          cache-from: type=gha,scope=hephaestus-executor-${{ matrix.arch }}
+          cache-to: type=gha,scope=hephaestus-executor-${{ matrix.arch }},mode=max
       - name: Save image digest
         env:
           DIGEST: ${{ steps.image.outputs.digest }}
@@ -85,15 +102,22 @@ jobs:
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
           mkdir -p "$RUNNER_TEMP/digests"
           printf '%s\n' "$DIGEST" > "$RUNNER_TEMP/digests/$ARCH"
+      - name: Save executor digest
+        env:
+          DIGEST: ${{ steps.executor-image.outputs.digest }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          printf '%s\n' "$DIGEST" > "$RUNNER_TEMP/digests/executor-$ARCH"
       - uses: actions/upload-artifact@v4
         with:
           name: digest-${{ matrix.arch }}
-          path: ${{ runner.temp }}/digests/${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests
           if-no-files-found: error
           retention-days: 1
 
   publish:
-    name: Publish multi-platform image
+    name: Publish multi-platform images
     needs: [prepare, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -118,8 +142,12 @@ jobs:
         run: |
           AMD64=$(cat "$RUNNER_TEMP/digests/amd64")
           ARM64=$(cat "$RUNNER_TEMP/digests/arm64")
+          EXECUTOR_AMD64=$(cat "$RUNNER_TEMP/digests/executor-amd64")
+          EXECUTOR_ARM64=$(cat "$RUNNER_TEMP/digests/executor-arm64")
           [[ "$AMD64" =~ ^sha256:[0-9a-f]{64}$ ]]
           [[ "$ARM64" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$EXECUTOR_AMD64" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$EXECUTOR_ARM64" =~ ^sha256:[0-9a-f]{64}$ ]]
 
           docker buildx imagetools create \
             --annotation "index:org.opencontainers.image.version=$VERSION" \
@@ -127,10 +155,18 @@ jobs:
             --tag "$IMAGE:$VERSION" --tag "$IMAGE:latest" \
             "$IMAGE@$AMD64" "$IMAGE@$ARM64"
 
-          for tag in "$VERSION" latest; do
-            docker buildx imagetools inspect "$IMAGE:$tag" --format '{{json .Manifest}}' |
-              jq -e --arg version "$VERSION" '
-                .annotations["org.opencontainers.image.version"] == $version and
-                ([.manifests[].platform | select(.os == "linux") | .architecture] | sort) == ["amd64", "arm64"]
-              '
+          docker buildx imagetools create \
+            --annotation "index:org.opencontainers.image.version=$VERSION" \
+            --annotation "index:org.opencontainers.image.created=$BUILD_TIME" \
+            --tag "$EXECUTOR_IMAGE:$VERSION" --tag "$EXECUTOR_IMAGE:latest" \
+            "$EXECUTOR_IMAGE@$EXECUTOR_AMD64" "$EXECUTOR_IMAGE@$EXECUTOR_ARM64"
+
+          for image in "$IMAGE" "$EXECUTOR_IMAGE"; do
+            for tag in "$VERSION" latest; do
+              docker buildx imagetools inspect "$image:$tag" --format '{{json .Manifest}}' |
+                jq -e --arg version "$VERSION" '
+                  .annotations["org.opencontainers.image.version"] == $version and
+                  ([.manifests[].platform | select(.os == "linux") | .architecture] | sort) == ["amd64", "arm64"]
+                '
+            done
           done
