@@ -577,7 +577,7 @@ html.paper-ink, .paper-ink {
   --theme-background-opacity: 1;
 }
 
-/* 青岚 · 深幽：冷月、远山与飞鸟的墨青夜色；青瓷仍是唯一交互强调色。 */
+/* 深幽：冷月、远山与飞鸟的墨青夜色；青瓷仍是唯一交互强调色。 */
 html.qinglan-dark, .qinglan-dark {
   --background: #081217;
   --foreground: #dce7e0;
