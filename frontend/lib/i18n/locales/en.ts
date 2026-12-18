@@ -1385,6 +1385,14 @@ export const en: Locale = {
 
   // Settings page
   settings: {
+    backToApp: "Back to app",
+    groups: {
+      preferences: "Preferences",
+      scan: "Scanning & resources",
+      ai: "AI & extensions",
+      system: "System",
+      data: "Data management",
+    },
     category: "Settings category",
     title: "System Settings",
     tabs: {
@@ -1400,6 +1408,8 @@ export const en: Locale = {
       language: "Language",
       update: "System Update",
       dataCleanup: "Data Cleanup",
+      agents: "Worker Nodes",
+      mcp: "MCP Services",
       logs: "Backend Logs",
     },
     logs: {

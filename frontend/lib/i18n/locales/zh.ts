@@ -1383,6 +1383,14 @@ export const zh = {
 
   // 设置页面
   settings: {
+    backToApp: "返回应用",
+    groups: {
+      preferences: "偏好设置",
+      scan: "扫描与资源",
+      ai: "AI 与扩展",
+      system: "系统管理",
+      data: "数据管理",
+    },
     category: "设置分类",
     title: "系统设置",
     tabs: {
@@ -1398,6 +1406,8 @@ export const zh = {
       language: "语言设置",
       update: "系统更新",
       dataCleanup: "数据清理",
+      agents: "工作节点",
+      mcp: "MCP 服务",
       logs: "后端日志",
     },
     logs: {

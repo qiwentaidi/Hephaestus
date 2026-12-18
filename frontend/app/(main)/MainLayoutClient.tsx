@@ -6,7 +6,6 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { CaretSortIcon } from "@radix-ui/react-icons";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
 	Tooltip,
@@ -58,9 +57,6 @@ import {
 	MoreHorizontal,
 	Pin,
 	PinOff,
-	Server,
-	ServerCog,
-	ScrollText,
 	Building2,
 	Binary,
 	Braces,
@@ -81,6 +77,7 @@ import {
 	Star,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { SettingsBackContext } from "./settings/components/SettingsBackContext";
 import { AliveScope } from "react-activation";
 import { clearToken, fetchWithAuth, getToken } from "@/lib/api";
 import toast from "@/lib/toast";
@@ -107,7 +104,6 @@ type NavItem = {
 	title: string;
 	icon: typeof LayoutDashboard;
 	presentation?: "popover";
-	placement?: "footer";
 	pinnable?: boolean;
 } & ({ href: string; children?: never } | { children: NavChild[]; href?: never });
 
@@ -115,8 +111,6 @@ type NavItem = {
 const SIDEBAR_CARD_GUTTER = 8;
 // 导航按钮左右各内缩 8px（nav 的 p-2、footer 的 px-2），两种形态都一样。
 const SIDEBAR_NAV_INSET = 8;
-// 折叠态用户卡片触发器外面多一层 p-2，实际内缩 16px。
-const SIDEBAR_USER_BUTTON_INSET = 16;
 const SIDEBAR_POPOVER_SIDE_OFFSET = SIDEBAR_CARD_GUTTER + SIDEBAR_NAV_INSET;
 
 const getNavItems = (t: ReturnType<typeof useI18n>["t"], desktopMode: boolean): NavItem[] => [
@@ -201,20 +195,6 @@ const getNavItems = (t: ReturnType<typeof useI18n>["t"], desktopMode: boolean): 
 				: []),
 		],
 	},
-	{
-		placement: "footer",
-		title: t.sidebar.systemManagement,
-		icon: Settings,
-		presentation: "popover",
-		children: [
-			...(!desktopMode ? [
-				{ title: t.vulnScan.agents.tab, href: "/agents", icon: Server },
-			] : []),
-			{ title: t.sidebar.settings, href: "/settings", icon: Settings },
-			{ title: t.sidebar.mcp, href: "/platform/mcp", icon: ServerCog },
-			{ title: t.sidebar.logs, href: "/backend-logs", icon: ScrollText },
-		],
-	},
 ];
 
 const CONFIG_UPDATE_SNAPSHOT_KEY = "hephaestus:config-update-snapshot";
@@ -277,7 +257,7 @@ export default function MainLayout({
 	const extraRouteTitles = useMemo<Record<string, string>>(
 		() => ({
 			"/agents": t.vulnScan.agents.tab,
-			"/backend-logs": t.settings.tabs.logs,
+			"/platform/mcp": t.sidebar.mcp,
 			"/launcher": "应用启动器",
 		}),
 		[t]
@@ -330,7 +310,13 @@ export default function MainLayout({
 	const searchParams = useSearchParams();
 	const router = useRouter();
 	const isSidebarCompact = sidebarCollapsed && !narrowViewport;
+	const inSettings = pathname === "/backend-logs" || pathname === "/settings" || pathname.startsWith("/settings/");
+	const lastWorkRoute = useRef("/dashboard");
 	const currentRoute = pathname + (searchParams?.toString() ? `?${searchParams.toString()}` : "");
+
+	useEffect(() => {
+		if (!inSettings) lastWorkRoute.current = currentRoute + window.location.hash;
+	}, [currentRoute, inSettings]);
 
 	// Prefer the most specific route so nested asset views do not also select Asset Center.
 	const activeHref = navItems.flatMap((item) => item.children || [item])
@@ -383,7 +369,7 @@ export default function MainLayout({
 	}, [extraRouteTitles, navItems]);
 
 	const upsertLayoutTab = useCallback((href: string, title?: string) => {
-		if (!contentTabsEnabled) return;
+		if (!contentTabsEnabled || getLayoutRoutePath(href) === "/settings") return;
 		setLayoutTabs((prev) => mergeLayoutTab(prev, href, title || resolveRouteTitle(href)));
 	}, [contentTabsEnabled, resolveRouteTitle]);
 
@@ -525,14 +511,16 @@ export default function MainLayout({
 	const renderUserMenuContent = () => (
 		<DropdownMenuContent
 			align="start"
-			side={narrowViewport ? "top" : "right"}
-			alignOffset={-28}
-			sideOffset={SIDEBAR_CARD_GUTTER + (isSidebarCompact ? SIDEBAR_USER_BUTTON_INSET : SIDEBAR_NAV_INSET)}
+			side="top"
+			sideOffset={8}
 			collisionPadding={{ top: 12, right: 12, bottom: 20, left: 12 }}
 			onCloseAutoFocus={(event) => {
 				if (ratingDialogOpen) event.preventDefault();
 			}}
-			className="w-64 rounded-2xl border-border/60 bg-popover/98 p-2 shadow-2xl backdrop-blur-xl"
+			className={cn(
+				"max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto rounded-2xl border-border/60 bg-popover/95 p-2 shadow-xl backdrop-blur-xl",
+				isSidebarCompact ? "w-60" : "w-[var(--radix-dropdown-menu-trigger-width)]"
+			)}
 		>
 			<DropdownMenuLabel className="p-0 font-normal">
 				<div className="rounded-xl bg-muted/40 px-3 py-3">
@@ -542,11 +530,16 @@ export default function MainLayout({
 								{user.username.slice(0, 2).toUpperCase()}
 							</AvatarFallback>
 						</Avatar>
-						<p className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{user.username}</p>
+						<div className="min-w-0">
+							<p className="truncate text-sm font-semibold">{user.username}</p>
+						</div>
 					</div>
 				</div>
 			</DropdownMenuLabel>
 			<DropdownMenuSeparator className="my-2" />
+			<DropdownMenuItem className="cursor-pointer rounded-xl px-3 py-2.5" onSelect={() => navigateTo("/settings")}>
+				<Settings className="size-4" />{t.sidebar.settings}
+			</DropdownMenuItem>
 			<DropdownMenuItem
 				className="cursor-pointer rounded-xl px-3 py-2.5"
 				onClick={() => setChangePasswordDialogOpen(true)}
@@ -992,7 +985,7 @@ export default function MainLayout({
 							</PopoverTrigger>
 							<PopoverContent
 								side={narrowViewport ? "top" : "right"}
-								align={narrowViewport ? "center" : item.placement === "footer" ? "end" : "start"}
+								align={narrowViewport ? "center" : "start"}
 								sideOffset={narrowViewport ? SIDEBAR_CARD_GUTTER : SIDEBAR_POPOVER_SIDE_OFFSET}
 								collisionPadding={12}
 								aria-label={item.title}
@@ -1189,7 +1182,7 @@ export default function MainLayout({
 
 				<nav aria-label={t.sidebar.navigation} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2">
 					<TooltipProvider delayDuration={200}>
-					{navItems.filter((item) => item.placement !== "footer").map(renderNavItem)}
+					{navItems.map(renderNavItem)}
 					{pinnedItems.length > 0 && (
 						<div data-sidebar-pinned="true" role="group" aria-label={t.sidebar.pinnedFeatures}>
 							<div className="mx-2 my-3 border-t border-border/50" role="separator" />
@@ -1199,72 +1192,46 @@ export default function MainLayout({
 					</TooltipProvider>
 					</nav>
 
-				<div className="shrink-0 px-2 pt-2" data-sidebar-footer="true">
-					<TooltipProvider delayDuration={200}>
-						{navItems.filter((item) => item.placement === "footer").map(renderNavItem)}
-					</TooltipProvider>
-				</div>
-
-					{/* 用户区域 */}
-					<div className="p-2 [&_button[data-state=open]]:border-t-0">
-						{!isSidebarCompact ? (
-							<DropdownMenu>
-							<DropdownMenuTrigger asChild>
-								<button ref={userMenuTriggerRef} className="w-full p-3 hover:bg-sidebar-hover transition-colors rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 data-[state=open]:bg-sidebar-hover data-[state=open]:border-t-0">
-									<div className="flex items-center gap-3">
-										<Avatar className="size-8">
-											<AvatarFallback className="bg-gradient-to-br from-primary/20 to-primary/10 text-primary font-semibold">
-												{user.username.slice(0, 2).toUpperCase()}
-											</AvatarFallback>
-										</Avatar>
-										<div className="flex-1 overflow-hidden min-w-0 text-left">
-											<p className="text-sm font-medium truncate text-foreground">
-												{user.username}
-											</p>
-										</div>
-										<CaretSortIcon className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-									</div>
-								</button>
-							</DropdownMenuTrigger>
-							{renderUserMenuContent()}
-						</DropdownMenu>
-					) : (
-						<div className="p-2">
-							<DropdownMenu>
-								<DropdownMenuTrigger asChild>
-									<button ref={userMenuTriggerRef} className="flex w-full aspect-square items-center justify-center rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-sidebar-hover hover:bg-sidebar-hover/70">
-										<div className="relative">
-											<Avatar className="size-9">
-											<AvatarFallback className="bg-gradient-to-br from-primary/20 to-primary/10 text-primary font-semibold text-xs">
-												{user.username.slice(0, 2).toUpperCase()}
-											</AvatarFallback>
-											</Avatar>
-										</div>
-									</button>
-								</DropdownMenuTrigger>
-								{renderUserMenuContent()}
-							</DropdownMenu>
-						</div>
-					)}
+				<div data-sidebar-footer="true" className="mx-2 flex shrink-0 justify-center py-2">
+					<DropdownMenu>
+						<DropdownMenuTrigger asChild>
+							<button
+								ref={userMenuTriggerRef}
+								aria-label={user.username}
+								className={cn(
+									"flex min-w-0 items-center gap-3 rounded-lg transition-colors outline-none hover:bg-sidebar-hover focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-sidebar-hover",
+									isSidebarCompact ? "size-11 justify-center" : "flex-1 p-2"
+								)}
+							>
+								<Avatar className={isSidebarCompact ? "size-9" : "size-8"}>
+									<AvatarFallback className="bg-gradient-to-br from-primary/20 to-primary/10 font-semibold text-primary">
+										{user.username.slice(0, 2).toUpperCase()}
+									</AvatarFallback>
+								</Avatar>
+								{!isSidebarCompact && <span className="truncate text-sm font-medium">{user.username}</span>}
+							</button>
+						</DropdownMenuTrigger>
+						{renderUserMenuContent()}
+					</DropdownMenu>
 				</div>
 			</aside>
 	);
 
 	return (
 		<div ref={layoutRef} className="fixed inset-x-0 top-[var(--app-viewport-top,0px)] flex h-[var(--app-viewport-height,100dvh)] min-w-0 flex-col overflow-hidden bg-background md:static md:h-dvh">
-			<header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-card px-2 md:hidden">
+			{!inSettings && <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-card px-2 md:hidden">
 				<Button variant="ghost" size="icon" className="h-11 w-11 shrink-0" aria-label={t.sidebar.navigation} aria-expanded={mobileNavigationOpen} onClick={() => setMobileNavigationOpen(true)}><Menu className="h-5 w-5" /></Button>
 				<span className="min-w-0 truncate text-sm font-semibold">{resolveRouteTitle(pathname)}</span>
-			</header>
+			</header>}
 			{desktopMode && <DesktopTitlebar />}
 			<div
-				data-sidebar-variant={sidebarVariant}
+				data-sidebar-variant={inSettings ? undefined : sidebarVariant}
 				className={cn(
 					"flex min-h-0 flex-1",
-					!narrowViewport && sidebarVariant !== "sidebar" && "md:gap-3 md:p-3",
+					!inSettings && !narrowViewport && sidebarVariant !== "sidebar" && "md:gap-3 md:p-3",
 				)}
 			>
-{narrowViewport ? <Sheet open={mobileNavigationOpen} onOpenChange={setMobileNavigationOpen}>
+				{inSettings ? null : narrowViewport ? <Sheet open={mobileNavigationOpen} onOpenChange={setMobileNavigationOpen}>
 				<SheetContent side="left" aria-describedby={undefined} className="w-[min(320px,calc(100vw-48px))] gap-0 p-0 [&>button]:hidden">
 					<SheetTitle className="sr-only">{t.sidebar.navigation}</SheetTitle>
 					{navigation}
@@ -1274,11 +1241,11 @@ export default function MainLayout({
 		<main
 			className={cn(
 				"min-h-0 min-w-0 flex-1 flex flex-col overflow-hidden",
-				!narrowViewport && sidebarVariant === "inset" && "rounded-xl border border-border bg-card shadow-sm",
+				!inSettings && !narrowViewport && sidebarVariant === "inset" && "rounded-xl border border-border bg-card shadow-sm",
 			)}
 		>
 			<AliveScope >
-					{!narrowViewport && contentTabsEnabled && layoutTabs.length > 0 && (
+					{!inSettings && !narrowViewport && contentTabsEnabled && layoutTabs.length > 0 && (
 						<div className="border-b border-border bg-card px-2 py-1">
 							<Tabs value={currentRoute} className="w-full">
 								<div className="heph-tabs-scrollbar overflow-x-auto" onWheel={handleTabsWheel}>
@@ -1336,7 +1303,11 @@ export default function MainLayout({
 						</Tabs>
 					</div>
 				)}
-				<div className="min-h-0 min-w-0 flex-1 overflow-y-auto">{children}</div>
+				<div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+					<SettingsBackContext.Provider value={inSettings ? () => navigateTo(lastWorkRoute.current) : null}>
+						{children}
+					</SettingsBackContext.Provider>
+				</div>
 			</AliveScope>
 		</main>
 			</div>
