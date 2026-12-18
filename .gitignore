@@ -97,3 +97,7 @@ scripts/publish-agent.sh
 scripts/test_publish_agent.py
 scripts/publish_website.py
 scripts/test_publish_website.py
+
+# E2E test logs
+test/e2e/data/*
+!test/e2e/data/.gitkeep

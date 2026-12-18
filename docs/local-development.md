@@ -59,6 +59,8 @@ npm run dev
 
 默认访问 [http://localhost:18181](http://localhost:18181)。原生二进制从 `config.yaml` 的 `web.port` 读取端口，并使用其中的数据库连接配置。多平台构建和产物路径见[构建与发布脚本](../scripts/README.md)。
 
+未配置 executor 时，默认自动模式使用本地兼容执行：Bash、Python、YAML、后台/Monitor 和 shell 等命令直接在应用进程内运行，功能与启用隔离前一致，但**没有执行沙箱**。可在「系统设置 > 执行环境」切换执行方式；需要隔离时使用 Docker Compose 启动 executor，或在界面配置远程执行器。详见[执行面](../execution-plane.md)。
+
 ## 桌面客户端
 
 桌面客户端基于 Wails 3，默认使用 SQLite，本地后端端口为 `38456`。各平台还需准备原生工具链和 WebView 运行环境，例如 macOS 的 Xcode 命令行工具、Windows 的 WebView2、Linux 的 GTK 和 WebKit 开发库。
@@ -70,6 +72,8 @@ wails3 task dev
 ```
 
 在同一目录运行 `wails3 task package` 可打包当前平台。发布打包使用仓库根目录的 `./scripts/build-desktop-release.sh`，产物默认位于 `dist/desktop/`。
+
+桌面客户端同样默认自动：没有 executor 时使用本地兼容执行（无沙箱），可在「系统设置 > 执行环境」配置本地/隔离模式；桌面端本身不提供本地容器隔离，需要沙箱时应连接远程 Linux executor。
 
 ## 可选的 AI 工具出口网关
 

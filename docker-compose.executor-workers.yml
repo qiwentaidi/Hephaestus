@@ -1,0 +1,97 @@
+# Per-task worker execution plane for the AI task engine.
+#
+# Usage:
+#     docker compose -f docker-compose.yml -f docker-compose.executor-workers.yml up -d --build
+#
+# This configuration uses executor-manager instead of the shared executor. The
+# manager is a trusted control component: it gets the Docker socket to create
+# one executor worker container per task/session scope, then proxies run
+# requests to that worker. Target commands never receive the Docker socket.
+# Workers are attached to the executor bridge, which has inter-container
+# communication disabled, so each task gets its own PID/network namespace and
+# loopback. Host/platform/network policy still applies to the bridge.
+services:
+  hephaestus:
+    environment:
+      HEPHAESTUS_DATA_DIR: /work
+      HEPHAESTUS_EXECUTOR_URL: unix:///run/executor/executor.sock
+      HEPHAESTUS_EXECUTOR_AUTH: socket-session
+    volumes:
+      - hephaestus-work:/work
+      - executor-sock:/run/executor:ro
+    depends_on:
+      executor-manager:
+        condition: service_healthy
+
+  # Compose only creates a project network when a service attaches to it.
+  # Manager must stay off the executor bridge (it holds the Docker socket), so
+  # this tiny one-shot service supplies the attachment and exits immediately.
+  executor-network-bootstrap:
+    image: "${HEPHAESTUS_EXECUTOR_IMAGE:-hephaestus-executor:local}"
+    entrypoint: ["/bin/true"]
+    networks:
+      - executor-egress
+    restart: "no"
+
+  executor-manager:
+    build:
+      context: .
+      dockerfile: docker/executor.Dockerfile
+    image: "${HEPHAESTUS_EXECUTOR_IMAGE:-hephaestus-executor:local}"
+    container_name: hephaestus-executor-manager
+    entrypoint: ["/usr/local/bin/executor-manager"]
+    environment:
+      HEPHAESTUS_EXECUTOR_AUTH: socket-session
+      HEPHAESTUS_EXECUTOR_SOCKET: /run/executor/executor.sock
+      HEPHAESTUS_EXECUTOR_WORKER_IMAGE: "${HEPHAESTUS_EXECUTOR_IMAGE:-hephaestus-executor:local}"
+      HEPHAESTUS_EXECUTOR_WORK_MOUNT: /work
+      HEPHAESTUS_EXECUTOR_WORKER_SOCKET_DIR: /run/workers
+      # Per-worker task quotas; empty keeps the defaults. These are hard Docker
+      # limits because each worker container serves exactly one task scope.
+      HEPHAESTUS_EXECUTOR_WORKER_MEMORY_MB: "${HEPHAESTUS_EXECUTOR_TASK_MEMORY_MB:-}"
+      HEPHAESTUS_EXECUTOR_WORKER_CPU_CORES: "${HEPHAESTUS_EXECUTOR_TASK_CPU_CORES:-}"
+      HEPHAESTUS_EXECUTOR_WORKER_PIDS: "${HEPHAESTUS_EXECUTOR_TASK_PIDS:-}"
+      HEPHAESTUS_EXECUTOR_WORKER_MAX: "${HEPHAESTUS_EXECUTOR_WORKER_MAX:-}"
+      HEPHAESTUS_EXECUTOR_WORKER_IDLE_SECONDS: "${HEPHAESTUS_EXECUTOR_WORKER_IDLE_SECONDS:-}"
+      HEPHAESTUS_EXECUTOR_WORKER_START_SECONDS: "${HEPHAESTUS_EXECUTOR_WORKER_START_SECONDS:-}"
+      HEPHAESTUS_EXECUTOR_WORKER_NETWORK: "${HEPHAESTUS_EXECUTOR_WORKER_NETWORK:-}"
+    volumes:
+      - type: bind
+        source: "${HEPHAESTUS_DOCKER_SOCKET:-/var/run/docker.sock}"
+        target: /var/run/docker.sock
+      # Workers mount only their task-scope subpath from this volume. The
+      # manager needs the whole volume read-only to validate scopes and resolve
+      # the volume name.
+      - hephaestus-work:/work:ro
+      - executor-sock:/run/executor
+      - executor-worker-sock:/run/workers
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    init: true
+    pids_limit: 128
+    mem_limit: 256m
+    cpus: 0.5
+    restart: unless-stopped
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD-SHELL", "test -S /run/executor/executor.sock && test -s /run/executor/executor.sock.session && curl -sf --unix-socket /run/executor/executor.sock http://unix/healthz >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+networks:
+  executor-egress:
+    labels:
+      com.hephaestus.executor: "true"
+    driver_opts:
+      com.docker.network.bridge.name: heph-exec-net
+      com.docker.network.bridge.enable_icc: "false"
+
+volumes:
+  hephaestus-work:
+  executor-sock:
+  executor-worker-sock:

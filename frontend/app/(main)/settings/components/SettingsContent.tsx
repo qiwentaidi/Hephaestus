@@ -4,7 +4,7 @@ import { useRouter, usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Settings, Key, BookOpen, Bell, Palette, FileText, Languages, RefreshCw, Bot, ArrowLeftRight, Trash2 } from 'lucide-react'
+import { Settings, Key, BookOpen, Bell, Palette, FileText, Languages, RefreshCw, Bot, ArrowLeftRight, Trash2, Shield } from 'lucide-react'
 import { ScanConfigTab } from './ScanConfigTab'
 import { ApiKeysTab } from './ApiKeysTab'
 import { AIConfigTab } from './AIConfigTab'
@@ -16,9 +16,10 @@ import { ConfigMigrationTab } from './ConfigMigrationTab'
 import { LanguageTab } from './LanguageTab'
 import { SystemUpdateTab } from './SystemUpdateTab'
 import { DataCleanupTab } from './DataCleanupTab'
+import { ExecutionEnvironmentTab } from './ExecutionEnvironmentTab'
 import { useI18n } from '@/lib/i18n'
 
-const SETTINGS_TAB_VALUES = ['scan', 'space', 'ai', 'notification', 'dict', 'appearance', 'template', 'migration', 'language', 'update', 'cleanup']
+const SETTINGS_TAB_VALUES = ['scan', 'space', 'ai', 'execution', 'notification', 'dict', 'appearance', 'template', 'migration', 'language', 'update', 'cleanup']
 const LEGACY_SETTINGS_TAB_ALIASES: Record<string, string> = { dingtalk: 'notification' }
 
 export function SettingsContent() {
@@ -29,6 +30,7 @@ export function SettingsContent() {
     { value: 'scan', label: t.settings.tabs.scan, icon: Settings },
     { value: 'space', label: t.settings.tabs.apiKeys, icon: Key },
     { value: 'ai', label: t.settings.tabs.ai, icon: Bot },
+    { value: 'execution', label: t.settings.tabs.execution, icon: Shield },
     { value: 'notification', label: t.settings.tabs.notification, icon: Bell },
     { value: 'dict', label: t.settings.tabs.dict, icon: BookOpen },
     { value: 'appearance', label: t.settings.tabs.theme, icon: Palette },
@@ -101,6 +103,11 @@ export function SettingsContent() {
           {/* AI配置 */}
           <TabsContent value="ai" className="m-0 scan-panel-enter">
             <AIConfigTab />
+          </TabsContent>
+
+          {/* 执行环境 */}
+          <TabsContent value="execution" className="m-0 scan-panel-enter">
+            <ExecutionEnvironmentTab />
           </TabsContent>
 
           {/* 字典管理 */}

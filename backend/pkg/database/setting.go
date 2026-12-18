@@ -22,6 +22,7 @@ const (
 	SettingKeyNotifications         = "notifications"
 	SettingKeyAI                    = "ai"
 	SettingKeyToolGuard             = "tool_guard"
+	SettingKeyExecution             = "execution"
 	SettingKeyUpdateServer          = "update_server"
 	SettingKeySavedQueryPresets     = "saved_query_presets"
 	SettingKeyScanRuntime           = "scan_runtime"

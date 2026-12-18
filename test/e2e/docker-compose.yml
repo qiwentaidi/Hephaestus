@@ -1,0 +1,58 @@
+services:
+  normal:
+    build: .
+    command: ["python3", "/app/normal.py"]
+    networks:
+      testnet:
+        ipv4_address: 172.28.0.10
+    ports: ["18080:8080"]
+
+  honeypot:
+    build: .
+    command: ["python3", "/app/honeypot.py"]
+    networks:
+      testnet:
+        ipv4_address: 172.28.0.11
+    ports: ["18081:8080"]
+
+  c2:
+    build: .
+    command: ["python3", "/app/c2.py"]
+    networks:
+      testnet:
+        ipv4_address: 172.28.0.12
+    ports: ["18082:8080"]
+    volumes:
+      - ./data:/data
+
+  executor:
+    image: hephaestus-executor:test
+    build:
+      context: ../..
+      dockerfile: docker/executor.Dockerfile
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    cap_add: [NET_RAW]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:size=512m,nosuid,nodev
+      - /run:size=16m,noexec,nosuid,nodev
+    ulimits:
+      core: 0
+      nofile: 4096
+    environment:
+      HEPHAESTUS_EXECUTOR_TOKEN: e2e-token
+      HEPHAESTUS_EXECUTOR_ROOT: /tmp/heph-e2e/work
+    volumes:
+      - /tmp/heph-e2e/work:/tmp/heph-e2e/work
+    ports: ["19099:9099"]
+    networks:
+      testnet:
+        ipv4_address: 172.28.0.20
+
+networks:
+  testnet:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24

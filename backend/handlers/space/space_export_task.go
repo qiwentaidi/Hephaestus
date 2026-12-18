@@ -9,7 +9,9 @@ import (
 	"strings"
 
 	"hephaestus-backend/handlers/platform"
+	"hephaestus-backend/pkg/config"
 	"hephaestus-backend/pkg/database"
+	"hephaestus-backend/pkg/safefile"
 
 	"github.com/gin-gonic/gin"
 )
@@ -106,7 +108,17 @@ func DownloadSpaceExportTaskHandler(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "导出文件不存在"})
 		return
 	}
-	if _, err := os.Stat(task.FilePath); err != nil {
+	// The data directory is shared with the executor, so the recorded path can
+	// have been replaced with a symlink to the platform config. Open it inside
+	// the data root instead of trusting the path.
+	file, err := safefile.OpenWithin(config.GetDataDir(), task.FilePath)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"success": false, "error": "导出文件不存在或已被清理"})
+		return
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
 		c.JSON(http.StatusNotFound, gin.H{"success": false, "error": "导出文件不存在或已被清理"})
 		return
 	}
@@ -124,7 +136,7 @@ func DownloadSpaceExportTaskHandler(c *gin.Context) {
 
 	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", downloadName))
 	c.Header("Content-Type", contentType)
-	c.File(task.FilePath)
+	http.ServeContent(c.Writer, c.Request, downloadName, info.ModTime(), file)
 }
 
 func DeleteSpaceExportTaskHandler(c *gin.Context) {

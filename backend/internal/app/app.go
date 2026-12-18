@@ -19,6 +19,7 @@ import (
 	"hephaestus-backend/pkg/config"
 	"hephaestus-backend/pkg/control"
 	"hephaestus-backend/pkg/database"
+	"hephaestus-backend/pkg/execution"
 	"hephaestus-backend/pkg/logger"
 	"hephaestus-backend/pkg/taskqueue"
 	"hephaestus-backend/pkg/toolguard"
@@ -41,6 +42,11 @@ func New() *App {
 func (a *App) Bootstrap() error {
 	if _, err := database.GetDB(); err != nil {
 		return err
+	}
+	if raw, err := database.GetSetting(database.SettingKeyExecution); err != nil {
+		logger.Warning("加载执行环境配置失败: %v", err)
+	} else if err := execution.LoadStored(raw); err != nil {
+		logger.Warning("解析执行环境配置失败，继续使用自动模式: %v", err)
 	}
 	if err := ai.PrepareUnifiedLocalAgent(context.Background(), scan.LoadScanRuntimeConfig().MaxConcurrentTasks); err != nil {
 		return fmt.Errorf("prepare unified local Agent: %w", err)

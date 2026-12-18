@@ -267,6 +267,13 @@ func createARTEXPlan(c *gin.Context) {
 		nativeError(c, 400, fmt.Errorf("unknown scenario: %s", scenario))
 		return
 	}
+	if scenario == "pentest" && !toolruntime.LocalExecutionAllowed() {
+		executor, err := toolruntime.ExecutorFromEnv()
+		if err != nil || executor == nil {
+			nativeError(c, 400, fmt.Errorf("%s", toolruntime.IsolationRequired))
+			return
+		}
+	}
 	sourcePath := strings.TrimSpace(req.SourcePath)
 	archive := upload != nil || strings.TrimSpace(req.MaterialURL) != ""
 	if archive && (scenario != "codeaudit" || sourcePath != "") {

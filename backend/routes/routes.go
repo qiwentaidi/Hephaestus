@@ -109,20 +109,24 @@ func SetupRoutes(r *gin.Engine) {
 			config.GET("/notifications", admin.GetNotificationConfigHandler)
 			config.PUT("/notifications", admin.UpdateNotificationConfigHandler)
 			config.POST("/notifications/test", admin.TestNotificationChannelHandler)
-			config.GET("/ai", admin.GetAIConfigHandler)                          // 获取AI配置
-			config.PUT("/ai", admin.UpdateAIConfigHandler)                       // 更新AI配置
-			config.GET("/ai/web-search", ai.GetAIWebSearchSettingsHandler)       // 获取全局网络搜索配置
-			config.PUT("/ai/web-search", ai.UpdateAIWebSearchSettingsHandler)    // 更新全局网络搜索配置
-			config.POST("/ai/web-search/test", ai.TestAIWebSearchHandler)        // 测试网络搜索
-			config.POST("/ai/test", admin.TestAIConfigHandler)                   // 测试AI配置
-			config.POST("/ai/models", admin.ListAIModelsHandler)                 // 获取渠道模型列表
-			config.GET("/migration/export", admin.ExportConfigMigrationHandler)  // 导出配置迁移包
-			config.POST("/migration/import", admin.ImportConfigMigrationHandler) // 导入配置迁移包
-			config.GET("/tool-guard", toolbox.GetToolGuardConfigHandler)         // 获取调用拦截配置
-			config.PUT("/tool-guard", toolbox.UpdateToolGuardConfigHandler)      // 更新调用拦截配置
-			config.POST("/tool-guard/test", toolbox.TestToolGuardConfigHandler)  // 试匹配调用拦截规则
-			config.GET("/update-server", admin.GetUpdateServerHandler)           // 获取更新服务器地址
-			config.PUT("/update-server", admin.UpdateUpdateServerHandler)        // 更新服务器地址
+			config.GET("/ai", admin.GetAIConfigHandler)                                  // 获取AI配置
+			config.PUT("/ai", admin.UpdateAIConfigHandler)                               // 更新AI配置
+			config.GET("/execution", admin.GetExecutionConfigHandler)                    // 获取执行环境配置
+			config.PUT("/execution", admin.UpdateExecutionConfigHandler)                 // 更新执行环境配置
+			config.POST("/execution/test", admin.TestExecutionConfigHandler)             // 测试执行器连接
+			config.GET("/execution/deployment", admin.GetExecutionDeploymentPlanHandler) // 生成二进制主程序的一键执行器部署命令
+			config.GET("/ai/web-search", ai.GetAIWebSearchSettingsHandler)               // 获取全局网络搜索配置
+			config.PUT("/ai/web-search", ai.UpdateAIWebSearchSettingsHandler)            // 更新全局网络搜索配置
+			config.POST("/ai/web-search/test", ai.TestAIWebSearchHandler)                // 测试网络搜索
+			config.POST("/ai/test", admin.TestAIConfigHandler)                           // 测试AI配置
+			config.POST("/ai/models", admin.ListAIModelsHandler)                         // 获取渠道模型列表
+			config.GET("/migration/export", admin.ExportConfigMigrationHandler)          // 导出配置迁移包
+			config.POST("/migration/import", admin.ImportConfigMigrationHandler)         // 导入配置迁移包
+			config.GET("/tool-guard", toolbox.GetToolGuardConfigHandler)                 // 获取调用拦截配置
+			config.PUT("/tool-guard", toolbox.UpdateToolGuardConfigHandler)              // 更新调用拦截配置
+			config.POST("/tool-guard/test", toolbox.TestToolGuardConfigHandler)          // 试匹配调用拦截规则
+			config.GET("/update-server", admin.GetUpdateServerHandler)                   // 获取更新服务器地址
+			config.PUT("/update-server", admin.UpdateUpdateServerHandler)                // 更新服务器地址
 			config.GET("/query-presets", scan.ListSavedQueryPresetsHandler)
 			config.POST("/query-presets", scan.SaveSavedQueryPresetHandler)
 			config.DELETE("/query-presets/:id", scan.DeleteSavedQueryPresetHandler)

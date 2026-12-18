@@ -167,6 +167,11 @@ func GetLogsDir() string {
 // Hephaestus config base directory.
 func GetDataDir() string {
 	dataDir := filepath.Join(GetConfigBaseDir(), "data")
+	// Docker deployments that split task workspaces onto a separate volume set
+	// this explicitly; the config/log/secret directory stays unchanged.
+	if override := strings.TrimSpace(os.Getenv("HEPHAESTUS_DATA_DIR")); override != "" {
+		dataDir = override
+	}
 	if err := os.MkdirAll(dataDir, 0755); err != nil {
 		wd, _ := os.Getwd()
 		dataDir = filepath.Join(wd, ".config", "hephaestus", "data")

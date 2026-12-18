@@ -36,5 +36,10 @@ services:
       retries: 5
       start_period: 120s
 
+networks:
+  default:
+    labels:
+      com.hephaestus.platform: "true"
+
 volumes:
   hephaestus-data:

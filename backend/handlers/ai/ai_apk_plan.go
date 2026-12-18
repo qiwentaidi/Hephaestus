@@ -8,7 +8,6 @@ import (
 	"log"
 	"mime/multipart"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -18,6 +17,7 @@ import (
 	artexdb "hephaestus-backend/lib/pentest/taskengine/db"
 	aipkg "hephaestus-backend/pkg/ai"
 	"hephaestus-backend/pkg/auditmaterial"
+	"hephaestus-backend/pkg/safefile"
 
 	"github.com/gin-gonic/gin"
 )
@@ -148,7 +148,7 @@ func publishAPKPlan(ctx context.Context, store *pentest.SQLStore, rt *taskengine
 		if err := writeStagedFiles(staged, apkEvidenceFiles(*report, material.Name)); err != nil {
 			return pentest.Project{}, pentest.PlanRun{}, err
 		}
-	} else if err := os.WriteFile(filepath.Join(staged, "package-info.md"), []byte(renderMobilePackageInfo(material)), 0o600); err != nil {
+	} else if err := safefile.WriteFile(staged, filepath.Join(staged, "package-info.md"), []byte(renderMobilePackageInfo(material)), 0o600); err != nil {
 		return pentest.Project{}, pentest.PlanRun{}, err
 	}
 	description := mobilePackageDescription
@@ -197,7 +197,10 @@ func publishAPKPlan(ctx context.Context, store *pentest.SQLStore, rt *taskengine
 
 func writeStagedFiles(dir string, files map[string][]byte) error {
 	for name, data := range files {
-		if err := os.WriteFile(filepath.Join(dir, filepath.Base(filepath.Clean(name))), data, 0o600); err != nil {
+		// The staged package lives in the shared task workspace. Do not follow a
+		// symlink planted there: write through a rooted handle instead.
+		path := filepath.Join(dir, filepath.Base(filepath.Clean(name)))
+		if err := safefile.WriteFile(dir, path, data, 0o600); err != nil {
 			return err
 		}
 	}

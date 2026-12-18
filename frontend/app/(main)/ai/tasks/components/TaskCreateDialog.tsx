@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { AIProjectSelection, matchingAIProjects } from '@/components/ai-project-selection'
 import { Crosshair, FileSearch, Info, LoaderCircle, MessageSquare, Smartphone, Workflow } from 'lucide-react'
 import { isHTTPSMaterialURL, TaskObjectiveComposer, type TaskMaterial, type TaskTargetList } from './TaskObjectiveComposer'
+import { TaskExecutorDeploymentField } from './TaskExecutorDeploymentField'
 
 interface Props {
   projects: AIWorkbenchProject[]
@@ -456,6 +457,7 @@ export function TaskCreateDialog({ projects, source, planSource, initialMode, in
             disabled={busy || sourceRunsLoading}
           />
         </div>
+        <TaskExecutorDeploymentField />
         <>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2"><Label htmlFor={`${id}-plan-model`}>{separatePlanModels ? p.plannerModel : p.model}</Label><Select value={effectivePlanModel} onValueChange={setPlanModel} disabled={busy || loadingPlanModels || !planModels.length}><SelectTrigger id={`${id}-plan-model`} className="w-full"><SelectValue placeholder={p.model} /></SelectTrigger><SelectContent>{effectivePlanModel && !planModelAvailable && <SelectItem value={effectivePlanModel} disabled>{effectivePlanModel.split('::')[1]} · {p.unavailableModel}</SelectItem>}{planModels.map(option => <SelectItem key={`${option.providerId}::${option.model}`} value={`${option.providerId}::${option.model}`}>{option.providerName} · {option.model}</SelectItem>)}</SelectContent></Select></div>

@@ -16,6 +16,8 @@ import (
 	"github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
 	"github.com/google/uuid"
+	"hephaestus-backend/pkg/safefile"
+	"hephaestus-backend/pkg/workspace"
 )
 
 type Prepare func(context.Context, string, json.RawMessage, *actool.ToolContext) (json.RawMessage, *actool.ToolContext, error)
@@ -50,18 +52,27 @@ func WithIdentity(ctx context.Context, call, execution string) context.Context {
 }
 
 type Runtime struct {
-	mu      sync.Mutex
-	manager *actool.Manager
-	prepare Prepare
-	archive string
-	workdir string
-	env     []string
-	tracked map[string]Outcome
-	closed  bool
-	cleaned bool
+	mu        sync.Mutex
+	manager   *actool.Manager
+	prepare   Prepare
+	exec      *Executor
+	archive   string
+	workdir   string
+	scopeRoot string
+	env       []string
+	tracked   map[string]Outcome
+	closed    bool
+	cleaned   bool
 }
 
+// New provides a workspace without an executor. Production commands require NewWithExecutor.
 func New(workdir string, env []string, prepare Prepare) (*Runtime, error) {
+	return NewWithExecutor(workdir, env, prepare, nil)
+}
+
+// NewWithExecutor routes Bash and Monitor through an isolated executor when one
+// is supplied. File reads/writes and output archiving stay local.
+func NewWithExecutor(workdir string, env []string, prepare Prepare, exec *Executor) (*Runtime, error) {
 	if workdir == "" {
 		return nil, fmt.Errorf("tool runtime requires a workspace")
 	}
@@ -96,7 +107,7 @@ func New(workdir string, env []string, prepare Prepare) (*Runtime, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Runtime{manager: m, prepare: prepare, archive: archive, workdir: root, env: append([]string(nil), env...), tracked: map[string]Outcome{}}, nil
+	return &Runtime{manager: m, prepare: prepare, exec: exec, archive: archive, workdir: root, scopeRoot: workspace.ScopeRoot(root), env: append([]string(nil), env...), tracked: map[string]Outcome{}}, nil
 }
 
 func (r *Runtime) Wrap(t actool.CoreTool) actool.CoreTool { return &boundTool{CoreTool: t, runtime: r} }
@@ -147,6 +158,14 @@ func (r *Runtime) invoke(ctx context.Context, t actool.CoreTool, input json.RawM
 	if r.closed {
 		return o, actool.Result{}, fmt.Errorf("tool runtime is closed")
 	}
+	// Enforce the same boundary for direct calls and SDK-wrapped tools,
+	// including callers that do not filter the advertised tool catalog.
+	name := t.Name()
+	if (name == "Bash" && r.exec == nil || name == "Monitor" || strings.HasPrefix(name, "shell_")) && (r.exec != nil || !LocalExecutionAllowed()) {
+		o.Status = "failed"
+		o.Error = IsolationRequired
+		return o, actool.Result{}, fmt.Errorf("%s", IsolationRequired)
+	}
 	if !Available(t.Name()) {
 		return o, actool.Result{}, fmt.Errorf("tool is unavailable: %s", t.Name())
 	}
@@ -160,7 +179,7 @@ func (r *Runtime) invoke(ctx context.Context, t actool.CoreTool, input json.RawM
 	// before the model reads them through Read/Bash or inspects task controls.
 	for id, pending := range r.tracked {
 		if task, ok := r.manager.Get(id); ok {
-			if err := copyOutput(task.OutputPath, pending.OutputFile); err != nil {
+			if err := copyOutput(task.OutputPath, pending.OutputFile, r.workdir); err != nil {
 				return o, actool.Result{}, err
 			}
 		}
@@ -215,7 +234,7 @@ func (r *Runtime) invoke(ctx context.Context, t actool.CoreTool, input json.RawM
 	if !utf8.ValidString(o.Output) || strings.ContainsRune(o.Output, 0) {
 		if o.OutputFile == "" {
 			o.OutputFile = filepath.Join(local.OutputDir, "output.bin")
-			if e := os.WriteFile(o.OutputFile, []byte(o.Output), 0600); e != nil {
+			if e := safefile.WriteFile(r.workdir, o.OutputFile, []byte(o.Output), 0600); e != nil {
 				return o, res, e
 			}
 		}
@@ -266,6 +285,12 @@ func (r *Runtime) command(ctx context.Context, name string, input json.RawMessag
 	if bg && actool.BackgroundTasksDisabled() {
 		return o, actool.Result{}, fmt.Errorf("background tasks are disabled")
 	}
+	if r.exec != nil {
+		if bg {
+			return o, actool.Result{}, fmt.Errorf("background execution is unavailable in executor mode; run the command in the foreground")
+		}
+		return r.commandRemote(ctx, in.Command, in.Timeout, tc, o)
+	}
 	kind := actool.KindBash
 	if name == "Monitor" {
 		kind = actool.KindMonitor
@@ -298,14 +323,14 @@ func (r *Runtime) command(ctx context.Context, name string, input json.RawMessag
 		o.Status = "running"
 		o.CompletedAt = nil
 		o.Output = "Command running in background; use TaskOutput, TaskList or TaskStop with task_id " + task.ID
-		if e := copyOutput(task.OutputPath, o.OutputFile); e != nil {
+		if e := copyOutput(task.OutputPath, o.OutputFile, r.workdir); e != nil {
 			return o, actool.Result{}, e
 		}
 		r.tracked[task.ID] = o
 		return o, actool.Text(o.JSON()), nil
 	}
 	info, _ := r.manager.Get(task.ID)
-	if e := copyOutput(info.OutputPath, o.OutputFile); e != nil {
+	if e := copyOutput(info.OutputPath, o.OutputFile, r.workdir); e != nil {
 		return o, actool.Result{}, e
 	}
 	o.Output, _ = r.manager.Output(task.ID, 30000)
@@ -324,6 +349,65 @@ func (r *Runtime) command(ctx context.Context, name string, input json.RawMessag
 	return o, actool.Result{Content: actool.Text(o.Output).Content, IsError: o.Status != "completed"}, err
 }
 
+// commandRemote sends one foreground command to the isolated executor. The
+// executor owns process spawning, the timeout and output capture; this side
+// keeps the same Outcome shape as a local run so the transcript, exit metadata
+// and full output archive behave identically.
+func (r *Runtime) commandRemote(ctx context.Context, command string, timeoutMS int, tc *actool.ToolContext, o Outcome) (Outcome, actool.Result, error) {
+	timeout := time.Duration(timeoutMS) * time.Millisecond
+	if timeout <= 0 {
+		timeout = 2 * time.Minute
+	}
+	cctx, cancel := context.WithTimeout(ctx, timeout+30*time.Second)
+	defer cancel()
+
+	result, err := r.exec.Run(cctx, RunRequest{
+		RunID:     uuid.NewString(),
+		Command:   command,
+		Workdir:   tc.WorkingDir,
+		ScopeRoot: r.scopeRoot,
+		TimeoutMS: timeoutMS,
+		Env:       executorEnv(tc.Env),
+	})
+	now := time.Now()
+	o.CompletedAt = &now
+	if err != nil {
+		o.Status = "failed"
+		o.Error = err.Error()
+		return o, actool.Errorf("executor: " + err.Error()), nil
+	}
+	full := strings.ReplaceAll(strings.ToValidUTF8(result.Stdout+result.Stderr, "\ufffd"), "\x00", "\ufffd")
+	o.ExitCode = &result.ExitCode
+	o.Output = full
+	if len(o.Output) > 30000 {
+		o.Output = strings.ToValidUTF8(o.Output[:30000], "\ufffd")
+	}
+	o.OutputFile = filepath.Join(tc.OutputDir, "output.txt")
+	// The workspace is shared with the executor. Never follow a symlink that
+	// leaves it: the payload can plant output.txt as a link to the platform
+	// config and have attacker-controlled output written there.
+	if writeErr := safefile.WriteFile(r.workdir, o.OutputFile, []byte(full), 0600); writeErr != nil {
+		o.OutputFile = ""
+	}
+	switch {
+	case result.QuotaExceeded != "":
+		o.Status = "failed"
+		o.Error = "executor task quota exceeded: " + result.QuotaExceeded
+		return o, actool.Errorf(o.Output + "\n\n[executor task quota exceeded: " + result.QuotaExceeded + "]"), nil
+	case result.TimedOut:
+		o.Status = "failed"
+		o.Error = "command timed out after " + timeout.String()
+		return o, actool.Errorf(o.Output + "\n\n[command timed out after " + timeout.String() + "]"), nil
+	case result.ExitCode != 0:
+		o.Status = "failed"
+		o.Error = fmt.Sprintf("command failed (exit %d)", result.ExitCode)
+		return o, actool.Errorf(o.Output + fmt.Sprintf("\n\n[exit code %d]", result.ExitCode)), nil
+	default:
+		o.Status = "completed"
+		return o, actool.Result{Content: actool.Text(o.Output).Content}, nil
+	}
+}
+
 // DrainUpdates reports only acknowledged process exits, never merely a kill
 // request. Callers update the original execution ID, not insert a second call.
 func (r *Runtime) DrainUpdates() ([]Outcome, error) {
@@ -338,7 +422,7 @@ func (r *Runtime) updates() ([]Outcome, error) {
 		if !ok || t.EndTime.IsZero() {
 			continue
 		}
-		if err := copyOutput(t.OutputPath, o.OutputFile); err != nil {
+		if err := copyOutput(t.OutputPath, o.OutputFile, r.workdir); err != nil {
 			return out, err
 		}
 		o.CompletedAt, o.ExitCode = &t.EndTime, &t.ExitCode
@@ -373,7 +457,7 @@ func (r *Runtime) DrainNotifications() []string {
 	return notes
 }
 
-func copyOutput(src, dst string) error {
+func copyOutput(src, dst, root string) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
@@ -393,7 +477,7 @@ func copyOutput(src, dst string) error {
 			return nil
 		}
 	}
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
+	out, err := safefile.Create(root, dst, 0600)
 	if err != nil {
 		return err
 	}

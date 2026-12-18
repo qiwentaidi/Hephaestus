@@ -17,6 +17,7 @@ import (
 	"hephaestus-backend/pkg/config"
 	"hephaestus-backend/pkg/database"
 	"hephaestus-backend/pkg/logger"
+	"hephaestus-backend/pkg/safefile"
 	"hephaestus-backend/pkg/space-engine/fofa"
 	"hephaestus-backend/pkg/taskqueue"
 	"hephaestus-backend/pkg/types"
@@ -593,7 +594,17 @@ func DownloadFofaExportTaskHandler(c *gin.Context) {
 		return
 	}
 
-	if _, err := os.Stat(task.FilePath); err != nil {
+	// The data directory is shared with the executor, so the recorded path can
+	// have been replaced with a symlink to the platform config. Open it inside
+	// the data root instead of trusting the path.
+	file, err := safefile.OpenWithin(config.GetDataDir(), task.FilePath)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"success": false, "error": "导出文件不存在或已被清理"})
+		return
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
 		c.JSON(http.StatusNotFound, gin.H{"success": false, "error": "导出文件不存在或已被清理"})
 		return
 	}
@@ -601,5 +612,5 @@ func DownloadFofaExportTaskHandler(c *gin.Context) {
 	downloadName := ensureFileNameExtension(sanitizeFileName(task.FileName), task.Format)
 	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", downloadName))
 	c.Header("Content-Type", "text/csv; charset=utf-8")
-	c.File(task.FilePath)
+	http.ServeContent(c.Writer, c.Request, downloadName, info.ModTime(), file)
 }

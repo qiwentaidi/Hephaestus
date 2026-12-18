@@ -12,6 +12,9 @@ import (
 
 func testRuntime(t *testing.T) *Runtime {
 	t.Helper()
+	t.Setenv("HEPHAESTUS_EXECUTOR_URL", "")
+	t.Setenv("HEPHAESTUS_EXECUTOR_TOKEN", "")
+	t.Setenv("HEPHAESTUS_TEST_LOCAL_FIXTURE", "1")
 	r, err := New(t.TempDir(), []string{"HEPH_NORMA_FIXTURE=shared-runtime"}, nil)
 	if err != nil {
 		t.Fatal(err)
