@@ -1479,7 +1479,12 @@ export const en: Locale = {
       serverAddress: "Built-in Server Address",
       serverHint:
         "The update server address is built into the application and cannot be changed.",
-      historyTitle: "Client Update History",
+      clientLabel: "Client",
+      configLabel: "Configuration files",
+      currentLabel: "Current version",
+      viewDetails: "View details",
+      updateNow: "Update now",
+      historyTitle: "Update history",
       noHistory: "No history",
       noHistoryContent:
         "There is no client update history available right now.",

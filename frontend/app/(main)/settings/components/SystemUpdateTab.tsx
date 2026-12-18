@@ -2,12 +2,10 @@
 
 import { type ReactNode, useState, useEffect, useRef, useCallback } from 'react'
 import {
-  CheckCircle2,
   ChevronDown,
-  ChevronUp,
+  ChevronRight,
   Download,
   FileCode,
-  HardDriveDownload,
   Package,
   RefreshCw,
 } from 'lucide-react'
@@ -87,26 +85,23 @@ type UpdateStatus =
 
 const getCurrentTimestamp = () => Date.now()
 
-interface UpdateCardProps {
+interface UpdateRowProps {
   id: 'client' | 'config'
   docker?: boolean
   name: string
   currentVersion: string
   latestVersion: string
   releaseDate: string
-  changelog: string[]
   changelogMarkdown: string
   hasUpdate: boolean
   isUpToDate: boolean
   actionLabel: string
   actionIcon: ReactNode
   icon: ReactNode
-  iconWrap: string
   extra: ReactNode
   statusLabel: string
   actionDisabled: boolean
   isExpanded: boolean
-  newTag: string
   upToDateLabel: string
   changelogTitle: string
   markdownClassName: string
@@ -115,136 +110,67 @@ interface UpdateCardProps {
   renderMarkdownHTML: (markdown: string) => string
 }
 
-function UpdateCard({
+function UpdateRow({
   id,
   docker,
   name,
   currentVersion,
   latestVersion,
   releaseDate,
-  changelog,
   changelogMarkdown,
   hasUpdate,
   isUpToDate,
   actionLabel,
   actionIcon,
   icon,
-  iconWrap,
   extra,
   statusLabel,
   actionDisabled,
   isExpanded,
-  newTag,
   upToDateLabel,
   changelogTitle,
   markdownClassName,
   onAction,
   onToggle,
   renderMarkdownHTML,
-}: UpdateCardProps) {
+}: UpdateRowProps) {
   return (
-    <div
-      className={cn(
-        'overflow-hidden rounded-xl border border-border bg-card transition-all',
-        hasUpdate && 'ring-1 ring-primary/20'
-      )}
-    >
-      <div className="p-4">
-        <div className="flex flex-wrap items-start gap-3 sm:flex-nowrap sm:gap-4">
-          <div
-            className={cn(
-              'flex size-10 shrink-0 items-center justify-center rounded-lg',
-              iconWrap
-            )}
-          >
-            {icon}
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <div className="mb-1 flex flex-wrap items-center gap-2">
-              <h3 className="font-medium text-foreground">{name}</h3>
-              {hasUpdate && (
-                <span className="inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-primary">
-                  {newTag}
-                </span>
-              )}
-              {isUpToDate && <CheckCircle2 className="size-4 text-primary" />}
-            </div>
-
+    <div className="py-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">{icon}</div>
+        <div className="min-w-0 flex-1">
+          <h3 className="flex items-center gap-2 font-medium">
+            {name}
+            {docker && <Badge variant="secondary">Docker</Badge>}
+          </h3>
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground" aria-live="polite">
+            <span className="font-mono">{currentVersion}</span>
             {hasUpdate ? (
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                {docker && <Badge variant="secondary">Docker</Badge>}
-                <span className="font-mono text-muted-foreground">{currentVersion}</span>
-                <span className="text-muted-foreground">→</span>
-                <span className="font-mono text-primary">{latestVersion}</span>
-                {releaseDate && (
-                  <>
-                    <span className="text-muted-foreground">·</span>
-                    <span className="text-muted-foreground">{releaseDate}</span>
-                  </>
-                )}
-                {id === 'config' && !releaseDate && (
-                  <>
-                    <span className="text-muted-foreground">·</span>
-                    <span className="text-muted-foreground">~/config</span>
-                  </>
-                )}
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                {docker && <Badge variant="secondary">Docker</Badge>}
-                <span>{currentVersion} · {isUpToDate ? upToDateLabel : statusLabel}</span>
-              </div>
-            )}
-
-            {extra}
+              <>
+                <span>→</span>
+                <span className="font-mono font-medium text-primary">{latestVersion}</span>
+                {releaseDate && <span>· {releaseDate}</span>}
+              </>
+            ) : <span>· {isUpToDate ? upToDateLabel : statusLabel}</span>}
           </div>
-
-          <div className="flex w-full shrink-0 flex-wrap items-center justify-end gap-2 sm:w-auto">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                void onAction()
-              }}
-              disabled={actionDisabled}
-              className="gap-1.5 border-border bg-background hover:bg-muted"
-            >
-              {actionIcon}
-              {actionLabel}
+        </div>
+        <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
+          {changelogMarkdown.trim() && (
+            <Button size="sm" variant="ghost" aria-expanded={isExpanded} onClick={() => onToggle(id)}>
+              {changelogTitle}
+              <ChevronDown className={cn('size-4 transition-transform', isExpanded && 'rotate-180')} />
             </Button>
-            {(hasUpdate || changelog.length > 0) && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => onToggle(id)}
-                className="size-8 p-0"
-              >
-                {isExpanded ? (
-                  <ChevronUp className="size-4 text-muted-foreground" />
-                ) : (
-                  <ChevronDown className="size-4 text-muted-foreground" />
-                )}
-              </Button>
-            )}
-          </div>
+          )}
+          <Button size="sm" variant={hasUpdate ? 'default' : 'outline'} onClick={() => void onAction()} disabled={actionDisabled}>
+            {actionIcon}
+            {actionLabel}
+          </Button>
         </div>
       </div>
-
-      {isExpanded && changelogMarkdown && (
-        <div className="px-4 pb-4 pt-1">
-          <div className="ml-14 pt-2">
-            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              {changelogTitle}
-            </p>
-            <div
-              className={cn(markdownClassName, 'text-sm text-muted-foreground')}
-              dangerouslySetInnerHTML={{
-                __html: renderMarkdownHTML(changelogMarkdown),
-              }}
-            />
-          </div>
-        </div>
+      {extra}
+      {isExpanded && changelogMarkdown.trim() && (
+        <div className={cn(markdownClassName, 'mt-4 text-sm text-muted-foreground sm:ml-12')}
+          dangerouslySetInnerHTML={{ __html: renderMarkdownHTML(changelogMarkdown) }} />
       )}
     </div>
   )
@@ -287,7 +213,7 @@ export function SystemUpdateTab() {
   const [configStatus, setConfigStatus] = useState<UpdateStatus>('idle')
   const configDownloadStartTimeRef = useRef(0)
   const [configEstimatedTimeLeft, setConfigEstimatedTimeLeft] = useState(0)
-  const [expandedItems, setExpandedItems] = useState<string[]>(['client', 'config'])
+  const [expandedItems, setExpandedItems] = useState<string[]>([])
   const [clientUpdateHistory, setClientUpdateHistory] = useState<UpdateHistoryItem[]>([])
 
   const ensureVersionPrefix = (version: string) => {
@@ -962,24 +888,6 @@ export function SystemUpdateTab() {
     return `${minutes}${i18n.progress.minute}${secs}${i18n.progress.second}`
   }
 
-  const getChangelogLines = (changelog?: string) => {
-    if (!changelog) return []
-    return changelog
-      .split('\n')
-      .map((line) => getPreviewLine(line.trim()))
-      .filter(Boolean)
-      .slice(0, 8)
-  }
-
-  const getPreviewLine = (line: string) => {
-    return line
-      .replace(/^[-*•#]+\s*/, '')
-      .replace(/!\[[^\]]*\]\([^)]+\)/g, i18n.imageFallback)
-      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-      .replace(/[*_`>#~]/g, '')
-      .trim()
-  }
-
   const escapeHTML = (value: string) =>
     value
       .replace(/&/g, '&amp;')
@@ -1139,6 +1047,7 @@ export function SystemUpdateTab() {
   }
 
   const markdownClassName =
+    'min-w-0 [overflow-wrap:anywhere] [&_pre]:whitespace-pre-wrap [&_table]:w-full [&_table]:table-fixed ' +
     '[&_h1]:mb-3 [&_h1]:text-2xl [&_h1]:font-semibold [&_h1]:text-foreground ' +
     '[&_h2]:mb-2 [&_h2]:mt-5 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-foreground first:[&_h2]:mt-0 ' +
     '[&_h3]:mb-2 [&_h3]:mt-4 [&_h3]:text-base [&_h3]:font-semibold [&_h3]:text-foreground first:[&_h3]:mt-0 ' +
@@ -1147,7 +1056,7 @@ export function SystemUpdateTab() {
     '[&_ol]:mb-3 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 last:[&_ol]:mb-0 ' +
     '[&_li]:leading-6 [&_strong]:font-semibold [&_strong]:text-foreground ' +
     '[&_code]:rounded [&_code]:bg-muted [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] [&_code]:text-foreground ' +
-    '[&_pre]:mb-3 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:border [&_pre]:border-border [&_pre]:bg-muted/40 [&_pre]:p-3 [&_pre]:text-sm [&_pre]:text-foreground ' +
+    '[&_pre]:mb-3 [&_pre]:rounded-lg [&_pre]:border [&_pre]:border-border [&_pre]:bg-muted/40 [&_pre]:p-3 [&_pre]:text-sm [&_pre]:text-foreground ' +
     '[&_pre_code]:bg-transparent [&_pre_code]:p-0 ' +
     '[&_a]:text-primary [&_a]:underline [&_a]:underline-offset-4 ' +
     '[&_img]:my-3 [&_img]:max-h-[420px] [&_img]:w-full [&_img]:rounded-lg [&_img]:border [&_img]:border-border [&_img]:object-contain ' +
@@ -1167,10 +1076,6 @@ export function SystemUpdateTab() {
     ? ensureVersionPrefix(configUpdateInfo.version)
     : i18n.none
   const displayedHistory = clientUpdateHistory.slice(0, 10)
-  const latestHistoryVersion = displayedHistory[0]?.version
-    ? ensureVersionPrefix(displayedHistory[0].version)
-    : i18n.noHistory
-
   const toggleExpand = (id: string) => {
     setExpandedItems((current) =>
       current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
@@ -1192,17 +1097,17 @@ export function SystemUpdateTab() {
   )
 
   return (
-    <div className="space-y-4">
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="space-y-3">
-          <UpdateCard
+    <div className="mx-auto w-full max-w-[1000px] pb-8">
+      <section>
+        <h2 className="mb-4 text-xl font-semibold">{t.settings.tabs.update}</h2>
+        <div className="divide-y divide-border/70 border-y border-border/70">
+          <UpdateRow
             id="client"
             docker={systemInfo?.deployment === 'docker'}
-            name={i18n.clientName}
+            name={i18n.clientLabel}
             currentVersion={currentVersion}
             latestVersion={hasUpdate ? latestVersion : currentVersion}
             releaseDate={updateInfo?.releaseDate ?? ''}
-            changelog={updateInfo ? getChangelogLines(updateInfo.changelog) : []}
             changelogMarkdown={updateInfo?.changelog ?? ''}
             hasUpdate={hasUpdate}
             isUpToDate={noUpdate}
@@ -1212,22 +1117,21 @@ export function SystemUpdateTab() {
                 : hasUpdate && updateInfo
                   ? downloading
                     ? i18n.actions.downloading
-                    : i18n.actions.update
+                    : i18n.updateNow
                   : checking
                     ? i18n.actions.checking
                     : i18n.actions.check
             }
             actionIcon={
               clientPackageReady ? (
-                <RefreshCw className="size-3.5 text-primary" />
+                <RefreshCw className="size-3.5" />
               ) : hasUpdate && updateInfo ? (
-                <Download className="size-3.5 text-primary" />
+                <Download className="size-3.5" />
               ) : (
-                <RefreshCw className={cn('size-3.5 text-primary', checking && 'animate-spin')} />
+                <RefreshCw className={cn('size-3.5', checking && 'animate-spin')} />
               )
             }
             icon={<Package className={cn('size-5', hasUpdate ? 'text-primary' : 'text-muted-foreground')} />}
-            iconWrap={hasUpdate ? 'bg-primary/10' : 'bg-muted'}
             extra={
               updateInfo?.delivery === 'docker' && downloading ? (
                 <div className="mt-3 space-y-2 text-xs text-muted-foreground">
@@ -1254,9 +1158,8 @@ export function SystemUpdateTab() {
             statusLabel={clientPackageReady ? i18n.downloaded : statusMeta[status].label}
             actionDisabled={checking || downloading || dockerRestarting}
             isExpanded={expandedItems.includes('client')}
-            newTag={i18n.newTag}
             upToDateLabel={i18n.upToDate}
-            changelogTitle={i18n.changelogTitle}
+            changelogTitle={i18n.viewDetails}
             markdownClassName={markdownClassName}
             onAction={
               clientPackageReady
@@ -1268,13 +1171,12 @@ export function SystemUpdateTab() {
             onToggle={toggleExpand}
             renderMarkdownHTML={renderMarkdownHTML}
           />
-          <UpdateCard
+          <UpdateRow
             id="config"
-            name={i18n.configName}
+            name={i18n.configLabel}
             currentVersion={currentConfigVersion}
             latestVersion={configHasUpdate ? latestConfigVersion : currentConfigVersion}
             releaseDate={configUpdateInfo?.releaseDate ?? ''}
-            changelog={configUpdateInfo ? getChangelogLines(configUpdateInfo.changelog) : []}
             changelogMarkdown={configUpdateInfo?.changelog ?? ''}
             hasUpdate={configHasUpdate}
             isUpToDate={configNoUpdate}
@@ -1282,20 +1184,19 @@ export function SystemUpdateTab() {
               configHasUpdate && configUpdateInfo
                 ? configDownloading
                   ? i18n.actions.downloading
-                  : i18n.actions.update
+                  : i18n.updateNow
                 : configChecking
                   ? i18n.actions.checking
                   : i18n.actions.check
             }
             actionIcon={
               configHasUpdate && configUpdateInfo ? (
-                <Download className="size-3.5 text-primary" />
+                <Download className="size-3.5" />
               ) : (
-                <RefreshCw className={cn('size-3.5 text-primary', configChecking && 'animate-spin')} />
+                <RefreshCw className={cn('size-3.5', configChecking && 'animate-spin')} />
               )
             }
             icon={<FileCode className={cn('size-5', configHasUpdate ? 'text-primary' : 'text-muted-foreground')} />}
-            iconWrap={configHasUpdate ? 'bg-primary/10' : 'bg-muted'}
             extra={
               configStatus === 'downloading' || configStatus === 'installing' ? (
                 <div className="mt-3 space-y-2">
@@ -1322,70 +1223,53 @@ export function SystemUpdateTab() {
             statusLabel={statusMeta[configStatus].label}
             actionDisabled={configChecking || configDownloading}
             isExpanded={expandedItems.includes('config')}
-            newTag={i18n.newTag}
             upToDateLabel={i18n.upToDate}
-            changelogTitle={i18n.changelogTitle}
+            changelogTitle={i18n.viewDetails}
             markdownClassName={markdownClassName}
             onAction={configHasUpdate && configUpdateInfo ? handleDownloadConfigUpdate : handleCheckConfigUpdate}
             onToggle={toggleExpand}
             renderMarkdownHTML={renderMarkdownHTML}
           />
-
         </div>
+      </section>
 
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
-          <div className="p-4">
-            <div className="mb-3 flex items-center gap-3">
-              <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10">
-                <HardDriveDownload className="size-5 text-primary" />
-              </div>
-              <div>
-                <h3 className="font-medium text-foreground">{i18n.historyTitle}</h3>
-                <p className="text-sm text-muted-foreground">
-                  {latestHistoryVersion}
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <div className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
-                {displayedHistory.length > 0 ? (
-                  displayedHistory.map((item, index) => {
-                    const itemVersion = ensureVersionPrefix(item.version)
-                    return (
-                      <div key={`${item.version}-${index}`} className="rounded-lg bg-muted/20 p-3">
-                        <div className="mb-2 text-sm text-muted-foreground">
-                          <span className="font-mono text-primary">{itemVersion}</span>
-                          {item.releaseDate && (
-                            <>
-                              <span className="mx-2 text-muted-foreground/60">·</span>
-                              {item.releaseDate}
-                            </>
-                          )}
-                        </div>
-                        {item.changelog ? (
-                          <div
-                            className={cn(markdownClassName, 'text-sm text-muted-foreground')}
-                            dangerouslySetInnerHTML={{
-                              __html: renderMarkdownHTML(item.changelog),
-                            }}
-                          />
-                        ) : (
-                          <div className="text-sm text-muted-foreground">{i18n.noHistoryContent}</div>
-                        )}
-                      </div>
-                    )
-                  })
-                ) : (
-                  <div className="rounded-lg bg-muted/30 px-3 py-4 text-sm text-muted-foreground">
-                    {i18n.noHistoryContent}
+      <section className="mt-10">
+        <h2 className="mb-3 text-lg font-semibold">{i18n.historyTitle}</h2>
+        {displayedHistory.length === 0 && (
+          <p className="py-4 text-sm text-muted-foreground">{i18n.noHistoryContent}</p>
+        )}
+        <ol className="ml-1">
+          {displayedHistory.map((item, index) => {
+            const version = ensureVersionPrefix(item.version)
+            const current = version === currentVersion
+            const key = `history-${version}`
+            const expanded = index === 0 ? !expandedItems.includes(key) : expandedItems.includes(key)
+            return (
+              <li key={key} className="relative pl-6 before:absolute before:inset-y-0 before:left-0 before:w-px before:bg-border first:before:top-6 last:before:bottom-auto last:before:h-6 only:before:hidden">
+                <span aria-hidden className={cn(
+                  'absolute left-0 top-6 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border bg-background',
+                  current ? 'border-primary bg-primary' : 'border-muted-foreground/60'
+                )} />
+                <button type="button" className="flex min-h-12 w-full items-center gap-3 rounded-md text-left text-sm hover:text-primary focus-visible:outline-ring"
+                  aria-expanded={expanded} onClick={() => toggleExpand(key)}>
+                  <span className="font-mono font-semibold">{version}</span>
+                  {current && <span className="text-xs text-muted-foreground">{i18n.currentLabel}</span>}
+                  <span className="ml-auto text-xs tabular-nums text-muted-foreground">{item.releaseDate}</span>
+                  <ChevronRight className={cn('size-4 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-90')} />
+                </button>
+                {expanded && (
+                  <div className="pb-6 pt-2 text-sm text-muted-foreground">
+                    {item.changelog ? (
+                      <div className={markdownClassName}
+                        dangerouslySetInnerHTML={{ __html: renderMarkdownHTML(item.changelog) }} />
+                    ) : i18n.noHistoryContent}
                   </div>
                 )}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+              </li>
+            )
+          })}
+        </ol>
+      </section>
 
       <AlertDialog open={restartDialogOpen} onOpenChange={setRestartDialogOpen}>
         <AlertDialogContent>
