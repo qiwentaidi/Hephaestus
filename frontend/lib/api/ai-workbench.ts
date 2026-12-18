@@ -707,6 +707,7 @@ export interface AIWorkbenchFindingLineage {
   edges: AIWorkbenchFindingLineageEdge[]
   mode: 'durable' | 'explicit_legacy' | 'empty' | string
   missingRefs?: string[]
+  excludedRefs?: string[]
   truncated: boolean
 }
 

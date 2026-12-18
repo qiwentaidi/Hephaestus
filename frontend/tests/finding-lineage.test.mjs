@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import ts from 'typescript'
 const source = readFileSync(new URL('../lib/exploration-graph.ts', import.meta.url), 'utf8')
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2020 } }).outputText
-const { buildFindingLineageGraph } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
+const { buildFindingLineageGraph, buildFindingChainView } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
 
 test('finding lineage keeps facts in the drawer and collapses their explicit path in the graph', () => {
   const lineage = {
@@ -26,4 +26,21 @@ test('finding lineage keeps facts in the drawer and collapses their explicit pat
   assert.equal(graph.edges[0].source, 'intent:i')
   assert.equal(graph.edges[0].target, 'finding:v')
   assert.equal(graph.edges[0].relation, 'supports')
+})
+
+test('a complete recorded start wins over a higher scoring broken branch', () => {
+  const lineage = {
+    nodes: ['session:s', 'intent:i', 'fact:a', 'fact:b', 'finding:f'].map(id => ({
+      id, title: id, kind: id === 'session:s' ? 'start' : id.split(':')[0],
+    })),
+    edges: [
+      { source: 'fact:a', target: 'fact:b', relation: 'supports', persisted: true },
+      { source: 'fact:b', target: 'finding:f', relation: 'supports', persisted: true },
+      { source: 'session:s', target: 'intent:i', relation: 'spawns', persisted: false },
+      { source: 'intent:i', target: 'finding:f', relation: 'yields', persisted: true },
+    ],
+  }
+  const chain = buildFindingChainView(lineage, 'f')
+  assert.deepEqual(chain.graph.nodes.map(node => node.id), ['session:s', 'intent:i', 'finding:f'])
+  assert.equal(chain.graph.edges[0].provenance, true)
 })

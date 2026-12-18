@@ -33,11 +33,18 @@ export function buildFindingLineageGraph(lineage: AIWorkbenchFindingLineage): Ex
   const hiddenIDs = new Set(lineage.nodes.filter(node => !nodeIDs.has(node.id)).map(node => node.id))
   const edges = new Map<string, AIWorkbenchFindingLineage['edges'][number]>()
   const add = (edge: AIWorkbenchFindingLineage['edges'][number]) => edges.set(`${edge.source}|${edge.target}|${edge.relation}`, edge)
+  const outgoing = new Map<string, AIWorkbenchFindingLineageEdge[]>()
+  for (const edge of lineage.edges) {
+    const list = outgoing.get(edge.source)
+    if (list) list.push(edge)
+    else outgoing.set(edge.source, [edge])
+  }
   for (const source of nodes) {
-    const queue = lineage.edges.filter(edge => edge.source === source.id).map(edge => ({ id: edge.target, persisted: edge.persisted, relation: edge.relation }))
+    const queue = (outgoing.get(source.id) || []).map(edge => ({ id: edge.target, persisted: edge.persisted, relation: edge.relation }))
     const seen = new Set<string>()
-    while (queue.length) {
-      const current = queue.shift()!
+    for (let index = 0; index < queue.length; index++) {
+      const current = queue[index]
+      if (current.id === source.id) continue
       if (seen.has(`${current.id}|${current.relation}`)) continue
       seen.add(`${current.id}|${current.relation}`)
       if (nodeIDs.has(current.id)) {
@@ -45,7 +52,7 @@ export function buildFindingLineageGraph(lineage: AIWorkbenchFindingLineage): Ex
         continue
       }
       if (!hiddenIDs.has(current.id)) continue
-      for (const edge of lineage.edges.filter(candidate => candidate.source === current.id)) queue.push({ id: edge.target, persisted: current.persisted && edge.persisted, relation: edge.relation })
+      for (const edge of outgoing.get(current.id) || []) queue.push({ id: edge.target, persisted: current.persisted && edge.persisted, relation: edge.relation })
     }
   }
   return {
@@ -130,20 +137,26 @@ export function buildFindingChainView(lineage: AIWorkbenchFindingLineage, findin
     }
   }
   let best: { score: number; nodes: string[]; edges: AIWorkbenchFindingLineageEdge[] } | null = null
+  let bestRooted = false
   let expansions = 0
   const visit = (id: string, nodes: string[], edges: AIWorkbenchFindingLineageEdge[], seen: Set<string>) => {
-    if (++expansions > 4000) return
+    if (++expansions > 4000 || nodes.length > 512) return
     const parents = (incoming.get(id) || []).filter(edge => !seen.has(edge.source))
     if (!parents.length) {
       if (!edges.length) return
       const score = nodes.reduce((sum, nodeID) => sum + nodeWeight(nodeID), 0) + edges.filter(edge => edge.persisted).length
-      if (!best || score > best.score || (score === best.score && nodes.length > best.nodes.length)) best = { score, nodes, edges }
+      const rooted = byID.get(id)?.kind === 'start'
+      if (!best || (rooted && !bestRooted) || (rooted === bestRooted && (score > best.score || (score === best.score && nodes.length > best.nodes.length)))) {
+        best = { score, nodes, edges }
+        bestRooted = rooted
+      }
       return
     }
     for (const edge of parents) visit(edge.source, [edge.source, ...nodes], [edge, ...edges], new Set([...seen, edge.source]))
   }
   visit(target, [target], [], new Set([target]))
-  if (!best) return fallback()
+  // A bounded search may exhaust its budget before reaching a recorded start.
+  if (!best || (!bestRooted && visible.some(node => node.kind === 'start'))) return fallback()
 
   const chosen = best as { score: number; nodes: string[]; edges: AIWorkbenchFindingLineageEdge[] }
   const chain = chosen.nodes
@@ -224,7 +237,9 @@ export function buildExplorationGraph(board: Blackboard): ExplorationGraph {
       if (direct) return direct
       current = sourceByID.get(current)?.parentConversationId || ''
     }
-    return rootsByConversation.values().next().value
+    const run = sourceByID.get(conversationID)?.planRunId
+    const planner = run && rootSources.find(source => source.agentRole === 'planner' && source.planRunId === run)
+    return planner ? rootsByConversation.get(planner.id) : undefined
   }
   for (const intent of board.exploration?.intents || []) {
     const id = `intent:${intent.id}`
@@ -381,16 +396,21 @@ export function mainExplorationGraph(original: ExplorationGraph, expanded = new 
 function upstreamExplorationGraph(graph: ExplorationGraph, seed: Set<string>): ExplorationGraph {
   if (!seed.size) return { nodes: [], edges: [] }
   const keep = new Set(seed)
-  for (let changed = true; changed;) {
-    changed = false
-    for (const e of graph.edges) if (keep.has(e.target) && !keep.has(e.source)) { keep.add(e.source); changed = true }
+  const parents = new Map<string, string[]>()
+  for (const edge of graph.edges) {
+    const list = parents.get(edge.target)
+    if (list) list.push(edge.source)
+    else parents.set(edge.target, [edge.source])
   }
+  // Set iteration visits newly added parents once, including in cyclic graphs.
+  for (const id of keep) for (const parent of parents.get(id) || []) keep.add(parent)
   return { nodes: graph.nodes.filter(n => keep.has(n.id)), edges: graph.edges.filter(e => keep.has(e.source) && keep.has(e.target)) }
 }
 
 /** Follow saved parents only. No text, time or completion-based inference. */
 export function ancestorExplorationGraph(graph: ExplorationGraph, nodeId: string): ExplorationGraph {
-  return upstreamExplorationGraph(graph, new Set([nodeId]))
+  const node = graph.nodes.find(n => n.id === nodeId)
+  return upstreamExplorationGraph(graph, new Set(node?.kind === 'digest' ? node.members : [nodeId]))
 }
 
 const unsettledIntent = (node: ExplorationNode) => node.kind === 'intent' && (node.status === 'in_progress' || node.status === 'running')

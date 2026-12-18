@@ -344,3 +344,39 @@ test('tentative fact relations stay marked for the dashed tentative style', () =
   }))
   assert.equal(graph.edges.find(e => e.source === 'fact:a' && e.target === 'fact:b').tentative, true)
 })
+
+test('upstream focus crosses collapsed branches and supporting facts to the owning project start', () => {
+  const graph = buildExplorationGraph(board({
+    scope: 'project', conversation: null,
+    sourceConversations: [
+      { id: 'other', title: 'Unrelated' },
+      { id: 'planner', title: 'Planner', agentRole: 'planner', planRunId: 'run' },
+      { id: 'worker', title: 'Worker', agentRole: 'worker', planRunId: 'run' },
+    ],
+    facts: [fact('a', { sourceConversationId: 'worker' }), fact('b', { sourceConversationId: 'worker' })],
+    edges: [{ sourceFactKey: 'a', targetFactKey: 'b', edgeType: 'supports', confidence: 'confirmed' }],
+    findings: [{ id: 'f', name: 'Result', taskId: 'worker', sourceFactKey: 'b' }],
+    exploration: {
+      intents: [{ id: 'i', conversationId: 'planner', title: 'Initial' }],
+      relations: [{ source: 'intent:i', target: 'fact:a', relation: 'yields' }],
+      digests: [{ id: 'd', members: ['intent:i', 'fact:a'] }],
+    },
+  }))
+  assert.ok(!mainExplorationGraph(graph).nodes.some(node => node.id === 'intent:i'))
+  const focus = ancestorExplorationGraph(graph, 'finding:f')
+  const positions = layoutExplorationGraph(focus)
+  assert.deepEqual(focus.nodes.map(n => n.id).sort(), ['session:planner', 'intent:i', 'fact:a', 'fact:b', 'finding:f'].sort())
+  assert.equal(positions.get('session:planner').x, 0)
+  assert.equal(focus.edges.length, 4)
+  assert.deepEqual(ancestorExplorationGraph(graph, 'digest:d').nodes.map(n => n.id).sort(), ['session:planner', 'intent:i', 'fact:a'].sort())
+})
+
+test('worker provenance uses run ownership, never an arbitrary first conversation', () => {
+  const graph = buildExplorationGraph(board({
+    scope: 'project', conversation: null,
+    sourceConversations: [{ id: 'other' }, { id: 'planner', agentRole: 'planner', planRunId: 'run' }, { id: 'worker', agentRole: 'worker', planRunId: 'run' }],
+    facts: [fact('owned', { sourceConversationId: 'worker' }), fact('unknown', { sourceConversationId: 'absent' })],
+  }))
+  assert.ok(graph.edges.some(e => e.source === 'session:planner' && e.target === 'fact:owned'))
+  assert.ok(!graph.edges.some(e => e.target === 'fact:unknown'))
+})

@@ -133,6 +133,7 @@ function ProjectPage({ id }: { id: string }) {
 
   const scoped = useMemo(() => board ? scopeProjectBoard(board, source) : null, [board, source])
   const graph = useMemo(() => scoped ? buildExplorationGraph(scoped) : { nodes: [], edges: [] }, [scoped])
+  const upstreamGraph = useMemo(() => board && board !== scoped ? buildExplorationGraph(board) : graph, [board, scoped, graph])
   const jump = (nextTab: string, node: string | null = selected, nextSource = source, nextFilter = filter) => router.push(projectExplorationHref(id, nextTab, node || undefined, nextSource, nextFilter), { scroll: false })
   const href = projectExplorationHref(id, tab, selected || undefined, source, filter)
   const selectedSource = source === 'all' ? undefined : sources.find(item => item.id === source)
@@ -167,7 +168,7 @@ function ProjectPage({ id }: { id: string }) {
     {tab === 'overview' && loading && !stats ? <p role="status" className="p-8 text-sm text-muted-foreground">{zh ? '加载项目统计…' : 'Loading project stats…'}</p> : <>
       {tab === 'overview' && <OverviewWorkspace projectId={id} source={source} stats={stats} activity={stats?.updatedAt} onOpenEvidence={kind => jump('evidence', null, source, kind || '')} onOpenPlan={() => jump('plan')} />}
       {boardPending ? <p role="status" className="p-8 text-sm text-muted-foreground">{zh ? '加载项目记录…' : 'Loading project records…'}</p> : null}
-      {tab === 'graph' && scoped && <><ExplorationGraphView key={source} graph={graph} selected={selected} onSelect={node => jump('graph', node)} returnHref={href} onEvidence={node => jump('evidence', node)} /><p className="px-6 py-3 text-xs text-muted-foreground">{zh ? '跨会话连线使用已记录关系；运行中的方向以流动虚线标出，会话未运行时保留最近方向；计划为当前快照，完成不代表漏洞已证实。' : 'Cross-session edges use recorded links. The running direction flows; the latest direction stays when no conversation is running. Plans are current snapshots; completion does not prove a finding.'}</p></>}
+      {tab === 'graph' && scoped && <><ExplorationGraphView key={source} graph={graph} upstreamGraph={upstreamGraph} selected={selected} onSelect={node => jump('graph', node)} returnHref={href} onEvidence={node => jump('evidence', node)} /><p className="px-6 py-3 text-xs text-muted-foreground">{zh ? '跨会话连线使用已记录关系；运行中的方向以流动虚线标出，会话未运行时保留最近方向；计划为当前快照，完成不代表漏洞已证实。' : 'Cross-session edges use recorded links. The running direction flows; the latest direction stays when no conversation is running. Plans are current snapshots; completion does not prove a finding.'}</p></>}
       {tab === 'plan' && <PlanWorkspace projectId={id} />}
       {tab === 'evidence' && scoped && <EvidenceWorkspace key={source} projectId={id} source={source} kind={filter} onKindChange={next => jump('evidence', null, source, next)} revision={String(revision)} selected={selected} onSelect={node => jump('evidence', node, source, filter)} onLocate={node => jump('graph', node)} board={scoped} graph={graph} returnHref={href} />}
     </>}

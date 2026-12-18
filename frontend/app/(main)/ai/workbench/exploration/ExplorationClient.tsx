@@ -159,8 +159,8 @@ function GraphControls({ mode, onModeChange, zh }: { mode: PanMode; onModeChange
     <button type="button" className={styles.controlButton} title={zh ? '适配视图' : 'Fit view'} aria-label={zh ? '适配视图' : 'Fit view'} onClick={() => void fitView({ ...fitOptions, duration: 200 })}><Maximize2 size={14} /></button>
   </div>
 }
-export function ExplorationGraphView({ graph, loading = false, selected, onSelect, returnHref, onEvidence, showAllRelations = false, showRelationToggle = true, hideDetails = false, showFactLegend = true, fitKey = '' }: {
-  graph: ExplorationGraph; loading?: boolean; selected: string | null; onSelect: (id: string | null) => void; returnHref: string; onEvidence?: (id: string) => void; showAllRelations?: boolean; showRelationToggle?: boolean; hideDetails?: boolean; showFactLegend?: boolean; fitKey?: string
+export function ExplorationGraphView({ graph, upstreamGraph = graph, loading = false, selected, onSelect, returnHref, onEvidence, showAllRelations = false, showRelationToggle = true, hideDetails = false, showFactLegend = true, fitKey = '' }: {
+  graph: ExplorationGraph; upstreamGraph?: ExplorationGraph; loading?: boolean; selected: string | null; onSelect: (id: string | null) => void; returnHref: string; onEvidence?: (id: string) => void; showAllRelations?: boolean; showRelationToggle?: boolean; hideDetails?: boolean; showFactLegend?: boolean; fitKey?: string
 }) {
   const { language } = useI18n(); const zh = language === 'zh'
   const [query, setQuery] = useState(''), [kind, setKind] = useState('all')
@@ -169,10 +169,18 @@ export function ExplorationGraphView({ graph, loading = false, selected, onSelec
   // Chain views hand in an already filtered graph; there the relation toggle has
   // nothing to switch, so all recorded relations stay visible.
   const effectiveFull = fullRelations || !showRelationToggle
-  const shown = useMemo(() => { const view = effectiveFull ? {nodes: graph.nodes.filter(n => n.kind !== 'digest'), edges: graph.edges} : mainExplorationGraph(graph, expandedDigests); return focus ? ancestorExplorationGraph(view, focus) : view }, [graph, effectiveFull, focus, expandedDigests])
+  const shown = useMemo(() => {
+    // Trace before filtering relations, collapsing digests or scoping to a session.
+    if (focus) {
+      // A filtered worker-only view can have a local start absent from the project.
+      const source = upstreamGraph.nodes.some(node => node.id === focus) ? upstreamGraph : graph
+      return ancestorExplorationGraph(source, focus)
+    }
+    return effectiveFull ? { nodes: graph.nodes.filter(n => n.kind !== 'digest'), edges: graph.edges } : mainExplorationGraph(graph, expandedDigests)
+  }, [graph, upstreamGraph, effectiveFull, focus, expandedDigests])
   const direction = useMemo(() => explorationDirection(shown), [shown])
   const setSelected = onSelect
-  const showSources = new Set(graph.nodes.map(n => n.conversationId).filter(Boolean)).size > 1
+  const showSources = new Set(shown.nodes.map(n => n.conversationId).filter(Boolean)).size > 1
   const positions = useMemo(() => layoutExplorationGraph(shown), [shown])
   const visible = useMemo(() => {
     const matches = new Set(shown.nodes.filter(n => (kind === 'all' || n.kind === kind) && (!query.trim() || `${n.title} ${n.factKey || ''} ${n.body || ''}`.toLowerCase().includes(query.trim().toLowerCase()))).map(n => n.id))
@@ -270,7 +278,8 @@ export function ExplorationGraphView({ graph, loading = false, selected, onSelec
       }
     })
   }, [visible, edgeFocus, selected, zh, flowing, recent])
-  const active = graph.nodes.find(n => n.id === selected)
+  const showingEvidence = fullRelations || !!focus
+  const active = shown.nodes.find(n => n.id === selected) ?? graph.nodes.find(n => n.id === selected)
   return <div className={styles.graphView}>
     <div className={styles.toolbar}>
       <div className={styles.search}><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input aria-label={zh ? '搜索节点' : 'Search nodes'} placeholder={zh ? '搜索目标、问题或产出…' : 'Search goals, questions or outputs…'} value={query} onChange={e => setQuery(e.target.value)} className="h-9 pl-9" /></div>
@@ -283,7 +292,7 @@ export function ExplorationGraphView({ graph, loading = false, selected, onSelec
           {Object.entries(kinds).map(([value, meta]) => <SelectItem key={value} value={value}>{meta[language]}</SelectItem>)}
         </SelectContent>
       </Select>
-      {showRelationToggle && <div className="inline-flex rounded-md border border-border p-0.5"><Button variant="ghost" size="sm" aria-pressed={!fullRelations} className={!fullRelations ? 'bg-muted' : ''} onClick={() => setFullRelations(false)}>{zh ? '主线' : 'Main path'}</Button><Button variant="ghost" size="sm" aria-pressed={fullRelations} className={fullRelations ? 'bg-muted' : ''} onClick={() => setFullRelations(true)}>{zh ? '证据关系' : 'Evidence relations'}</Button></div>}
+      {showRelationToggle && <div className="inline-flex rounded-md border border-border p-0.5"><Button variant="ghost" size="sm" aria-pressed={!showingEvidence} className={!showingEvidence ? 'bg-muted' : ''} onClick={() => { setFocus(null); setFullRelations(false) }}>{zh ? '主线' : 'Main path'}</Button><Button variant="ghost" size="sm" aria-pressed={showingEvidence} className={showingEvidence ? 'bg-muted' : ''} onClick={() => { if (!focus) setFullRelations(true) }}>{zh ? '证据关系' : 'Evidence relations'}</Button></div>}
       {selected && !focus && <Button variant="outline" size="sm" onClick={() => { setFocus(selected); setQuery(''); setKind('all') }}>{zh ? '聚焦上游链路' : 'Focus upstream'}</Button>}
       {focus && <Button variant="outline" size="sm" onClick={() => setFocus(null)}>{zh ? '返回完整探索' : 'Show whole exploration'}</Button>}
       {direction && <Button variant="outline" size="sm" className="max-w-[min(340px,100%)] gap-2" onClick={() => { setFocus(null); setQuery(''); setKind('all'); setSelected(direction.intent.id); setCamera({ id: direction.intent.id, nonce: Date.now() }) }} title={direction.live ? (zh ? '定位当前探索方向' : 'Locate the current direction') : (zh ? '会话未在运行，保留最近一次探索方向；点击定位' : 'No conversation is running; the latest explored direction is kept. Click to locate.')}>
