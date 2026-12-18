@@ -3123,7 +3123,7 @@ export const zh = {
   },
 
   agentPrompts: {
-    title: "Agent 管理",
+    title: "Agent",
     description: "管理 AI 对话与智能编排使用的内置角色、系统提示词与生效版本。",
     rolesLabel: "角色库",
     builtin: "内置角色",

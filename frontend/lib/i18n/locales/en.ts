@@ -3151,7 +3151,7 @@ export const en: Locale = {
   },
 
   agentPrompts: {
-    title: "Agent Management",
+    title: "Agent",
     description: "Manage built-in roles, system prompts and live versions for AI conversations and orchestration.",
     rolesLabel: "Role library",
     builtin: "Built-in",
