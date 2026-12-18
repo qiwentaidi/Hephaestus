@@ -3,6 +3,11 @@
 import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { findingDetailHref } from "@/lib/finding-detail";
+import {
+  findingSeverityBadgeClassName,
+  findingSeverityDotClassName,
+  findingStatusBadgeClassName,
+} from "@/lib/finding-badge";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
@@ -205,16 +210,16 @@ interface DashboardStats {
 
 const STATUS_COLORS = {
   completed: {
-    bg: "bg-tone-green-soft",
-    text: "text-tone-green",
+    bg: "bg-emerald-500/10",
+    text: "text-emerald-700 dark:text-emerald-300",
     icon: CheckCircle2,
   },
   running: { bg: "bg-primary/20", text: "text-primary", icon: Activity },
-  failed: { bg: "bg-tone-red-soft", text: "text-tone-red", icon: XCircle },
-  pending: { bg: "bg-tone-amber-soft", text: "text-tone-amber", icon: Clock },
+  failed: { bg: "bg-red-500/10", text: "text-red-700 dark:text-red-300", icon: XCircle },
+  pending: { bg: "bg-amber-500/10", text: "text-amber-700 dark:text-amber-300", icon: Clock },
   cancelled: {
-    bg: "dashboard-status-muted-surface",
-    text: "dashboard-status-muted-text",
+    bg: "bg-muted/70 border-border",
+    text: "text-muted-foreground",
     icon: XCircle,
   },
 };
@@ -1053,7 +1058,7 @@ export default function DashboardPage() {
         return {
           label: t.dashboard.systemMonitor.statusElevated,
           badgeClassName:
-            "border-tone-red-border bg-tone-red-soft text-tone-red",
+            "border-red-500/35 bg-red-500/10 text-red-700 dark:text-red-300",
         };
       }
 
@@ -1061,14 +1066,14 @@ export default function DashboardPage() {
         return {
           label: t.dashboard.systemMonitor.statusModerate,
           badgeClassName:
-            "border-tone-amber-border bg-tone-amber-soft text-tone-amber",
+            "border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300",
         };
       }
 
       return {
         label: t.dashboard.systemMonitor.statusNormal,
         badgeClassName:
-          "border-tone-green-border bg-tone-green-soft text-tone-green",
+          "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
       };
     };
 
@@ -1089,7 +1094,7 @@ export default function DashboardPage() {
         subtitle: "",
         valueText: `${systemStats.cpu.toFixed(1)}%`,
         icon: Cpu,
-        iconClassName: "text-tone-blue",
+        iconClassName: "text-blue-700 dark:text-blue-300",
         chartType: "area" as const,
         chartStroke: "#5ea3ff",
         chartFill: "rgba(94, 163, 255, 0.18)",
@@ -1114,7 +1119,7 @@ export default function DashboardPage() {
         subtitle: "",
         valueText: `${systemStats.mem.toFixed(1)}%`,
         icon: Server,
-        iconClassName: "text-tone-purple",
+        iconClassName: "text-purple-700 dark:text-purple-300",
         chartType: "area" as const,
         chartStroke: "#ab6bff",
         chartFill: "rgba(171, 107, 255, 0.20)",
@@ -1136,7 +1141,7 @@ export default function DashboardPage() {
         subtitle: "",
         valueText: `${systemStats.disk.toFixed(1)}%`,
         icon: HardDrive,
-        iconClassName: "text-tone-amber",
+        iconClassName: "text-amber-700 dark:text-amber-300",
         chartType: "area" as const,
         chartStroke: "#ff9b2f",
         chartFill: "rgba(255, 155, 47, 0.22)",
@@ -1160,7 +1165,7 @@ export default function DashboardPage() {
           systemStats.networkRxMbps + systemStats.networkTxMbps,
         ),
         icon: ArrowDownUp,
-        iconClassName: "text-tone-blue",
+        iconClassName: "text-blue-700 dark:text-blue-300",
         chartType: "area" as const,
         chartStroke: "#7aa8ff",
         chartFill: "rgba(122, 168, 255, 0.18)",
@@ -1235,49 +1240,49 @@ export default function DashboardPage() {
         return {
           label: t.dashboard.taskTypes.vulnScan,
           icon: Globe,
-          color: "text-tone-blue",
+          color: "text-blue-700 dark:text-blue-300",
           route: "/scan/vuln-scan",
         };
       case "portscan":
         return {
           label: t.dashboard.taskTypes.portScan,
           icon: Server,
-          color: "text-tone-green",
+          color: "text-emerald-700 dark:text-emerald-300",
           route: "/scan/vuln-scan",
         };
       case "subdomain":
         return {
           label: t.dashboard.taskTypes.subdomainCollection,
           icon: Captions,
-          color: "text-tone-green",
+          color: "text-emerald-700 dark:text-emerald-300",
           route: "/collect/subdomain",
         };
       case "dirscan":
         return {
           label: t.dashboard.taskTypes.dirScan,
           icon: FolderSearch,
-          color: "text-tone-purple",
+          color: "text-purple-700 dark:text-purple-300",
           route: "/scan/vuln-scan",
         };
       case "jsscan":
         return {
           label: t.dashboard.taskTypes.jsScan,
           icon: FileCode,
-          color: "text-tone-amber",
+          color: "text-amber-700 dark:text-amber-300",
           route: "/scan/vuln-scan",
         };
       case "crack":
         return {
           label: t.dashboard.taskTypes.crack,
           icon: Target,
-          color: "text-tone-orange",
+          color: "text-orange-700 dark:text-orange-300",
           route: "/scan/vuln-scan",
         };
       case "combination":
         return {
           label: t.dashboard.taskTypes.combination,
           icon: Layers,
-          color: "text-tone-slate",
+          color: "text-slate-700 dark:text-slate-300",
           route: "/scan/vuln-scan",
         };
       default:
@@ -1360,11 +1365,11 @@ export default function DashboardPage() {
         {/* 第一行：资产统计 + 任务统计 */}
         <div className="grid grid-cols-12 gap-3">
           {/* 资产统计卡片 */}
-          <Card className="col-span-12 p-3 transition-all group hover:border-tone-blue-border sm:p-4 xl:col-span-6">
+          <Card className="col-span-12 p-3 transition-all group hover:border-blue-500/35 sm:p-4 xl:col-span-6">
             <div className="mb-2 flex min-h-[32px] items-center justify-between">
               <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-tone-blue-soft border border-tone-blue-border flex items-center justify-center">
-                  <Server className="w-3.5 h-3.5 text-tone-blue" />
+                <div className="w-7 h-7 rounded-lg bg-blue-500/10 border border-blue-500/35 flex items-center justify-center">
+                  <Server className="w-3.5 h-3.5 text-blue-700 dark:text-blue-300" />
                 </div>
                 <span className="text-sm font-medium text-foreground">
                   {t.dashboard.assetStats.title}
@@ -1377,60 +1382,60 @@ export default function DashboardPage() {
             <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
               <Link
                 href="/asset-center?category=ip"
-                className="flex min-w-0 min-h-[58px] items-center gap-2.5 rounded-lg border border-tone-blue-border bg-tone-blue-soft p-2 transition-colors hover:bg-tone-blue-soft/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tone-blue focus-visible:ring-offset-2"
+                className="flex min-w-0 min-h-[58px] items-center gap-2.5 rounded-lg border border-blue-500/35 bg-blue-500/10 p-2 transition-colors hover:bg-blue-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
                 aria-label={t.dashboard.assetStats.ipAddress}
               >
-                <div className="w-8 h-8 rounded-md border border-[var(--tone-blue-icon-border)] bg-[var(--tone-blue-icon-bg)] flex items-center justify-center flex-shrink-0">
-                  <Monitor className="w-4 h-4 text-tone-blue" />
+                <div className="w-8 h-8 rounded-md border border-blue-500/30 bg-blue-500/15 flex items-center justify-center flex-shrink-0">
+                  <Monitor className="w-4 h-4 text-blue-700 dark:text-blue-300" />
                 </div>
                 <div className="min-w-0 flex-1">
                   {renderAssetStatValue(stats.assets.ips)}
-                  <p className="block min-w-0 truncate text-[10px] text-tone-blue">
+                  <p className="block min-w-0 truncate text-[10px] text-blue-700 dark:text-blue-300">
                     {t.dashboard.assetStats.ipAddress}
                   </p>
                 </div>
               </Link>
               <Link
                 href="/asset-center?category=port"
-                className="flex min-w-0 min-h-[58px] items-center gap-2.5 rounded-lg border border-tone-green-border bg-tone-green-soft p-2 transition-colors hover:bg-tone-green-soft/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tone-green focus-visible:ring-offset-2"
+                className="flex min-w-0 min-h-[58px] items-center gap-2.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-2 transition-colors hover:bg-emerald-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
                 aria-label={t.dashboard.assetStats.openPorts}
               >
-                <div className="w-8 h-8 rounded-md border border-[var(--tone-green-icon-border)] bg-[var(--tone-green-icon-bg)] flex items-center justify-center flex-shrink-0">
-                  <Plug className="w-4 h-4 text-tone-green" />
+                <div className="w-8 h-8 rounded-md border border-emerald-500/30 bg-emerald-500/15 flex items-center justify-center flex-shrink-0">
+                  <Plug className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
                 </div>
                 <div className="min-w-0 flex-1">
                   {renderAssetStatValue(stats.assets.ports)}
-                  <p className="block min-w-0 truncate text-[10px] text-tone-green">
+                  <p className="block min-w-0 truncate text-[10px] text-emerald-700 dark:text-emerald-300">
                     {t.dashboard.assetStats.openPorts}
                   </p>
                 </div>
               </Link>
               <Link
                 href="/asset-center?category=subdomain"
-                className="flex min-w-0 min-h-[58px] items-center gap-2.5 rounded-lg border border-tone-purple-border bg-tone-purple-soft p-2 transition-colors hover:bg-tone-purple-soft/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tone-purple focus-visible:ring-offset-2"
+                className="flex min-w-0 min-h-[58px] items-center gap-2.5 rounded-lg border border-purple-500/35 bg-purple-500/10 p-2 transition-colors hover:bg-purple-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2"
                 aria-label={t.dashboard.assetStats.subdomains}
               >
-                <div className="w-8 h-8 rounded-md border border-[var(--tone-purple-icon-border)] bg-[var(--tone-purple-icon-bg)] flex items-center justify-center flex-shrink-0">
-                  <Globe className="w-4 h-4 text-tone-purple" />
+                <div className="w-8 h-8 rounded-md border border-purple-500/30 bg-purple-500/15 flex items-center justify-center flex-shrink-0">
+                  <Globe className="w-4 h-4 text-purple-700 dark:text-purple-300" />
                 </div>
                 <div className="min-w-0 flex-1">
                   {renderAssetStatValue(stats.assets.subdomains)}
-                  <p className="block min-w-0 truncate text-[10px] text-tone-purple">
+                  <p className="block min-w-0 truncate text-[10px] text-purple-700 dark:text-purple-300">
                     {t.dashboard.assetStats.subdomains}
                   </p>
                 </div>
               </Link>
               <Link
                 href="/asset-center?category=website"
-                className="flex min-w-0 min-h-[58px] items-center gap-2.5 rounded-lg border border-tone-amber-border bg-tone-amber-soft p-2 transition-colors hover:bg-tone-amber-soft/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tone-amber focus-visible:ring-offset-2"
+                className="flex min-w-0 min-h-[58px] items-center gap-2.5 rounded-lg border border-amber-500/35 bg-amber-500/10 p-2 transition-colors hover:bg-amber-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2"
                 aria-label={t.dashboard.assetStats.websites}
               >
-                <div className="w-8 h-8 rounded-md border border-[var(--tone-amber-icon-border)] bg-[var(--tone-amber-icon-bg)] flex items-center justify-center flex-shrink-0">
-                  <Fingerprint className="w-4 h-4 text-tone-amber" />
+                <div className="w-8 h-8 rounded-md border border-amber-500/30 bg-amber-500/15 flex items-center justify-center flex-shrink-0">
+                  <Fingerprint className="w-4 h-4 text-amber-700 dark:text-amber-300" />
                 </div>
                 <div className="min-w-0 flex-1">
                   {renderAssetStatValue(stats.assets.websites)}
-                  <p className="block min-w-0 truncate text-[10px] text-tone-amber">
+                  <p className="block min-w-0 truncate text-[10px] text-amber-700 dark:text-amber-300">
                     {t.dashboard.assetStats.websites}
                   </p>
                 </div>
@@ -1454,15 +1459,15 @@ export default function DashboardPage() {
               </span>
             </div>
             <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-4">
-              <div className="flex min-w-0 min-h-[58px] items-center gap-2.5 rounded-lg border border-tone-green-border bg-tone-green-soft p-2">
-                <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md border border-[var(--tone-green-icon-border)] bg-[var(--tone-green-icon-bg)]">
-                  <CheckCircle2 className="h-4 w-4 text-tone-green" />
+              <div className="flex min-w-0 min-h-[58px] items-center gap-2.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-2">
+                <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md border border-emerald-500/30 bg-emerald-500/15">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-700 dark:text-emerald-300" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-xl font-bold leading-none text-foreground">
                     {stats.tasks.completed}
                   </p>
-                  <p className="block min-w-0 truncate text-[10px] text-tone-green">
+                  <p className="block min-w-0 truncate text-[10px] text-emerald-700 dark:text-emerald-300">
                     {t.dashboard.taskStats.completed}
                   </p>
                 </div>
@@ -1480,28 +1485,28 @@ export default function DashboardPage() {
                   </p>
                 </div>
               </div>
-              <div className="flex min-w-0 min-h-[58px] items-center gap-2.5 rounded-lg border border-tone-red-border bg-tone-red-soft p-2">
-                <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md border border-[var(--tone-red-icon-border)] bg-[var(--tone-red-icon-bg)]">
-                  <XCircle className="h-4 w-4 text-tone-red" />
+              <div className="flex min-w-0 min-h-[58px] items-center gap-2.5 rounded-lg border border-red-500/35 bg-red-500/10 p-2">
+                <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md border border-red-500/30 bg-red-500/15">
+                  <XCircle className="h-4 w-4 text-red-700 dark:text-red-300" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-xl font-bold leading-none text-foreground">
                     {stats.tasks.failed}
                   </p>
-                  <p className="block min-w-0 truncate text-[10px] text-tone-red">
+                  <p className="block min-w-0 truncate text-[10px] text-red-700 dark:text-red-300">
                     {t.dashboard.taskStats.failed}
                   </p>
                 </div>
               </div>
-              <div className="dashboard-status-muted-surface flex min-w-0 min-h-[58px] items-center gap-2.5 rounded-lg border p-2">
-                <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md border border-[var(--tone-slate-icon-border)] bg-[var(--tone-slate-icon-bg)]">
-                  <Ban className="dashboard-status-muted-text h-4 w-4" />
+              <div className="border-border bg-muted/70 flex min-w-0 min-h-[58px] items-center gap-2.5 rounded-lg border p-2">
+                <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md border border-slate-500/30 bg-slate-500/15">
+                  <Ban className="text-muted-foreground h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-xl font-bold leading-none text-foreground">
                     {stats.tasks.canceled}
                   </p>
-                  <p className="dashboard-status-muted-text block min-w-0 truncate text-[10px]">
+                  <p className="text-muted-foreground block min-w-0 truncate text-[10px]">
                     {t.dashboard.taskStats.cancelled}
                   </p>
                 </div>
@@ -1514,8 +1519,8 @@ export default function DashboardPage() {
         <Card className="p-3 transition-all group hover:border-foreground/20 sm:p-4">
           <Link href="/vulnerabilities" className="mb-3 flex items-center justify-between rounded-lg transition-[filter,box-shadow] hover:brightness-110 [.shadcn-light_&]:hover:filter-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background">
             <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-tone-red-soft border border-tone-red-border flex items-center justify-center">
-                <Bug className="w-3.5 h-3.5 text-tone-red" />
+              <div className="w-7 h-7 rounded-lg bg-red-500/10 border border-red-500/35 flex items-center justify-center">
+                <Bug className="w-3.5 h-3.5 text-red-700 dark:text-red-300" />
               </div>
               <span className="text-sm font-medium text-foreground">
                 {t.dashboard.vulnStats.title}
@@ -1532,52 +1537,52 @@ export default function DashboardPage() {
                 <span>{t.dashboard.vulnStats.severityTitle}</span>
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 sm:gap-1.5">
-                <Link href="/vulnerabilities?severity=critical" className="flex min-h-[58px] items-center rounded-lg border border-tone-red-border bg-tone-red-soft p-2 text-center transition-[filter,box-shadow] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+                <Link href="/vulnerabilities?severity=critical" className={`flex min-h-[58px] items-center rounded-lg border p-2 text-center transition-[filter,box-shadow] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background ${findingSeverityBadgeClassName("critical")}`}>
                   <div className="min-w-0 flex-1">
                     <p className="text-xl font-bold leading-none text-foreground">
                       {stats.vulnerabilities.critical}
                     </p>
-                    <p className="truncate text-[10px] text-tone-red">
+                    <p className="truncate text-[10px] ">
                       {t.dashboard.vulnStats.critical}
                     </p>
                   </div>
                 </Link>
-                <Link href="/vulnerabilities?severity=high" className="flex min-h-[58px] items-center rounded-lg border border-tone-orange-border bg-tone-orange-soft p-2 text-center transition-[filter,box-shadow] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+                <Link href="/vulnerabilities?severity=high" className={`flex min-h-[58px] items-center rounded-lg border p-2 text-center transition-[filter,box-shadow] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background ${findingSeverityBadgeClassName("high")}`}>
                   <div className="min-w-0 flex-1">
                     <p className="text-xl font-bold leading-none text-foreground">
                       {stats.vulnerabilities.high}
                     </p>
-                    <p className="truncate text-[10px] text-tone-orange">
+                    <p className="truncate text-[10px] ">
                       {t.dashboard.vulnStats.high}
                     </p>
                   </div>
                 </Link>
-                <Link href="/vulnerabilities?severity=medium" className="flex min-h-[58px] items-center rounded-lg border border-tone-amber-border bg-tone-amber-soft p-2 text-center transition-[filter,box-shadow] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+                <Link href="/vulnerabilities?severity=medium" className={`flex min-h-[58px] items-center rounded-lg border p-2 text-center transition-[filter,box-shadow] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background ${findingSeverityBadgeClassName("medium")}`}>
                   <div className="min-w-0 flex-1">
                     <p className="text-xl font-bold leading-none text-foreground">
                       {stats.vulnerabilities.medium}
                     </p>
-                    <p className="truncate text-[10px] text-tone-amber">
+                    <p className="truncate text-[10px] ">
                       {t.dashboard.vulnStats.medium}
                     </p>
                   </div>
                 </Link>
-                <Link href="/vulnerabilities?severity=low" className="flex min-h-[58px] items-center rounded-lg border border-tone-blue-border bg-tone-blue-soft p-2 text-center transition-[filter,box-shadow] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+                <Link href="/vulnerabilities?severity=low" className={`flex min-h-[58px] items-center rounded-lg border p-2 text-center transition-[filter,box-shadow] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background ${findingSeverityBadgeClassName("low")}`}>
                   <div className="min-w-0 flex-1">
                     <p className="text-xl font-bold leading-none text-foreground">
                       {stats.vulnerabilities.low}
                     </p>
-                    <p className="truncate text-[10px] text-tone-blue">
+                    <p className="truncate text-[10px] ">
                       {t.dashboard.vulnStats.low}
                     </p>
                   </div>
                 </Link>
-                <Link href="/vulnerabilities?severity=info" className="dashboard-severity-info-surface flex min-h-[58px] items-center rounded-lg border p-2 text-center transition-[filter,box-shadow] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+                <Link href="/vulnerabilities?severity=info" className={`flex min-h-[58px] items-center rounded-lg border p-2 text-center transition-[filter,box-shadow] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background ${findingSeverityBadgeClassName("info")}`}>
                   <div className="min-w-0 flex-1">
                     <p className="text-xl font-bold leading-none text-foreground">
                       {stats.vulnerabilities.info}
                     </p>
-                    <p className="dashboard-severity-info-text truncate text-[10px]">
+                    <p className=" truncate text-[10px]">
                       {t.dashboard.vulnStats.info}
                     </p>
                   </div>
@@ -1590,52 +1595,52 @@ export default function DashboardPage() {
                 <span>{t.dashboard.vulnStats.disposalTitle}</span>
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 sm:gap-1.5">
-                <Link href="/vulnerabilities?status=open" className="dashboard-status-open-surface flex min-h-[58px] items-center rounded-lg border p-2 text-center transition-[filter,box-shadow] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+                <Link href="/vulnerabilities?status=open" className={`flex min-h-[58px] items-center rounded-lg border p-2 text-center transition-[filter,box-shadow] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background ${findingStatusBadgeClassName("open")}`}>
                   <div className="min-w-0 flex-1">
                     <p className="text-xl font-bold leading-none text-foreground">
                       {stats.vulnerabilities.disposal.open}
                     </p>
-                    <p className="dashboard-status-open-text truncate text-[10px]">
+                    <p className=" truncate text-[10px]">
                       {t.dashboard.vulnStats.open}
                     </p>
                   </div>
                 </Link>
-                <Link href="/vulnerabilities?status=in_progress" className="flex min-h-[58px] items-center rounded-lg border border-tone-blue-border bg-tone-blue-soft p-2 text-center transition-[filter,box-shadow] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+                <Link href="/vulnerabilities?status=in_progress" className={`flex min-h-[58px] items-center rounded-lg border p-2 text-center transition-[filter,box-shadow] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background ${findingStatusBadgeClassName("in_progress")}`}>
                   <div className="min-w-0 flex-1">
                     <p className="text-xl font-bold leading-none text-foreground">
                       {stats.vulnerabilities.disposal.inProgress}
                     </p>
-                    <p className="truncate text-[10px] text-tone-blue">
+                    <p className="truncate text-[10px] ">
                       {t.dashboard.vulnStats.inProgress}
                     </p>
                   </div>
                 </Link>
-                <Link href="/vulnerabilities?status=fixed" className="flex min-h-[58px] items-center rounded-lg border border-tone-green-border bg-tone-green-soft p-2 text-center transition-[filter,box-shadow] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+                <Link href="/vulnerabilities?status=fixed" className={`flex min-h-[58px] items-center rounded-lg border p-2 text-center transition-[filter,box-shadow] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background ${findingStatusBadgeClassName("fixed")}`}>
                   <div className="min-w-0 flex-1">
                     <p className="text-xl font-bold leading-none text-foreground">
                       {stats.vulnerabilities.disposal.fixed}
                     </p>
-                    <p className="truncate text-[10px] text-tone-green">
+                    <p className="truncate text-[10px] ">
                       {t.dashboard.vulnStats.fixed}
                     </p>
                   </div>
                 </Link>
-                <Link href="/vulnerabilities?status=false_positive" className="flex min-h-[58px] items-center rounded-lg border border-tone-amber-border bg-tone-amber-soft p-2 text-center transition-[filter,box-shadow] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+                <Link href="/vulnerabilities?status=false_positive" className={`flex min-h-[58px] items-center rounded-lg border p-2 text-center transition-[filter,box-shadow] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background ${findingStatusBadgeClassName("false_positive")}`}>
                   <div className="min-w-0 flex-1">
                     <p className="text-xl font-bold leading-none text-foreground">
                       {stats.vulnerabilities.disposal.falsePositive}
                     </p>
-                    <p className="truncate text-[10px] text-tone-amber">
+                    <p className="truncate text-[10px] ">
                       {t.dashboard.vulnStats.falsePositive}
                     </p>
                   </div>
                 </Link>
-                <Link href="/vulnerabilities?status=ignored" className="dashboard-status-muted-surface flex min-h-[58px] items-center rounded-lg border p-2 text-center transition-[filter,box-shadow] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+                <Link href="/vulnerabilities?status=ignored" className={`flex min-h-[58px] items-center rounded-lg border p-2 text-center transition-[filter,box-shadow] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background ${findingStatusBadgeClassName("ignored")}`}>
                   <div className="min-w-0 flex-1">
                     <p className="text-xl font-bold leading-none text-foreground">
                       {stats.vulnerabilities.disposal.ignored}
                     </p>
-                    <p className="dashboard-status-muted-text truncate text-[10px]">
+                    <p className=" truncate text-[10px]">
                       {t.dashboard.vulnStats.ignored}
                     </p>
                   </div>
@@ -1651,7 +1656,7 @@ export default function DashboardPage() {
           <Card className="col-span-12 lg:col-span-7 p-4">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                <Bug className="w-4 h-4 text-tone-red" />
+                <Bug className="w-4 h-4 text-red-700 dark:text-red-300" />
                 {t.dashboard.recentVulns.title}
               </h3>
             </div>
@@ -1668,43 +1673,15 @@ export default function DashboardPage() {
                 recentVulns.slice(0, 10).map((vuln, index) => {
                   const severity = vuln.severity?.toLowerCase() || "info";
                   const isAISession = vuln.sourceType === "pentest_blackboard";
-                  const severityConfig: Record<
-                    string,
-                    { dot: string; badge: string; label: string }
-                  > = {
-                    critical: {
-                      dot: "bg-tone-red",
-                      badge:
-                        "text-tone-red border-tone-red-border bg-tone-red-soft",
-                      label: t.dashboard.vulnStats.critical,
-                    },
-                    high: {
-                      dot: "bg-tone-orange",
-                      badge:
-                        "text-tone-orange border-tone-orange-border bg-tone-orange-soft",
-                      label: t.dashboard.vulnStats.high,
-                    },
-                    medium: {
-                      dot: "bg-tone-amber",
-                      badge:
-                        "text-tone-amber border-tone-amber-border bg-tone-amber-soft",
-                      label: t.dashboard.vulnStats.medium,
-                    },
-                    low: {
-                      dot: "bg-tone-blue",
-                      badge:
-                        "text-tone-blue border-tone-blue-border bg-tone-blue-soft",
-                      label: t.dashboard.vulnStats.low,
-                    },
-                    info: {
-                      dot: "bg-tone-slate",
-                      badge:
-                        "text-tone-slate border-tone-slate-border bg-tone-slate-soft",
-                      label: t.dashboard.vulnStats.info,
-                    },
+                  const severityLabels: Record<string, string> = {
+                    critical: t.dashboard.vulnStats.critical,
+                    high: t.dashboard.vulnStats.high,
+                    medium: t.dashboard.vulnStats.medium,
+                    low: t.dashboard.vulnStats.low,
+                    info: t.dashboard.vulnStats.info,
                   };
-                  const config =
-                    severityConfig[severity] || severityConfig.info;
+                  const severityLabel =
+                    severityLabels[severity] || severityLabels.info;
 
                   return (
                     <div
@@ -1714,7 +1691,7 @@ export default function DashboardPage() {
                       <div
                         className={cn(
                           "w-2 h-2 rounded-full flex-shrink-0",
-                          config.dot,
+                          findingSeverityDotClassName(severity),
                         )}
                       />
                       <div className="flex-1 min-w-0">
@@ -1744,9 +1721,12 @@ export default function DashboardPage() {
                       </div>
                       <Badge
                         variant="outline"
-                        className={cn("text-xs flex-shrink-0", config.badge)}
+                        className={cn(
+                          "text-xs flex-shrink-0",
+                          findingSeverityBadgeClassName(severity),
+                        )}
                       >
-                        {config.label}
+                        {severityLabel}
                       </Badge>
                     </div>
                   );
@@ -2040,10 +2020,10 @@ export default function DashboardPage() {
         </div>
 
         {/* Token 使用汇总 */}
-        <Card className="p-4 transition-all hover:border-tone-blue-border">
+        <Card className="p-4 transition-all hover:border-blue-500/35">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <Gauge className="h-4 w-4 text-tone-blue" />
+              <Gauge className="h-4 w-4 text-blue-700 dark:text-blue-300" />
               {t.dashboard.tokenUsage.title}
             </h3>
             <DashboardDateRange
@@ -2074,11 +2054,11 @@ export default function DashboardPage() {
                 aria-label={`${t.dashboard.tokenUsage.inputShort} ${(tokenUsageSummary.inputShare * 100).toFixed(1)}%, ${t.dashboard.tokenUsage.outputShort} ${(tokenUsageSummary.outputShare * 100).toFixed(1)}%`}
               >
                 <span
-                  className="h-full bg-tone-blue"
+                  className="h-full bg-blue-500"
                   style={{ width: `${tokenUsageSummary.inputShare * 100}%` }}
                 />
                 <span
-                  className="h-full bg-tone-amber"
+                  className="h-full bg-amber-500"
                   style={{ width: `${tokenUsageSummary.outputShare * 100}%` }}
                 />
                 {tokenUsageSummary.history > 0 ? (
@@ -2090,7 +2070,7 @@ export default function DashboardPage() {
               </div>
               <div className="mt-3 space-y-2 text-[11.5px]">
                 <div className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-tone-blue" />
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500" />
                   <span className="text-muted-foreground">
                     {t.dashboard.tokenUsage.inputShort}
                   </span>
@@ -2102,7 +2082,7 @@ export default function DashboardPage() {
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-tone-amber" />
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
                   <span className="text-muted-foreground">
                     {t.dashboard.tokenUsage.outputShort}
                   </span>
@@ -2129,8 +2109,8 @@ export default function DashboardPage() {
                 ) : null}
               </div>
               {tokenUsageSummary.cache > 0 ? (
-                <div className="mt-3 flex items-center gap-2 rounded-lg border border-tone-green-border bg-tone-green-soft px-2.5 py-1.5 text-[11px]">
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-tone-green" />
+                <div className="mt-3 flex items-center gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-[11px]">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
                   <span className="text-muted-foreground">
                     {t.tokenUsage.cacheRead}
                   </span>
@@ -2155,11 +2135,11 @@ export default function DashboardPage() {
                 </span>
                 <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
                   <span className="flex items-center gap-1.5">
-                    <span className="h-1.5 w-1.5 rounded-full bg-tone-blue" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />
                     {t.dashboard.tokenUsage.inputShort}
                   </span>
                   <span className="flex items-center gap-1.5">
-                    <span className="h-1.5 w-1.5 rounded-full bg-tone-amber" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                     {t.dashboard.tokenUsage.outputShort}
                   </span>
                   {tokenUsageSummary.history > 0 ? (
@@ -2237,7 +2217,7 @@ export default function DashboardPage() {
                       <Bar
                         dataKey="inputTokens"
                         stackId="token"
-                        style={{ fill: "var(--tone-blue)" }}
+                        style={{ fill: "var(--color-blue-500)" }}
                         radius={[2, 2, 0, 0]}
                         maxBarSize={26}
                         isAnimationActive={false}
@@ -2245,7 +2225,7 @@ export default function DashboardPage() {
                       <Bar
                         dataKey="outputTokens"
                         stackId="token"
-                        style={{ fill: "var(--tone-amber)" }}
+                        style={{ fill: "var(--color-amber-500)" }}
                         radius={[2, 2, 0, 0]}
                         maxBarSize={26}
                         isAnimationActive={false}
@@ -2287,16 +2267,16 @@ export default function DashboardPage() {
                   {systemStats.os || t.dashboard.systemMonitor.loading} /{" "}
                   {systemStats.arch || t.dashboard.systemMonitor.loading}
                 </span>
-                <div className="flex shrink-0 items-center gap-2 rounded-full border border-tone-green-border bg-tone-green-soft px-3 py-1.5">
+                <div className="flex shrink-0 items-center gap-2 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5">
                   <div
                     className={cn(
                       "h-2 w-2 rounded-full",
                       wsConnected
-                        ? "bg-tone-green animate-pulse"
-                        : "bg-tone-slate",
+                        ? "bg-emerald-500 animate-pulse"
+                        : "bg-slate-500",
                     )}
                   />
-                  <span className="text-xs font-medium text-tone-green">
+                  <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
                     {wsConnected
                       ? t.dashboard.systemMonitor.connected
                       : t.dashboard.systemMonitor.disconnected}

@@ -10,7 +10,7 @@ import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { getStatusBadge } from '@/lib/status-badge'
-import { getRiskLevelBadgeClassName, type RiskLevel } from '@/lib/risk-level-badge'
+import { findingSeverityBadgeClassName, type RiskLevel } from '@/lib/finding-badge'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import { MultiSelectFilter } from '@/components/ui/multi-select-filter'
@@ -262,18 +262,18 @@ export function TaskManagementView({
 		const medium = task.mediumCount || 0
 
 		if (critical > 0) {
-			return { level: 'critical', label: t.vulnScan.severity.critical, color: getRiskLevelBadgeClassName('critical') }
+			return { level: 'critical', label: t.vulnScan.severity.critical, color: findingSeverityBadgeClassName('critical') }
 		}
 		if (high > 0) {
-			return { level: 'high', label: t.vulnScan.severity.high, color: getRiskLevelBadgeClassName('high') }
+			return { level: 'high', label: t.vulnScan.severity.high, color: findingSeverityBadgeClassName('high') }
 		}
 		if (medium > 0) {
-			return { level: 'medium', label: t.vulnScan.severity.medium, color: getRiskLevelBadgeClassName('medium') }
+			return { level: 'medium', label: t.vulnScan.severity.medium, color: findingSeverityBadgeClassName('medium') }
 		}
 		if ((task.lowCount || 0) > 0 || (task.infoCount || 0) > 0) {
-			return { level: 'low', label: t.vulnScan.severity.low, color: getRiskLevelBadgeClassName('low') }
+			return { level: 'low', label: t.vulnScan.severity.low, color: findingSeverityBadgeClassName('low') }
 		}
-		return { level: 'none', label: t.vulnScan.taskManagement.noRisk, color: getRiskLevelBadgeClassName('none') }
+		return { level: 'none', label: t.vulnScan.taskManagement.noRisk, color: findingSeverityBadgeClassName('none') }
 	}
 
 	// 格式化漏洞统计

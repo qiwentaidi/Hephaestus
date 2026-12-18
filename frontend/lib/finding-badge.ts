@@ -1,3 +1,5 @@
+export type RiskLevel = 'critical' | 'high' | 'medium' | 'low' | 'info' | 'none'
+
 export function findingSeverityBadgeClassName(severity: string): string {
   switch (severity) {
     case 'critical':
@@ -10,6 +12,21 @@ export function findingSeverityBadgeClassName(severity: string): string {
       return 'border-lime-500/35 bg-lime-500/10 text-lime-700 dark:text-lime-300'
     default:
       return 'border-border bg-muted text-muted-foreground'
+  }
+}
+
+export function findingSeverityDotClassName(severity: string): string {
+  switch (severity) {
+    case 'critical':
+      return 'bg-red-500'
+    case 'high':
+      return 'bg-orange-500'
+    case 'medium':
+      return 'bg-amber-500'
+    case 'low':
+      return 'bg-lime-500'
+    default:
+      return 'bg-muted-foreground/60'
   }
 }
 

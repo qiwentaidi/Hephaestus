@@ -22,7 +22,7 @@ import { exportAIWorkbenchProjectReports, listAIWorkbenchPenTestProjects, type A
 import { ensureFileExtension, parseFilenameFromContentDisposition, saveBlobAsFile } from '@/lib/download'
 import { useI18n } from '@/lib/i18n'
 import { saveReportBlob, type ReportExportFormat } from '@/lib/report-export'
-import { getRiskLevelBadgeClassName, type RiskLevel } from '@/lib/risk-level-badge'
+import { findingSeverityBadgeClassName, type RiskLevel } from '@/lib/finding-badge'
 import { getStatusBadge as renderTaskStatusBadge, type TaskStatusLabels } from '@/lib/status-badge'
 
 interface ExportTask {
@@ -287,11 +287,11 @@ export default function ReportManagementPage() {
       const medium = task.mediumCount || 0
       const low = (task.lowCount || 0) + (task.infoCount || 0)
 
-      if (critical > 0) return { label: t.vulnScan.severity.critical, className: getRiskLevelBadgeClassName('critical') }
-      if (high > 0) return { label: t.vulnScan.severity.high, className: getRiskLevelBadgeClassName('high') }
-      if (medium > 0) return { label: t.vulnScan.severity.medium, className: getRiskLevelBadgeClassName('medium') }
-      if (low > 0) return { label: t.vulnScan.severity.low, className: getRiskLevelBadgeClassName('low') }
-      return { label: t.common.none, className: getRiskLevelBadgeClassName('none' as RiskLevel) }
+      if (critical > 0) return { label: t.vulnScan.severity.critical, className: findingSeverityBadgeClassName('critical') }
+      if (high > 0) return { label: t.vulnScan.severity.high, className: findingSeverityBadgeClassName('high') }
+      if (medium > 0) return { label: t.vulnScan.severity.medium, className: findingSeverityBadgeClassName('medium') }
+      if (low > 0) return { label: t.vulnScan.severity.low, className: findingSeverityBadgeClassName('low') }
+      return { label: t.common.none, className: findingSeverityBadgeClassName('none' as RiskLevel) }
     },
     [t],
   )

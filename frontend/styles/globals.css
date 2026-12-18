@@ -2316,63 +2316,6 @@ html.graphite, .graphite {
   }
 }
 
-@layer components {
-  .dashboard-status-open-surface,
-  .dashboard-status-muted-surface,
-  .dashboard-severity-info-surface {
-    background-color: var(--tone-slate-soft);
-    border-color: var(--tone-slate-border);
-  }
-
-  .dashboard-status-open-text,
-  .dashboard-status-muted-text,
-  .dashboard-severity-info-text {
-    color: var(--tone-slate);
-  }
-
-  .dashboard-status-open-dot,
-  .dashboard-status-muted-dot {
-    background-color: var(--tone-slate);
-  }
-
-  html.glass .dashboard-status-open-surface,
-  .glass .dashboard-status-open-surface {
-    background-color: rgb(254 243 199 / 0.78);
-    border-color: rgb(217 119 6 / 0.38);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.58);
-  }
-
-  html.glass .dashboard-status-open-text,
-  .glass .dashboard-status-open-text {
-    color: #92400e;
-  }
-
-  html.glass .dashboard-status-open-dot,
-  .glass .dashboard-status-open-dot {
-    background-color: #d97706;
-  }
-
-  html.glass .dashboard-status-muted-surface,
-  .glass .dashboard-status-muted-surface,
-  html.glass .dashboard-severity-info-surface,
-  .glass .dashboard-severity-info-surface {
-    background-color: rgb(226 232 240 / 0.82);
-    border-color: rgb(100 116 139 / 0.36);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.62);
-  }
-
-  html.glass .dashboard-status-muted-text,
-  .glass .dashboard-status-muted-text,
-  html.glass .dashboard-severity-info-text,
-  .glass .dashboard-severity-info-text {
-    color: #475569;
-  }
-
-  html.glass .dashboard-status-muted-dot,
-  .glass .dashboard-status-muted-dot {
-    background-color: #64748b;
-  }
-}
 
 .sidebar-scroll {
   scrollbar-gutter: stable;
