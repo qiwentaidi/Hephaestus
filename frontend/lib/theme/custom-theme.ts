@@ -8,6 +8,29 @@ export const ACTIVE_CUSTOM_THEME_ID_KEY = 'hephaestus:appearance:active-custom-t
 export const CUSTOM_THEME_EVENT = 'hephaestus:appearance:custom-theme-changed'
 
 export type ThemeBase = 'dark' | 'light'
+export const THEME_BACKGROUND_PRESETS = ['qinglan-mountain'] as const
+export const THEME_BACKGROUND_CUSTOM_PRESET = 'custom' as const
+export type ThemeBackgroundPreset =
+  | (typeof THEME_BACKGROUND_PRESETS)[number]
+  | typeof THEME_BACKGROUND_CUSTOM_PRESET
+export const THEME_BACKGROUND_INTENSITIES = ['quiet', 'hero'] as const
+export type ThemeBackgroundIntensity = (typeof THEME_BACKGROUND_INTENSITIES)[number]
+export const DEFAULT_THEME_BACKGROUND_INTENSITY: ThemeBackgroundIntensity = 'hero'
+export const THEME_BACKGROUND_INTENSITY_OPACITY: Record<ThemeBackgroundIntensity, number> = {
+  quiet: 0.55,
+  hero: 1,
+}
+export const MAX_THEME_BACKGROUND_DATA_URL_LENGTH = 480_000
+export const MAX_THEME_BACKGROUND_UPLOAD_BYTES = 12 * 1024 * 1024
+export const THEME_BACKGROUND_IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp,image/avif'
+const THEME_BACKGROUND_DATA_URL_PATTERN = /^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/
+
+export interface CustomThemeBackground {
+  preset: ThemeBackgroundPreset
+  intensity: ThemeBackgroundIntensity
+  /** Required when preset is `custom`; a validated WebP data URL. */
+  image?: string
+}
 
 export interface CustomThemeColors {
   background: string
@@ -35,6 +58,8 @@ export interface CustomThemeDefinition {
   colors: CustomThemeColors
   /** Optional per-token color overrides keyed by CSS variable name. */
   overrides?: Record<string, string>
+  /** Optional decorative backdrop, drawn behind the main application content. */
+  background?: CustomThemeBackground
 }
 
 export interface CustomThemeRecord {
@@ -199,6 +224,204 @@ export function isValidRadius(value: string): boolean {
   return value.trim().length <= 24 && RADIUS_PATTERN.test(value.trim())
 }
 
+export function isThemeBackgroundPreset(value: unknown): value is ThemeBackgroundPreset {
+  return (
+    value === THEME_BACKGROUND_CUSTOM_PRESET ||
+    (typeof value === 'string' && (THEME_BACKGROUND_PRESETS as readonly string[]).includes(value))
+  )
+}
+
+export function isThemeBackgroundIntensity(value: unknown): value is ThemeBackgroundIntensity {
+  return typeof value === 'string' && (THEME_BACKGROUND_INTENSITIES as readonly string[]).includes(value)
+}
+
+export function themeBackgroundImageUrl(
+  base: ThemeBase,
+  background: Pick<CustomThemeBackground, 'preset' | 'image'>,
+): string | null {
+  if (background.preset === THEME_BACKGROUND_CUSTOM_PRESET) {
+    return background.image ?? null
+  }
+  return `/theme-backgrounds/${background.preset}-${base === 'dark' ? 'dark' : 'light'}.svg`
+}
+
+const THEME_BACKGROUND_UPLOAD_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/avif',
+])
+
+export type ThemeBackgroundUploadErrorCode =
+  | 'unsupported_type'
+  | 'source_too_large'
+  | 'decode_failed'
+  | 'encode_failed'
+
+export class ThemeBackgroundUploadError extends Error {
+  code: ThemeBackgroundUploadErrorCode
+
+  constructor(code: ThemeBackgroundUploadErrorCode, message?: string) {
+    super(message ?? code)
+    this.name = 'ThemeBackgroundUploadError'
+    this.code = code
+  }
+}
+
+/**
+ * Decode a user-selected image, scale it down and re-encode it as WebP so the
+ * custom theme definition stays small enough for normal theme persistence.
+ */
+export async function prepareThemeBackgroundImage(file: File): Promise<string> {
+  if (!THEME_BACKGROUND_UPLOAD_TYPES.has(file.type)) {
+    throw new ThemeBackgroundUploadError('unsupported_type')
+  }
+  if (file.size > MAX_THEME_BACKGROUND_UPLOAD_BYTES) {
+    throw new ThemeBackgroundUploadError('source_too_large')
+  }
+
+  const objectUrl = URL.createObjectURL(file)
+  try {
+    const image = new Image()
+    image.decoding = 'async'
+    image.src = objectUrl
+    try {
+      await image.decode()
+    } catch {
+      throw new ThemeBackgroundUploadError('decode_failed')
+    }
+
+    const sourceWidth = image.naturalWidth || image.width
+    const sourceHeight = image.naturalHeight || image.height
+    if (sourceWidth < 1 || sourceHeight < 1) {
+      throw new ThemeBackgroundUploadError('decode_failed')
+    }
+
+    const maxEdge = 2400
+    const initialScale = Math.min(1, maxEdge / Math.max(sourceWidth, sourceHeight))
+    let width = Math.max(1, Math.round(sourceWidth * initialScale))
+    let height = Math.max(1, Math.round(sourceHeight * initialScale))
+    let quality = 0.86
+    const canvas = document.createElement('canvas')
+    const context = canvas.getContext('2d')
+    if (!context) throw new ThemeBackgroundUploadError('encode_failed')
+
+    for (let attempt = 0; attempt < 32; attempt += 1) {
+      canvas.width = width
+      canvas.height = height
+      context.clearRect(0, 0, width, height)
+      context.drawImage(image, 0, 0, width, height)
+      const dataUrl = canvas.toDataURL('image/webp', quality)
+      if (!dataUrl.startsWith('data:image/webp;base64,')) {
+        throw new ThemeBackgroundUploadError('encode_failed')
+      }
+      if (dataUrl.length <= MAX_THEME_BACKGROUND_DATA_URL_LENGTH) return dataUrl
+      if (quality > 0.58) {
+        quality = Math.max(0.58, quality - 0.12)
+      } else {
+        width = Math.max(1, Math.round(width * 0.8))
+        height = Math.max(1, Math.round(height * 0.8))
+        quality = 0.78
+      }
+    }
+    throw new ThemeBackgroundUploadError('encode_failed')
+  } finally {
+    URL.revokeObjectURL(objectUrl)
+  }
+}
+
+const DOCUMENT_COLOR_TOKENS: Array<[keyof CustomThemeColors, string]> = [
+  ['background', '--background'],
+  ['foreground', '--foreground'],
+  ['card', '--card'],
+  ['primary', '--primary'],
+  ['primaryForeground', '--primary-foreground'],
+  ['muted', '--muted'],
+  ['mutedForeground', '--muted-foreground'],
+  ['border', '--border'],
+  ['sidebar', '--sidebar'],
+  ['sidebarForeground', '--sidebar-foreground'],
+  ['success', '--success'],
+  ['warning', '--warning'],
+  ['info', '--info'],
+  ['destructive', '--destructive'],
+  ['destructiveForeground', '--destructive-foreground'],
+  ['ring', '--ring'],
+]
+
+function resolveThemeId(themeId?: string | null): string | null {
+  if (
+    themeId === CUSTOM_THEME_ID ||
+    (themeId != null && Object.prototype.hasOwnProperty.call(BUILT_IN_THEME_BASES, themeId))
+  ) {
+    return themeId
+  }
+  if (typeof document === 'undefined') return null
+  const classes = document.documentElement.classList
+  if (classes.contains(CUSTOM_THEME_ID)) return CUSTOM_THEME_ID
+  return Object.keys(BUILT_IN_THEME_BASES).find((id) => classes.contains(id)) ?? null
+}
+
+function cssColorToHex(value: string): string | null {
+  if (typeof document === 'undefined') return null
+  const canvas = document.createElement('canvas')
+  canvas.width = 1
+  canvas.height = 1
+  const context = canvas.getContext('2d')
+  if (!context) return null
+  context.clearRect(0, 0, 1, 1)
+  context.fillStyle = value
+  context.fillRect(0, 0, 1, 1)
+  const data = context.getImageData(0, 0, 1, 1).data
+  const hex = (channel: number) => channel.toString(16).padStart(2, '0')
+  return `#${hex(data[0])}${hex(data[1])}${hex(data[2])}${data[3] < 255 ? hex(data[3]) : ''}`
+}
+
+/**
+ * Snapshot the currently applied built-in theme's editable parameters, so a new
+ * custom theme starts from what the operator is already looking at. Custom
+ * themes are cloned from their persisted definition (including overrides and
+ * background) instead of reconstructing them from computed CSS.
+ */
+export function getCurrentThemeDefinition(themeId?: string | null): CustomThemeDefinition | null {
+  const resolved = resolveThemeId(themeId)
+  if (!resolved) return null
+  if (resolved === CUSTOM_THEME_ID) {
+    const cached = getCachedCustomTheme()
+    return cached ? structuredClone(cached.definition) : null
+  }
+  if (typeof document === 'undefined') return null
+
+  const probe = document.createElement('span')
+  probe.style.position = 'absolute'
+  probe.style.left = '-9999px'
+  probe.style.top = '-9999px'
+  probe.style.visibility = 'hidden'
+  probe.style.pointerEvents = 'none'
+  document.body.appendChild(probe)
+  try {
+    const colors = {} as CustomThemeColors
+    for (const [key, cssVariable] of DOCUMENT_COLOR_TOKENS) {
+      probe.style.color = `var(${cssVariable})`
+      const value = cssColorToHex(getComputedStyle(probe).color)
+      if (!value) return null
+      colors[key] = value
+    }
+    const rawRadius = getComputedStyle(document.documentElement)
+      .getPropertyValue('--radius')
+      .trim()
+    const radius = /^\.[0-9]/.test(rawRadius) ? `0${rawRadius}` : rawRadius || '0.5rem'
+    return parseThemeDefinition({
+      schemaVersion: CUSTOM_THEME_SCHEMA_VERSION,
+      base: BUILT_IN_THEME_BASES[resolved],
+      radius: isValidRadius(radius) ? radius : '0.5rem',
+      colors,
+    })
+  } finally {
+    probe.remove()
+  }
+}
+
 function relativeLuminance(color: string): number | null {
   const hex = color.trim().replace('#', '')
   const expanded =
@@ -295,12 +518,49 @@ export function parseThemeDefinition(value: unknown): CustomThemeDefinition {
     if (Object.keys(normalized).length > 0) overrides = normalized
   }
 
+  let background: CustomThemeBackground | undefined
+  if (source.background != null) {
+    if (typeof source.background !== 'object' || Array.isArray(source.background)) {
+      throw new ThemeValidationError('invalid_theme', 'theme background must be an object', {
+        field: 'background',
+      })
+    }
+    const raw = source.background as Record<string, unknown>
+    const preset = String(raw.preset ?? '').trim().toLowerCase()
+    const intensity = String(raw.intensity ?? '').trim().toLowerCase()
+    if (!isThemeBackgroundPreset(preset)) {
+      throw new ThemeValidationError('invalid_theme', 'invalid theme background preset', {
+        field: 'background.preset',
+      })
+    }
+    if (!isThemeBackgroundIntensity(intensity)) {
+      throw new ThemeValidationError('invalid_theme', 'invalid theme background intensity', {
+        field: 'background.intensity',
+      })
+    }
+    if (preset === THEME_BACKGROUND_CUSTOM_PRESET) {
+      const image = typeof raw.image === 'string' ? raw.image.trim() : ''
+      if (
+        !THEME_BACKGROUND_DATA_URL_PATTERN.test(image) ||
+        image.length > MAX_THEME_BACKGROUND_DATA_URL_LENGTH
+      ) {
+        throw new ThemeValidationError('invalid_theme', 'invalid custom theme background image', {
+          field: 'background.image',
+        })
+      }
+      background = { preset, intensity, image }
+    } else {
+      background = { preset, intensity }
+    }
+  }
+
   return {
     schemaVersion: CUSTOM_THEME_SCHEMA_VERSION,
     base,
     radius,
     colors,
     ...(overrides ? { overrides } : {}),
+    ...(background ? { background } : {}),
   }
 }
 
@@ -381,7 +641,17 @@ export function buildThemeCss(definition: CustomThemeDefinition, selector = `htm
   const declarations = Object.entries(vars)
     .map(([name, value]) => `  ${name}: ${value};`)
     .join('\n')
-  return `${selector} {\n  color-scheme: ${definition.base};\n${declarations}\n}\n`
+  const background = definition.background
+  const backgroundImage = background
+    ? themeBackgroundImageUrl(definition.base, background)
+    : null
+  const backgroundDeclarations = background && backgroundImage
+    ? [
+        `  --theme-background-image: url("${backgroundImage}");`,
+        `  --theme-background-opacity: ${THEME_BACKGROUND_INTENSITY_OPACITY[background.intensity]};`,
+      ].join('\n') + '\n'
+    : ''
+  return `${selector} {\n  color-scheme: ${definition.base};\n${declarations}\n${backgroundDeclarations}}\n`
 }
 
 type Rgba = [number, number, number, number]
@@ -496,6 +766,19 @@ export function getActiveCustomThemeId(): number | null {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null
 }
 
+function setThemeBackgroundAttributes(definition?: CustomThemeDefinition): void {
+  if (typeof document === 'undefined') return
+  const root = document.documentElement
+  const background = definition?.background
+  if (background) {
+    root.dataset.themeBackground = background.preset
+    root.dataset.themeBackgroundIntensity = background.intensity
+  } else {
+    delete root.dataset.themeBackground
+    delete root.dataset.themeBackgroundIntensity
+  }
+}
+
 export function applyCustomTheme(record: CustomThemeRecord): void {
   if (typeof window === 'undefined') return
   const css = buildThemeCss(record.definition)
@@ -506,6 +789,7 @@ export function applyCustomTheme(record: CustomThemeRecord): void {
   window.localStorage.setItem(CUSTOM_THEME_CSS_KEY, css)
   window.localStorage.setItem(ACTIVE_CUSTOM_THEME_ID_KEY, String(record.id))
   document.documentElement.dataset.customThemeBase = record.definition.base
+  setThemeBackgroundAttributes(record.definition)
 
   void persistDesktopConfigItems({
     theme: CUSTOM_THEME_ID,
@@ -526,12 +810,14 @@ export function applyCachedCustomTheme(): void {
   const style = themeStyleElement()
   if (style) style.textContent = buildThemeCss(theme.definition)
   document.documentElement.dataset.customThemeBase = theme.definition.base
+  setThemeBackgroundAttributes(theme.definition)
 }
 
 export function removeCustomThemeStyle(): void {
   if (typeof document === 'undefined') return
   document.getElementById('hephaestus-custom-theme')?.remove()
   delete document.documentElement.dataset.customThemeBase
+  setThemeBackgroundAttributes()
 }
 
 export function clearCustomThemeCache(): void {

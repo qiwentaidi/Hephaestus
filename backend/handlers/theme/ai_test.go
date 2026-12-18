@@ -100,12 +100,38 @@ func TestParseAIThemeResponsePreservesTokenOverrides(t *testing.T) {
 	}
 }
 
+func TestParseAIThemeResponsePreservesBackground(t *testing.T) {
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(aiThemePayload(t, nil)), &payload); err != nil {
+		t.Fatal(err)
+	}
+	definition := payload["definition"].(map[string]any)
+	definition["background"] = map[string]any{
+		"preset":    "qinglan-mountain",
+		"intensity": "quiet",
+	}
+	content, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := parseAIThemeResponse(string(content), "dark")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Definition.Background == nil ||
+		result.Definition.Background.Preset != "qinglan-mountain" ||
+		result.Definition.Background.Intensity != "quiet" {
+		t.Fatalf("unexpected background: %+v", result.Definition.Background)
+	}
+}
+
 func TestBuildThemeGenerationMessagesRequestsLayeredOverrides(t *testing.T) {
 	messages := buildThemeGenerationMessages("赛博海港，冷暖对比", "dark")
 	if len(messages) != 2 {
 		t.Fatalf("expected system and user messages, got %d", len(messages))
 	}
-	for _, needle := range []string{"overrides", "8 到 24", "至少形成 3 个", "辅助色彩关系"} {
+	for _, needle := range []string{"overrides", "8 到 24", "至少形成 3 个", "辅助色彩关系", "qinglan-mountain"} {
 		if !strings.Contains(messages[0].Content, needle) {
 			t.Fatalf("system prompt missing %q", needle)
 		}

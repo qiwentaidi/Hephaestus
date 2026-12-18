@@ -4,7 +4,12 @@ import { type CSSProperties } from 'react'
 import { Button } from '@/components/ui/button'
 import { CircleAlert, Sparkles, UserRound } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { themeToCssVars, type CustomThemeDefinition } from '@/lib/theme/custom-theme'
+import {
+  THEME_BACKGROUND_INTENSITY_OPACITY,
+  themeBackgroundImageUrl,
+  themeToCssVars,
+  type CustomThemeDefinition,
+} from '@/lib/theme/custom-theme'
 import { ThemeStyleOverview } from './ThemeStyleOverview'
 
 interface ThemePreviewProps {
@@ -12,6 +17,23 @@ interface ThemePreviewProps {
   variant?: 'full' | 'compact'
   view?: 'page' | 'styles'
   className?: string
+}
+
+function ThemePreviewBackdrop({ definition }: { definition: CustomThemeDefinition }) {
+  const background = definition.background
+  const image = background ? themeBackgroundImageUrl(definition.base, background) : null
+  if (!background || !image) return null
+  return (
+    <div
+      aria-hidden="true"
+      data-theme-preview-background={background.preset}
+      className="pointer-events-none absolute inset-0 -z-10 bg-cover bg-right-bottom bg-no-repeat"
+      style={{
+        backgroundImage: `url("${image}")`,
+        opacity: THEME_BACKGROUND_INTENSITY_OPACITY[background.intensity],
+      }}
+    />
+  )
 }
 
 /**
@@ -34,10 +56,11 @@ export function ThemePreview({
         data-theme-preview="compact"
         style={style}
         className={cn(
-          'flex h-20 gap-2 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 text-[var(--foreground)]',
+          'relative isolate flex h-20 gap-2 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 text-[var(--foreground)]',
           className,
         )}
       >
+        <ThemePreviewBackdrop definition={definition} />
         <div className="flex w-1/4 flex-col gap-1.5 rounded-md bg-[var(--sidebar)] p-1.5">
           <div className="h-2 w-4 rounded-sm bg-[var(--primary)]" />
           <div className="h-1.5 w-full rounded-sm bg-[var(--sidebar-accent)]" />
@@ -72,10 +95,11 @@ export function ThemePreview({
         data-theme-preview="styles"
         style={style}
         className={cn(
-          'min-h-[430px] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] shadow-sm',
+          'relative isolate min-h-[430px] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] shadow-sm',
           className,
         )}
       >
+        <ThemePreviewBackdrop definition={definition} />
         <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--card)] px-3 py-2">
           <div className="text-[10px] font-semibold text-[var(--card-foreground)]">Style overview</div>
           <div className="text-[10px] text-[var(--muted-foreground)]">Live tokens</div>
@@ -100,10 +124,11 @@ export function ThemePreview({
       data-theme-preview="full"
       style={showcaseStyle}
       className={cn(
-        'shrink-0 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] shadow-sm',
+        'relative isolate shrink-0 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] shadow-sm',
         className,
       )}
     >
+      <ThemePreviewBackdrop definition={definition} />
       <div className="flex items-center gap-1.5 border-b border-[var(--border)] bg-[var(--card)]/80 px-3 py-2 backdrop-blur-sm">
         <span className="h-2 w-2 rounded-full bg-[var(--tone-red)]" />
         <span className="h-2 w-2 rounded-full bg-[var(--tone-amber)]" />

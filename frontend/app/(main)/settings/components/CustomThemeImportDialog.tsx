@@ -23,7 +23,7 @@ import { cn } from '@/lib/utils'
 import toast from '@/lib/toast'
 import { ThemePreview } from './ThemePreview'
 
-const MAX_IMPORT_FILE_BYTES = 1024 * 1024
+const MAX_IMPORT_FILE_BYTES = 4 * 1024 * 1024
 
 interface CustomThemeImportDialogProps {
   open: boolean

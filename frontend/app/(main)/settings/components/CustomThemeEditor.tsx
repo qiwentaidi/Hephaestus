@@ -1,8 +1,10 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useTheme } from 'next-themes'
 import {
   ArrowLeft,
+  ImageUp,
   Loader2,
   Maximize2,
   Minus,
@@ -31,15 +33,27 @@ import { createCustomTheme, generateCustomTheme, updateCustomTheme, ThemeApiErro
 import {
   contrastForeground,
   createDefaultThemeDefinition,
+  DEFAULT_THEME_BACKGROUND_INTENSITY,
+  getCurrentThemeDefinition,
   isHexColor,
+  isThemeBackgroundIntensity,
+  isThemeBackgroundPreset,
   isValidRadius,
   normalizeThemeName,
   parseThemeDefinition,
+  prepareThemeBackgroundImage,
+  THEME_BACKGROUND_INTENSITIES,
+  THEME_BACKGROUND_IMAGE_ACCEPT,
+  THEME_BACKGROUND_CUSTOM_PRESET,
+  themeBackgroundImageUrl,
   themeNameKey,
+  ThemeBackgroundUploadError,
   type CustomThemeColors,
   type CustomThemeDefinition,
   type CustomThemeRecord,
   type ThemeBase,
+  type ThemeBackgroundIntensity,
+  type ThemeBackgroundPreset,
 } from '@/lib/theme/custom-theme'
 import { cn } from '@/lib/utils'
 import toast from '@/lib/toast'
@@ -189,12 +203,19 @@ export function CustomThemeEditor({
 }: CustomThemeEditorProps) {
   const { t } = useI18n()
   const copy = t.theme.customThemes.editor
+  const { theme: activeThemeId, resolvedTheme } = useTheme()
   const baseline = useMemo(
-    () =>
-      theme
-        ? { name: theme.name, definition: structuredClone(theme.definition) }
-        : { name: '', definition: createDefaultThemeDefinition('dark') },
-    [theme],
+    () => {
+      if (theme) {
+        return { name: theme.name, definition: structuredClone(theme.definition) }
+      }
+      const current = getCurrentThemeDefinition(activeThemeId || resolvedTheme)
+      return {
+        name: '',
+        definition: current ?? createDefaultThemeDefinition('dark'),
+      }
+    },
+    [theme, activeThemeId, resolvedTheme],
   )
 
   const storedDraft = useMemo(() => {
@@ -221,7 +242,14 @@ export function CustomThemeEditor({
   const [aiGenerating, setAiGenerating] = useState(false)
   const [aiError, setAiError] = useState<string | null>(null)
   const [aiSuccess, setAiSuccess] = useState<string | null>(null)
+  const [backgroundUploading, setBackgroundUploading] = useState(false)
+  const [backgroundError, setBackgroundError] = useState<string | null>(null)
+  const [customBackgroundImage, setCustomBackgroundImage] = useState<string | null>(() => {
+    const background = (storedDraft?.definition ?? baseline.definition).background
+    return background?.preset === THEME_BACKGROUND_CUSTOM_PRESET ? background.image ?? null : null
+  })
   const previewHostRef = useRef<HTMLDivElement | null>(null)
+  const backgroundInputRef = useRef<HTMLInputElement | null>(null)
 
   const dirty =
     normalizeThemeName(name) !== normalizeThemeName(baseline.name) ||
@@ -294,17 +322,63 @@ export function CustomThemeEditor({
   const changeBase = (base: ThemeBase) => {
     setDefinition((previous) => {
       if (previous.base === base) return previous
+      const background = previous.background ? structuredClone(previous.background) : undefined
       if (keepColorsOnBaseChange) {
         return { ...previous, base }
       }
       const next = createDefaultThemeDefinition(base)
       next.radius = previous.radius
+      if (background) next.background = background
       return next
     })
   }
 
   const resetPalette = () => {
-    setDefinition((previous) => createDefaultThemeDefinition(previous.base))
+    setDefinition((previous) => {
+      const next = createDefaultThemeDefinition(previous.base)
+      if (previous.background) next.background = structuredClone(previous.background)
+      return next
+    })
+  }
+
+  const updateBackgroundPreset = (preset: ThemeBackgroundPreset | null) => {
+    setBackgroundError(null)
+    setDefinition((previous) => {
+      if (!preset) {
+        if (!previous.background) return previous
+        const next = { ...previous }
+        delete next.background
+        return next
+      }
+      const intensity = previous.background?.intensity ?? DEFAULT_THEME_BACKGROUND_INTENSITY
+      if (preset === THEME_BACKGROUND_CUSTOM_PRESET) {
+        if (!customBackgroundImage) return previous
+        return {
+          ...previous,
+          background: {
+            preset,
+            intensity,
+            image: customBackgroundImage,
+          },
+        }
+      }
+      if (previous.background?.preset === preset) return previous
+      return {
+        ...previous,
+        background: {
+          preset,
+          intensity,
+        },
+      }
+    })
+  }
+
+  const updateBackgroundIntensity = (intensity: ThemeBackgroundIntensity) => {
+    setDefinition((previous) =>
+      previous.background
+        ? { ...previous, background: { ...previous.background, intensity } }
+        : previous,
+    )
   }
 
   const discardDraft = () => {
@@ -312,6 +386,51 @@ export function CustomThemeEditor({
     setRestoredDraft(false)
     setName(baseline.name)
     setDefinition(structuredClone(baseline.definition))
+    setBackgroundError(null)
+    const background = baseline.definition.background
+    setCustomBackgroundImage(
+      background?.preset === THEME_BACKGROUND_CUSTOM_PRESET ? background.image ?? null : null,
+    )
+  }
+
+  const uploadBackgroundImage = async (file: File) => {
+    setBackgroundUploading(true)
+    setBackgroundError(null)
+    try {
+      const image = await prepareThemeBackgroundImage(file)
+      setCustomBackgroundImage(image)
+      setDefinition((previous) => ({
+        ...previous,
+        background: {
+          preset: THEME_BACKGROUND_CUSTOM_PRESET,
+          intensity: previous.background?.intensity ?? DEFAULT_THEME_BACKGROUND_INTENSITY,
+          image,
+        },
+      }))
+    } catch (error) {
+      if (error instanceof ThemeBackgroundUploadError) {
+        if (error.code === 'unsupported_type') {
+          setBackgroundError(copy.backgroundUploadErrorType)
+        } else if (error.code === 'source_too_large') {
+          setBackgroundError(copy.backgroundUploadErrorSize)
+        } else {
+          setBackgroundError(copy.backgroundUploadErrorFailed)
+        }
+      } else {
+        setBackgroundError(copy.backgroundUploadErrorFailed)
+      }
+    } finally {
+      setBackgroundUploading(false)
+    }
+  }
+
+  const chooseCustomBackground = () => {
+    setBackgroundError(null)
+    if (customBackgroundImage) {
+      updateBackgroundPreset(THEME_BACKGROUND_CUSTOM_PRESET)
+    } else {
+      backgroundInputRef.current?.click()
+    }
   }
 
   const requestBack = () => {
@@ -340,7 +459,12 @@ export function CustomThemeEditor({
     setAiSuccess(null)
     try {
       const result = await generateCustomTheme(prompt, definition.base)
-      setDefinition(result.definition)
+      setDefinition({
+        ...result.definition,
+        ...(!result.definition.background && definition.background
+          ? { background: structuredClone(definition.background) }
+          : {}),
+      })
       if (!normalizeThemeName(name)) {
         setName(uniqueThemeName(result.name || copy.ai.nameFallback, existingKeys))
       }
@@ -394,6 +518,14 @@ export function CustomThemeEditor({
       if (token === '--radius' || !isHexColor(value)) {
         return `${copy.invalidColor} (${token})`
       }
+    }
+    if (
+      definition.background &&
+      (!isThemeBackgroundPreset(definition.background.preset) ||
+        !isThemeBackgroundIntensity(definition.background.intensity) ||
+        !themeBackgroundImageUrl(definition.base, definition.background))
+    ) {
+      return copy.invalidBackground
     }
     return null
   }
@@ -477,6 +609,8 @@ export function CustomThemeEditor({
 
   const radiusRem = radiusToRem(definition.radius)
   const radiusSliderValue = Math.min(1.5, Math.max(0, radiusRem))
+  const mountainPreviewUrl =
+    themeBackgroundImageUrl(definition.base, { preset: 'qinglan-mountain' }) ?? ''
 
   return (
     <>
@@ -668,6 +802,171 @@ export function CustomThemeEditor({
                   </div>
                 </div>
                 <div className="space-y-3">{renderColorFields(CORE_COLOR_KEYS)}</div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>{copy.background}</Label>
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={!definition.background}
+                    onClick={() => updateBackgroundPreset(null)}
+                    className={cn(
+                      'overflow-hidden rounded-lg border text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      !definition.background
+                        ? 'border-primary/50 bg-primary/5 text-foreground'
+                        : 'border-border bg-background text-muted-foreground hover:border-primary/40',
+                    )}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="block h-16 w-full"
+                      style={{
+                        background: `linear-gradient(135deg, ${definition.colors.background} 0 52%, ${definition.colors.card} 52% 100%)`,
+                      }}
+                    />
+                    <span className="block px-2.5 py-2 text-xs font-medium">
+                      {copy.backgroundNone}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={definition.background?.preset === 'qinglan-mountain'}
+                    onClick={() => updateBackgroundPreset('qinglan-mountain')}
+                    className={cn(
+                      'overflow-hidden rounded-lg border text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      definition.background?.preset === 'qinglan-mountain'
+                        ? 'border-primary/50 bg-primary/5 text-foreground'
+                        : 'border-border bg-background text-muted-foreground hover:border-primary/40',
+                    )}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="block h-16 w-full bg-cover bg-right-bottom bg-no-repeat"
+                      style={{
+                        backgroundColor: definition.colors.background,
+                        backgroundImage: `url("${mountainPreviewUrl}")`,
+                      }}
+                    />
+                    <span className="block px-2.5 py-2 text-xs font-medium">
+                      {copy.backgroundMountain}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={definition.background?.preset === THEME_BACKGROUND_CUSTOM_PRESET}
+                    aria-label={
+                      customBackgroundImage ? copy.backgroundCustom : copy.backgroundUpload
+                    }
+                    onClick={chooseCustomBackground}
+                    disabled={backgroundUploading}
+                    title={
+                      definition.background?.preset === THEME_BACKGROUND_CUSTOM_PRESET
+                        ? copy.backgroundReplace
+                        : customBackgroundImage
+                          ? copy.backgroundCustom
+                          : copy.backgroundUpload
+                    }
+                    className={cn(
+                      'overflow-hidden rounded-lg border text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait disabled:opacity-70',
+                      definition.background?.preset === THEME_BACKGROUND_CUSTOM_PRESET
+                        ? 'border-primary/50 bg-primary/5 text-foreground'
+                        : 'border-border bg-background text-muted-foreground hover:border-primary/40',
+                    )}
+                  >
+                    {customBackgroundImage ? (
+                      <span
+                        aria-hidden="true"
+                        className="block h-16 w-full bg-cover bg-center"
+                        style={{ backgroundImage: `url("${customBackgroundImage}")` }}
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="flex h-16 w-full items-center justify-center bg-muted/30 text-muted-foreground"
+                      >
+                        {backgroundUploading ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <ImageUp className="h-4 w-4" />
+                        )}
+                      </span>
+                    )}
+                    <span className="block px-2.5 py-2 text-xs font-medium">
+                      {backgroundUploading ? copy.backgroundUploading : copy.backgroundCustom}
+                    </span>
+                  </button>
+                </div>
+                <input
+                  ref={backgroundInputRef}
+                  type="file"
+                  accept={THEME_BACKGROUND_IMAGE_ACCEPT}
+                  aria-label={copy.backgroundUpload}
+                  className="sr-only"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0]
+                    event.target.value = ''
+                    if (file) void uploadBackgroundImage(file)
+                  }}
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] leading-5 text-muted-foreground">
+                  <span>{copy.backgroundUploadHint}</span>
+                  {definition.background?.preset === THEME_BACKGROUND_CUSTOM_PRESET && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 shrink-0 px-2 text-[11px]"
+                      disabled={backgroundUploading}
+                      onClick={() => backgroundInputRef.current?.click()}
+                    >
+                      <ImageUp className="h-3.5 w-3.5" />
+                      {copy.backgroundReplace}
+                    </Button>
+                  )}
+                </div>
+                {backgroundError && (
+                  <p role="alert" className="text-[11px] text-destructive">
+                    {backgroundError}
+                  </p>
+                )}
+                {definition.background && (
+                  <div className="space-y-2 pt-1">
+                    <Label className="text-xs text-muted-foreground">
+                      {copy.backgroundIntensity}
+                    </Label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {THEME_BACKGROUND_INTENSITIES.map((intensity) => {
+                        const active = definition.background?.intensity === intensity
+                        return (
+                          <button
+                            key={intensity}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => updateBackgroundIntensity(intensity)}
+                            className={cn(
+                              'rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                              active
+                                ? 'border-primary/50 bg-primary/5 text-foreground'
+                                : 'border-border bg-background text-muted-foreground hover:border-primary/40',
+                            )}
+                          >
+                            <span className="block text-xs font-medium">
+                              {intensity === 'quiet'
+                                ? copy.backgroundQuiet
+                                : copy.backgroundHero}
+                            </span>
+                            <span className="mt-0.5 block text-[10px] text-muted-foreground">
+                              {intensity === 'quiet'
+                                ? copy.backgroundQuietHint
+                                : copy.backgroundHeroHint}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="space-y-3">

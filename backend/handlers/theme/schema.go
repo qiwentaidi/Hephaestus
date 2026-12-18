@@ -2,11 +2,15 @@
 package theme
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"golang.org/x/image/webp"
 )
 
 const (
@@ -15,11 +19,15 @@ const (
 	// MaxNameRunes 限制主题名称长度。
 	MaxNameRunes = 60
 	// MaxDefinitionBytes 限制单条主题定义大小。
-	MaxDefinitionBytes = 32 * 1024
+	MaxDefinitionBytes = 640 * 1024
 	// MaxImportThemes 限制一次导入的主题数量。
 	MaxImportThemes = 50
 	// MaxRequestBodyBytes 限制请求体大小。
-	MaxRequestBodyBytes = 512 * 1024
+	MaxRequestBodyBytes = 4 * 1024 * 1024
+	// MaxBackgroundDataURLLength 限制自定义背景的 data URL 长度。
+	MaxBackgroundDataURLLength = 480_000
+	// MaxBackgroundImageDimension 限制自定义背景图片的宽高，避免解压后内存过大。
+	MaxBackgroundImageDimension = 8192
 )
 
 // Definition 是自定义主题的完整定义。
@@ -30,7 +38,16 @@ type Definition struct {
 	Radius        string `json:"radius"`
 	Colors        Colors `json:"colors"`
 	// Overrides 允许按 CSS 变量名覆盖派生颜色；值为十六进制颜色。
-	Overrides map[string]string `json:"overrides,omitempty"`
+	Overrides  map[string]string `json:"overrides,omitempty"`
+	Background *Background       `json:"background,omitempty"`
+}
+
+// Background 是主题可选的装饰背景。亮暗资源由 base 自动选择。
+type Background struct {
+	Preset    string `json:"preset"`
+	Intensity string `json:"intensity"`
+	// Image 仅在 preset 为 custom 时使用，是一张压缩后的 WebP data URL。
+	Image string `json:"image,omitempty"`
 }
 
 // Colors 是用户可以编辑的核心颜色集合。
@@ -161,6 +178,41 @@ func NormalizeDefinition(def Definition) (Definition, error) {
 			normalized[token] = color
 		}
 		def.Overrides = normalized
+	}
+
+	if def.Background != nil {
+		preset := strings.ToLower(strings.TrimSpace(def.Background.Preset))
+		intensity := strings.ToLower(strings.TrimSpace(def.Background.Intensity))
+		if intensity != "quiet" && intensity != "hero" {
+			return def, fmt.Errorf("背景显影强度必须是 quiet 或 hero")
+		}
+		switch preset {
+		case "qinglan-mountain":
+			def.Background = &Background{Preset: preset, Intensity: intensity}
+		case "custom":
+			image := strings.TrimSpace(def.Background.Image)
+			if len(image) > MaxBackgroundDataURLLength {
+				return def, fmt.Errorf("背景图片不能超过 %d 字节的 data URL", MaxBackgroundDataURLLength)
+			}
+			payload, ok := strings.CutPrefix(image, "data:image/webp;base64,")
+			if !ok {
+				return def, fmt.Errorf("背景图片必须是 WebP data URL")
+			}
+			decoded, err := base64.StdEncoding.DecodeString(payload)
+			if err != nil || len(decoded) == 0 {
+				return def, fmt.Errorf("背景图片的 data URL 无效")
+			}
+			config, err := webp.DecodeConfig(bytes.NewReader(decoded))
+			if err != nil || config.Width < 1 || config.Height < 1 {
+				return def, fmt.Errorf("背景图片不是有效的 WebP")
+			}
+			if config.Width > MaxBackgroundImageDimension || config.Height > MaxBackgroundImageDimension {
+				return def, fmt.Errorf("背景图片尺寸不能超过 %d 像素", MaxBackgroundImageDimension)
+			}
+			def.Background = &Background{Preset: preset, Intensity: intensity, Image: image}
+		default:
+			return def, fmt.Errorf("不支持的背景图案: %s", def.Background.Preset)
+		}
 	}
 
 	return def, nil

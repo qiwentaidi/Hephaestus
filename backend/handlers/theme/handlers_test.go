@@ -92,6 +92,31 @@ func TestCreateThemeRejectsDuplicateNames(t *testing.T) {
 	}
 }
 
+func TestCreateThemePersistsCustomBackground(t *testing.T) {
+	db := setupThemeTestDB(t)
+	definition := validDefinition()
+	definition.Background = &Background{
+		Preset:    "custom",
+		Intensity: "quiet",
+		Image:     "data:image/webp;base64,UklGRjAAAABXRUJQVlA4ICQAAABQAQCdASoCAAIAAUAmJQBOgCgAAP76id+R2EN2HLri5shvAAA=",
+	}
+	recorder := runThemeHandler(t, CreateCustomThemeHandler, http.MethodPost, "/api/v1/themes",
+		marshalThemeBody(t, writeRequest{Name: "青岚", Definition: definition}), nil)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("create theme returned %d: %s", recorder.Code, recorder.Body.String())
+	}
+
+	var record database.CustomTheme
+	if err := db.First(&record).Error; err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(record.Definition, `"preset":"custom"`) ||
+		!strings.Contains(record.Definition, "data:image/webp;base64,") ||
+		!strings.Contains(record.Definition, `"intensity":"quiet"`) {
+		t.Fatalf("custom background not persisted: %s", record.Definition)
+	}
+}
+
 func TestUpdateAndDeleteTheme(t *testing.T) {
 	db := setupThemeTestDB(t)
 	created := createTheme(t, "Ocean")

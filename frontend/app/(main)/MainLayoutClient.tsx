@@ -1247,6 +1247,7 @@ export default function MainLayout({
 			</Sheet> : <div className="hidden min-h-0 shrink-0 md:block">{navigation}</div>}
 
 		<main
+			data-hephaestus-main
 			className={cn(
 				"min-h-0 min-w-0 flex-1 flex flex-col overflow-hidden",
 				!inSettings && !narrowViewport && sidebarVariant === "inset" && "rounded-xl border border-border bg-card shadow-sm",
@@ -1311,7 +1312,7 @@ export default function MainLayout({
 						</Tabs>
 					</div>
 				)}
-				<div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+				<div data-theme-page-content className="min-h-0 min-w-0 flex-1 overflow-y-auto">
 					<SettingsBackContext.Provider value={inSettings ? () => navigateTo(lastWorkRoute.current) : null}>
 						{children}
 					</SettingsBackContext.Provider>

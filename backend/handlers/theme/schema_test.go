@@ -64,6 +64,12 @@ func TestNormalizeDefinition(t *testing.T) {
 		{"css injection", func(d *Definition) { d.Colors.Primary = "#fff; background:url(x)" }},
 		{"bad radius", func(d *Definition) { d.Radius = "calc(1rem)" }},
 		{"bad version", func(d *Definition) { d.SchemaVersion = 2 }},
+		{"bad background preset", func(d *Definition) {
+			d.Background = &Background{Preset: "unknown", Intensity: "quiet"}
+		}},
+		{"bad background intensity", func(d *Definition) {
+			d.Background = &Background{Preset: "qinglan-mountain", Intensity: "loud"}
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -73,6 +79,59 @@ func TestNormalizeDefinition(t *testing.T) {
 				t.Fatal("expected invalid definition to be rejected")
 			}
 		})
+	}
+}
+
+func TestNormalizeDefinitionBackground(t *testing.T) {
+	def := validDefinition()
+	def.Background = &Background{Preset: " QingLan-Mountain ", Intensity: " Quiet "}
+	normalized, err := NormalizeDefinition(def)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if normalized.Background == nil ||
+		normalized.Background.Preset != "qinglan-mountain" ||
+		normalized.Background.Intensity != "quiet" {
+		t.Fatalf("unexpected background: %+v", normalized.Background)
+	}
+
+	raw, err := EncodeDefinition(normalized)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := DecodeDefinition(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(decoded.Background, normalized.Background) {
+		t.Fatalf("background round trip mismatch: %+v != %+v", decoded.Background, normalized.Background)
+	}
+}
+
+func TestNormalizeDefinitionCustomBackground(t *testing.T) {
+	const webpDataURL = "data:image/webp;base64,UklGRjAAAABXRUJQVlA4ICQAAABQAQCdASoCAAIAAUAmJQBOgCgAAP76id+R2EN2HLri5shvAAA="
+	def := validDefinition()
+	def.Background = &Background{Preset: "custom", Intensity: "hero", Image: webpDataURL}
+	normalized, err := NormalizeDefinition(def)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if normalized.Background == nil || normalized.Background.Image != webpDataURL {
+		t.Fatalf("unexpected custom background: %+v", normalized.Background)
+	}
+
+	for _, image := range []string{
+		"",
+		"data:image/png;base64,AAAA",
+		"https://example.com/bg.webp",
+		"data:image/webp;base64,AAAA",
+		"data:image/webp;base64," + strings.Repeat("A", MaxBackgroundDataURLLength),
+	} {
+		invalid := validDefinition()
+		invalid.Background = &Background{Preset: "custom", Intensity: "hero", Image: image}
+		if _, err := NormalizeDefinition(invalid); err == nil {
+			t.Fatalf("expected custom background %q to be rejected", image[:min(len(image), 40)])
+		}
 	}
 }
 

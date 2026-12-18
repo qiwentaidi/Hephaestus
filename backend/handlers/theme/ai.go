@@ -114,6 +114,7 @@ JSON 结构必须严格为：
     "schemaVersion": 1,
     "base": "dark 或 light",
     "radius": "0.5rem",
+    "background": { "preset": "qinglan-mountain", "intensity": "hero" },
     "colors": {
       "background": "#RRGGBB",
       "foreground": "#RRGGBB",
@@ -157,6 +158,7 @@ JSON 结构必须严格为：
 - 正文与背景、主色与主色文字必须有足够对比度。
 - 基调由描述决定；没有明确说明时选择 dark。
 - radius 只能使用 rem 或 px，范围 0 到 1.5rem。
+- background 是可选的。只有描述明确要求远山、山水或山影背景时才添加：preset 只能是 qinglan-mountain，intensity 只能是 quiet 或 hero；否则省略整个 background 字段。
 - 不要输出 JSON 之外的任何字符。`
 
 	userPrompt := "风格描述：" + prompt

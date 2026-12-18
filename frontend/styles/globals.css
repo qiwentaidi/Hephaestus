@@ -3051,3 +3051,33 @@ html.heph-desktop .heph-poc-checking-overlay {
   background-color: rgb(249 115 22 / 0.92);
   color: #1f1300;
 }
+
+/* Custom-theme backdrops are decorative and paint behind the app's main pane.
+   The page-level solid wash is cleared so the illustration can show through;
+   cards stay almost opaque, keeping dense data readable over the landscape. */
+html.custom[data-theme-background] main[data-hephaestus-main] {
+  position: relative;
+  isolation: isolate;
+}
+
+html.custom[data-theme-background] main[data-hephaestus-main]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background-image: var(--theme-background-image, none);
+  background-position: right bottom;
+  background-repeat: no-repeat;
+  background-size: cover;
+  opacity: var(--theme-background-opacity, 1);
+}
+
+html.custom[data-theme-background] [data-theme-page-content] > * {
+  background-color: transparent !important;
+}
+
+html.custom[data-theme-background] main[data-hephaestus-main] .bg-card {
+  background-color: color-mix(in srgb, var(--card) 86%, transparent) !important;
+}
