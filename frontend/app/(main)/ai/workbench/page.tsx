@@ -13,7 +13,7 @@ import Image from 'next/image'
 import { Suspense, memo, type ChangeEvent, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { renderMarkdownHTML } from '@/lib/markdown'
-import { AlertTriangle, ArrowUp, ArrowUpRight, BrainCircuit, Check, ChevronDown, ChevronRight, CirclePause, Clock3, Copy, FileText, Folder, FolderOpen, GitBranch, Goal, Images, ListTodo, Loader2, MessageSquare, MessageSquarePlus, MessageSquareQuote, Monitor, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, RefreshCw, RotateCw, Search, SendHorizontal, ShieldBan, ShieldCheck, Sparkles, Square, SquareTerminal, Text, Trash2, UserRoundCog, Wrench, X, XCircle } from 'lucide-react'
+import { AlertTriangle, ArrowUp, ArrowUpRight, BrainCircuit, Check, ChevronDown, ChevronRight, CirclePause, Clock3, Copy, FileText, Folder, FolderOpen, GitBranch, Goal, Images, ListTodo, Loader2, MessageSquare, MessageSquarePlus, MessageSquareQuote, Monitor, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, RefreshCw, RotateCw, Search, SendHorizontal, ShieldBan, ShieldCheck, Square, SquareTerminal, Text, Trash2, UserRoundCog, Wrench, X, XCircle } from 'lucide-react'
 import toast from '@/lib/toast'
 import { copyToClipboard } from '@/lib/clipboard'
 import { getAIConfig, saveAIConfig } from '@/lib/api/ai-config'
@@ -1118,12 +1118,6 @@ const ConversationTurn = memo(function ConversationTurn({ turn, sessionId, goalR
   return <div id={turnElementId(turn.id)} data-ai-turn-id={turn.id} className="scroll-mt-8 space-y-6"><div className="space-y-2" data-slot="user-message-with-references">{references.length ? <div className="ml-auto max-w-[92%]" data-slot="sent-asset-references"><AssetReferenceChips references={references} align="end" /></div> : null}{userContent ? editing ? <div className="ml-auto w-full max-w-[92%] space-y-2"><Textarea value={editedContent} onChange={(event) => onEditChange(event.target.value)} aria-label={l.editMessage} autoFocus className="min-h-24 rounded-2xl border-primary/30 bg-primary/5 text-sm leading-7" /><div className="flex justify-end gap-2"><Button type="button" size="sm" variant="ghost" onClick={onEditCancel}>{l.cancel}</Button><Button type="button" size="sm" onClick={onEditSubmit} disabled={!editedContent.trim() || allowActive}><SendHorizontal className="mr-1.5 h-3.5 w-3.5" />{l.send}</Button></div></div> : <UserMessage content={userContent} createdAt={userCreatedAt} onEdit={editable ? () => onEditStart(turn) : undefined} onQuote={() => onQuote({ content: userContent, role: 'user' })} /> : null}{imageCount > 0 && sessionId && turn.userMessage?.id ? <div className="ml-auto max-w-[92%]"><MessageImages sessionId={sessionId} messageId={turn.userMessage.id} count={imageCount} /></div> : null}</div>{run || presentation.completed ? <ThinkingDisclosure totalTokens={turn.totalTokens} run={run} activities={activities} fallbackLabel={fallbackLabel} completedGoal={presentation.completed ? goal : null} stageMessages={presentation.details} onQuote={onQuote} /> : null}{presentation.conclusions.map((message, index) => <AssistantMessage key={message.id} content={message.content} createdAt={message.createdAt} onQuote={() => onQuote({ content: message.content, role: 'assistant' })} reportAttachment={index === presentation.conclusions.length - 1 ? reportAttachment : undefined} onDownloadReport={index === presentation.conclusions.length - 1 ? onDownloadReport : undefined} />)}</div>
 })
 
-function EmptyConversation({ bottomInset }: { bottomInset: number }) {
-  const { t } = useI18n()
-  const l = t.aiWorkbench
-  return <div className="flex h-full items-center justify-center overflow-y-auto px-5 py-4 md:px-6" style={{ paddingBottom: bottomInset + 32, overflowAnchor: 'none' }}><div className="my-auto max-w-lg text-center"><div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-primary/30 bg-primary/10 text-primary shadow-sm"><Sparkles className="h-5 w-5" /></div><h2 data-theme-display-title className="mt-3 text-lg md:mt-5 md:text-xl font-semibold tracking-tight text-foreground">{l.emptyTitle}</h2><p className="mt-2 text-sm leading-6 text-muted-foreground">{l.emptyDescription}</p></div></div>
-}
-
 const bottomAnchorThreshold = 96
 // 导轨跳转落点：轮次顶部（用户消息气泡 / 无气泡时的轮次顶部）与顶部信息栏留出的空隙。
 const turnNavigationTopGap = 10
@@ -1537,7 +1531,7 @@ const ConversationStream = memo(function ConversationStream({ session, liveAssis
       if (secondFrame !== null) window.cancelAnimationFrame(secondFrame)
     }
   }, [revealTurnSignal, scrollToBottom])
-  if (!session) return <EmptyConversation bottomInset={bottomInset} />
+  if (!session) return null
   // An active conversation with no turns is still being prepared; keep an
   // explicit, animated status instead of a bare sentence that looks final.
   const legacyReadOnly = Boolean(session.task.planRunId && !isOrchestrationRunId(session.task.planRunId))
