@@ -167,13 +167,8 @@ export function ExecutionEnvironmentTab() {
   ]
 
   return (
-    <div className="space-y-7">
-      <section className="space-y-4 border-b border-border/70 pb-7">
-        <div className="space-y-1">
-          <h2 className="text-lg font-semibold">{i18n.title}</h2>
-          <p className="text-sm leading-relaxed text-muted-foreground">{i18n.description}</p>
-        </div>
-
+    <div className="space-y-6">
+      <section className="space-y-4 border-b border-border/70 pb-6">
         <div className="space-y-2">
           <Label>{i18n.modeLabel}</Label>
           <div role="radiogroup" aria-label={i18n.modeLabel} className="grid gap-3 md:grid-cols-3">
@@ -252,7 +247,7 @@ export function ExecutionEnvironmentTab() {
       </section>
 
       {mode !== 'local' && (
-        <section className="space-y-4 border-b border-border/70 pb-7">
+        <section className="space-y-4 border-b border-border/70 pb-6">
           <div className="space-y-1">
             <h3 className="text-sm font-medium">{i18n.connectionTitle}</h3>
             <p className="text-xs leading-relaxed text-muted-foreground">{i18n.connectionDescription}</p>

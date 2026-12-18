@@ -162,12 +162,7 @@ export function DataCleanupTab() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-5">
-      <header className="space-y-1">
-        <h2 className="text-lg font-semibold tracking-tight text-foreground">{copy.title}</h2>
-        <p className="max-w-2xl text-sm leading-6 text-muted-foreground">{copy.description}</p>
-      </header>
-
+    <div className="space-y-6">
       <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-3 text-xs leading-5 text-amber-700 dark:text-amber-300">
         <AlertTriangle className="mt-0.5 size-4 shrink-0" />
         <p>

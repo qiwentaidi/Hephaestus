@@ -236,12 +236,7 @@ export function ConfigMigrationTab() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-6">
-      <header className="space-y-1">
-        <h2 className="text-lg font-semibold tracking-tight text-foreground">{t.configMigration.title}</h2>
-        <p className="max-w-2xl text-sm leading-6 text-muted-foreground">{t.configMigration.description}</p>
-      </header>
-
+    <div className="space-y-6">
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">

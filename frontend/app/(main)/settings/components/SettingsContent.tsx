@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter, usePathname } from 'next/navigation'
-import { useContext, useCallback, useEffect, useState } from 'react'
+import { type ReactNode, useContext, useCallback, useEffect, useState } from 'react'
 import { Select, SelectContent, SelectGroup, SelectLabel, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ArrowLeft, Server, PlugZap, ScrollText, Settings, Key, BookOpen, Bell, Palette, FileText, Languages, RefreshCw, Bot, ArrowLeftRight, Trash2, Shield } from 'lucide-react'
@@ -29,6 +29,23 @@ const McpTab = dynamic(() => import('../../platform/mcp/page'))
 
 const SETTINGS_TAB_VALUES = ['scan', 'space', 'ai', 'mcp', 'execution', 'notification', 'dict', 'appearance', 'template', 'migration', 'language', 'logs', 'update', 'cleanup']
 const LEGACY_SETTINGS_TAB_ALIASES: Record<string, string> = { dingtalk: 'notification' }
+
+function CenteredSettingsTab({ value, title, description, children }: {
+  value: string
+  title: string
+  description?: string
+  children: ReactNode
+}) {
+  return (
+    <TabsContent value={value} className="scan-panel-enter mx-auto w-full max-w-[960px] space-y-6">
+      <header className="space-y-1">
+        <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
+        {description && <p className="text-sm leading-6 text-muted-foreground">{description}</p>}
+      </header>
+      {children}
+    </TabsContent>
+  )
+}
 
 export function SettingsContent() {
   const { t } = useI18n()
@@ -157,9 +174,9 @@ export function SettingsContent() {
           </TabsContent>
 
           {/* 执行环境 */}
-          <TabsContent value="execution" className="m-0 scan-panel-enter">
+          <CenteredSettingsTab value="execution" title={t.executionEnvironment.title} description={t.executionEnvironment.description}>
             <ExecutionEnvironmentTab />
-          </TabsContent>
+          </CenteredSettingsTab>
 
           {/* 字典管理 */}
           <TabsContent value="dict" className="m-0 scan-panel-enter xl:h-full">
@@ -167,14 +184,14 @@ export function SettingsContent() {
           </TabsContent>
 
           {/* 通知配置 */}
-          <TabsContent value="notification" className="m-0 scan-panel-enter">
+          <CenteredSettingsTab value="notification" title={t.settings.tabs.notification}>
             <NotificationTab />
-          </TabsContent>
+          </CenteredSettingsTab>
 
           {/* 主题设置 */}
-          <TabsContent value="appearance" className="m-0 scan-panel-enter">
+          <CenteredSettingsTab value="appearance" title={t.theme.title} description={t.theme.description}>
             <ThemeTab />
-          </TabsContent>
+          </CenteredSettingsTab>
 
           {/* 扫描模板管理 */}
           <TabsContent value="template" className="m-0 scan-panel-enter">
@@ -182,24 +199,24 @@ export function SettingsContent() {
           </TabsContent>
 
           {/* 配置迁移 */}
-          <TabsContent value="migration" className="m-0 scan-panel-enter">
+          <CenteredSettingsTab value="migration" title={t.configMigration.title} description={t.configMigration.description}>
             <ConfigMigrationTab />
-          </TabsContent>
+          </CenteredSettingsTab>
 
           {/* 语言设置 */}
-          <TabsContent value="language" className="m-0 scan-panel-enter">
+          <CenteredSettingsTab value="language" title={t.language.title} description={t.language.description}>
             <LanguageTab />
-          </TabsContent>
+          </CenteredSettingsTab>
 
           {/* 系统更新 */}
-          <TabsContent value="update" className="m-0 scan-panel-enter">
+          <CenteredSettingsTab value="update" title={t.settings.tabs.update}>
             <SystemUpdateTab />
-          </TabsContent>
+          </CenteredSettingsTab>
 
           {/* 数据清理 */}
-          <TabsContent value="cleanup" className="m-0 scan-panel-enter">
+          <CenteredSettingsTab value="cleanup" title={t.dataCleanup.title} description={t.dataCleanup.description}>
             <DataCleanupTab />
-          </TabsContent>
+          </CenteredSettingsTab>
       </section>
     </Tabs>
   )

@@ -1097,9 +1097,8 @@ export function SystemUpdateTab() {
   )
 
   return (
-    <div className="mx-auto w-full max-w-[1000px] pb-8">
+    <div className="space-y-6 pb-8">
       <section>
-        <h2 className="mb-4 text-xl font-semibold">{t.settings.tabs.update}</h2>
         <div className="divide-y divide-border/70 border-y border-border/70">
           <UpdateRow
             id="client"
@@ -1233,8 +1232,8 @@ export function SystemUpdateTab() {
         </div>
       </section>
 
-      <section className="mt-10">
-        <h2 className="mb-3 text-lg font-semibold">{i18n.historyTitle}</h2>
+      <section>
+        <h3 className="mb-3 text-lg font-semibold">{i18n.historyTitle}</h3>
         {displayedHistory.length === 0 && (
           <p className="py-4 text-sm text-muted-foreground">{i18n.noHistoryContent}</p>
         )}

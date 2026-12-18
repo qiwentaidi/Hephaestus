@@ -281,11 +281,7 @@ export function ThemeTab() {
 
   if (!mounted) {
     return (
-      <div className="space-y-5">
-        <div>
-          <h3 className="text-lg font-semibold mb-2">{t.theme.title}</h3>
-          <p className="text-sm text-muted-foreground">{t.theme.description}</p>
-        </div>
+      <div className="space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {themes.map((themeItem) => (
             <Card key={themeItem.id} className="p-3">
@@ -298,7 +294,7 @@ export function ThemeTab() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <Card data-appearance-section="layout-tabs" className="p-4 border-border/80 bg-card/70">
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-2">
