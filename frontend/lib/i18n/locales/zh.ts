@@ -2123,7 +2123,7 @@ export const zh = {
       shadcnDark: "Shadcn 深色",
       paperInk: "纸墨",
       qinglanLight: "青岚 · 宣纸",
-      qinglanDark: "青岚 · 松烟",
+      qinglanDark: "青岚 · 深幽",
       graphite: "石墨",
       glass: "玻璃",
     },

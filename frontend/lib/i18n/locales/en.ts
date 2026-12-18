@@ -2158,7 +2158,7 @@ export const en: Locale = {
       shadcnDark: "Shadcn Dark",
       paperInk: "Paper Ink",
       qinglanLight: "Qinglan · Rice Paper",
-      qinglanDark: "Qinglan · Pine Soot",
+      qinglanDark: "Qinglan · Deep Stillness",
       graphite: "Graphite",
       glass: "Glass",
     },

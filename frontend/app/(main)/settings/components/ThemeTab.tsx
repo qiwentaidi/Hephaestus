@@ -111,6 +111,15 @@ const themes = [
     accent: 'bg-[#355070]',
   },
   {
+    id: 'qinglan-dark',
+    nameKey: 'qinglanDark' as const,
+    icon: Palette,
+    bg: 'bg-[#081217] border border-[#263b40]',
+    skeleton: 'bg-[#294347]',
+    accent: 'bg-[#78b3aa]',
+    previewImage: '/theme-backgrounds/qinglan-mountain-dark.svg',
+  },
+  {
     id: 'qinglan-light',
     nameKey: 'qinglanLight' as const,
     icon: Palette,
@@ -118,15 +127,6 @@ const themes = [
     skeleton: 'bg-[#d5c9b7]',
     accent: 'bg-[#2f6b63]',
     previewImage: '/theme-backgrounds/qinglan-mountain-light.svg',
-  },
-  {
-    id: 'qinglan-dark',
-    nameKey: 'qinglanDark' as const,
-    icon: Palette,
-    bg: 'bg-[#111713] border border-[#303c34]',
-    skeleton: 'bg-[#35443c]',
-    accent: 'bg-[#8abeb0]',
-    previewImage: '/theme-backgrounds/qinglan-mountain-dark.svg',
   },
   {
     id: 'graphite',
