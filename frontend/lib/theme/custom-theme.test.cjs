@@ -191,7 +191,6 @@ test('maps built-in themes to their base mode', () => {
   assert.equal(theme.getAppThemeBase('graphite'), 'dark')
   assert.equal(theme.getAppThemeBase('paper-ink'), 'light')
   assert.equal(theme.getAppThemeBase('glass'), 'light')
-  assert.equal(theme.getAppThemeBase('qinglan-light'), 'light')
   assert.equal(theme.getAppThemeBase('qinglan-dark'), 'dark')
   assert.equal(theme.getAppThemeBase('unknown'), 'light')
 })

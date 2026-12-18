@@ -13,6 +13,8 @@ function LegacyThemeMigration() {
   useEffect(() => {
     if (theme === 'cobalt') {
       setTheme('dark')
+    } else if (theme === 'qinglan-light') {
+      setTheme('paper-ink')
     }
   }, [theme, setTheme])
 

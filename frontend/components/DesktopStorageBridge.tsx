@@ -32,7 +32,6 @@ const APP_THEMES = new Set([
   'paper-ink',
   'graphite',
   'glass',
-  'qinglan-light',
   'qinglan-dark',
   'custom',
 ])
@@ -99,7 +98,12 @@ export function DesktopStorageBridge() {
       }
 
       for (const key of DESKTOP_STORAGE_KEYS) {
-        const value = key === 'theme' && items[key] === 'cobalt' ? 'dark' : items[key]
+        const value =
+          key === 'theme' && items[key] === 'cobalt'
+            ? 'dark'
+            : key === 'theme' && items[key] === 'qinglan-light'
+              ? 'paper-ink'
+              : items[key]
         if (typeof value !== 'string' || value === '') {
           continue
         }
@@ -110,8 +114,14 @@ export function DesktopStorageBridge() {
         window.dispatchEvent(new StorageEvent('storage', { key, newValue: value }))
       }
 
-      if (items.theme === 'cobalt') {
-        void persistDesktopConfigItems({ theme: 'dark' })
+      const migratedTheme =
+        items.theme === 'cobalt'
+          ? 'dark'
+          : items.theme === 'qinglan-light'
+            ? 'paper-ink'
+            : null
+      if (migratedTheme) {
+        void persistDesktopConfigItems({ theme: migratedTheme })
       }
 
       applyCachedCustomTheme()

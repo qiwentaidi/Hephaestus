@@ -180,9 +180,7 @@ html.shadcn-light .app-brand-mark-image,
 html.paper-ink .app-brand-mark-image,
 .paper-ink .app-brand-mark-image,
 html.glass .app-brand-mark-image,
-.glass .app-brand-mark-image,
-html.qinglan-light .app-brand-mark-image,
-.qinglan-light .app-brand-mark-image {
+.glass .app-brand-mark-image {
   filter: brightness(0.72) contrast(1.22) saturate(1.08);
 }
 
@@ -575,93 +573,6 @@ html.paper-ink, .paper-ink {
   --tone-slate-border: #d9d0c4;
   --tone-slate-icon-bg: rgb(94 102 115 / 0.1);
   --tone-slate-icon-border: transparent;
-}
-
-/* 青岚 · 宣纸：宋式留白、暖纸底色与青瓷交互色。 */
-html.qinglan-light, .qinglan-light {
-  --background: #f1ecdf;
-  --foreground: #273028;
-  --card: #fbf7ee;
-  --card-foreground: #273028;
-  --popover: #fbf7ee;
-  --popover-foreground: #273028;
-  --primary: #2f6b63;
-  --primary-foreground: #fff9ee;
-  --secondary: #e8dfd0;
-  --secondary-foreground: #273028;
-  --muted: #eee6d8;
-  --muted-foreground: #5e6356;
-  --accent: #e5dbca;
-  --accent-foreground: #273028;
-  --destructive: #9f3e30;
-  --destructive-foreground: #fff9ee;
-  --border: #d5c9b7;
-  --input: #d5c9b7;
-  --input-panel-bg: #fbf7ee;
-  --input-panel-bg-hover: #f3ecdf;
-  --input-panel-border: #d5c9b7;
-  --input-panel-action-bg: rgb(39 48 40 / 0.045);
-  --input-panel-action-bg-hover: rgb(39 48 40 / 0.075);
-  --input-panel-action-border: rgb(39 48 40 / 0.06);
-  --ring: #2f6b63;
-  --radius: 0.625rem;
-  --chart-1: #2f6b63;
-  --chart-2: #3b6c84;
-  --chart-3: #7e6023;
-  --chart-4: #6c5779;
-  --chart-5: #9f3e30;
-  --sidebar: #e9e0cf;
-  --sidebar-foreground: #2c352f;
-  --sidebar-primary: #2f6b63;
-  --sidebar-primary-foreground: #fff9ee;
-  --sidebar-accent: #dfd5c3;
-  --sidebar-accent-foreground: #2c352f;
-  --sidebar-border: #d5c9b7;
-  --sidebar-ring: #2f6b63;
-  --sidebar-hover: #e1d6c4;
-  --success: #3c6c4e;
-  --success-foreground: #fff9ee;
-  --info: #3b6c84;
-  --info-foreground: #fff9ee;
-  --warning: #7e6023;
-  --warning-foreground: #fff9ee;
-  --error: #9f3e30;
-  --error-foreground: #fff9ee;
-  --tone-blue: #3b6c84;
-  --tone-blue-soft: color-mix(in srgb, var(--tone-blue) 10%, var(--card));
-  --tone-blue-border: color-mix(in srgb, var(--tone-blue) 28%, var(--border));
-  --tone-blue-icon-bg: color-mix(in srgb, var(--tone-blue) 14%, transparent);
-  --tone-blue-icon-border: color-mix(in srgb, var(--tone-blue) 20%, transparent);
-  --tone-green: #3c6c4e;
-  --tone-green-soft: color-mix(in srgb, var(--tone-green) 10%, var(--card));
-  --tone-green-border: color-mix(in srgb, var(--tone-green) 28%, var(--border));
-  --tone-green-icon-bg: color-mix(in srgb, var(--tone-green) 14%, transparent);
-  --tone-green-icon-border: color-mix(in srgb, var(--tone-green) 20%, transparent);
-  --tone-purple: #6c5779;
-  --tone-purple-soft: color-mix(in srgb, var(--tone-purple) 10%, var(--card));
-  --tone-purple-border: color-mix(in srgb, var(--tone-purple) 28%, var(--border));
-  --tone-purple-icon-bg: color-mix(in srgb, var(--tone-purple) 14%, transparent);
-  --tone-purple-icon-border: color-mix(in srgb, var(--tone-purple) 20%, transparent);
-  --tone-amber: #7e6023;
-  --tone-amber-soft: color-mix(in srgb, var(--tone-amber) 10%, var(--card));
-  --tone-amber-border: color-mix(in srgb, var(--tone-amber) 28%, var(--border));
-  --tone-amber-icon-bg: color-mix(in srgb, var(--tone-amber) 14%, transparent);
-  --tone-amber-icon-border: color-mix(in srgb, var(--tone-amber) 20%, transparent);
-  --tone-orange: #945327;
-  --tone-orange-soft: color-mix(in srgb, var(--tone-orange) 10%, var(--card));
-  --tone-orange-border: color-mix(in srgb, var(--tone-orange) 28%, var(--border));
-  --tone-orange-icon-bg: color-mix(in srgb, var(--tone-orange) 14%, transparent);
-  --tone-orange-icon-border: color-mix(in srgb, var(--tone-orange) 20%, transparent);
-  --tone-red: #9f3e30;
-  --tone-red-soft: color-mix(in srgb, var(--tone-red) 10%, var(--card));
-  --tone-red-border: color-mix(in srgb, var(--tone-red) 28%, var(--border));
-  --tone-red-icon-bg: color-mix(in srgb, var(--tone-red) 14%, transparent);
-  --tone-red-icon-border: color-mix(in srgb, var(--tone-red) 20%, transparent);
-  --tone-slate: #58645e;
-  --tone-slate-soft: color-mix(in srgb, var(--tone-slate) 10%, var(--card));
-  --tone-slate-border: color-mix(in srgb, var(--tone-slate) 28%, var(--border));
-  --tone-slate-icon-bg: color-mix(in srgb, var(--tone-slate) 14%, transparent);
-  --tone-slate-icon-border: color-mix(in srgb, var(--tone-slate) 20%, transparent);
   --theme-background-image: url("/theme-backgrounds/qinglan-mountain-light.svg");
   --theme-background-opacity: 1;
 }
@@ -3182,7 +3093,7 @@ html.glass .asset-table-loading-surface,
 }
 
 /* 浅色主题：对齐截图里的浅色方案（白光圈 + 浅灰核），不做整体反相。 */
-html:is(.light, .shadcn-light, .paper-ink, .glass, .qinglan-light) .heph-poc-eclipse,
+html:is(.light, .shadcn-light, .paper-ink, .glass) .heph-poc-eclipse,
 html:not(.dark):not(.shadcn-dark):not(.flame):not(.graphite):not(.glass):not(.paper-ink):not(.qinglan-dark) .heph-poc-eclipse {
   --bh-core: #b8b8b8;
   --bh-shadow: #d8d8d8;
@@ -3191,7 +3102,7 @@ html:not(.dark):not(.shadcn-dark):not(.flame):not(.graphite):not(.glass):not(.pa
 }
 
 /* 浅色主题的加载背景，和 Uiverse 浅色预览一致。 */
-html:is(.light, .shadcn-light, .paper-ink, .glass, .qinglan-light) .heph-poc-loading-overlay,
+html:is(.light, .shadcn-light, .paper-ink, .glass) .heph-poc-loading-overlay,
 html:not(.dark):not(.shadcn-dark):not(.flame):not(.graphite):not(.glass):not(.paper-ink):not(.qinglan-dark) .heph-poc-loading-overlay {
   background-color: #e8e8e8;
 }
@@ -3235,12 +3146,12 @@ html.heph-desktop .heph-poc-checking-overlay {
 /* Theme backdrops are decorative and paint behind the app's main pane. The
    page-level solid wash is cleared so the illustration can show through;
    cards stay almost opaque, keeping dense data readable over the landscape. */
-:is(html.custom[data-theme-background], html.qinglan-light, html.qinglan-dark) main[data-hephaestus-main] {
+:is(html.custom[data-theme-background], html.paper-ink, html.qinglan-dark) main[data-hephaestus-main] {
   position: relative;
   isolation: isolate;
 }
 
-:is(html.custom[data-theme-background], html.qinglan-light, html.qinglan-dark) main[data-hephaestus-main]::before {
+:is(html.custom[data-theme-background], html.paper-ink, html.qinglan-dark) main[data-hephaestus-main]::before {
   content: "";
   position: absolute;
   z-index: -1;
@@ -3254,17 +3165,17 @@ html.heph-desktop .heph-poc-checking-overlay {
   opacity: var(--theme-background-opacity, 1);
 }
 
-:is(html.custom[data-theme-background], html.qinglan-light, html.qinglan-dark) [data-theme-page-content] > * {
+:is(html.custom[data-theme-background], html.paper-ink, html.qinglan-dark) [data-theme-page-content] > * {
   background-color: transparent !important;
 }
 
-:is(html.custom[data-theme-background], html.qinglan-light, html.qinglan-dark) main[data-hephaestus-main] .bg-card {
+:is(html.custom[data-theme-background], html.paper-ink, html.qinglan-dark) main[data-hephaestus-main] .bg-card {
   background-color: color-mix(in srgb, var(--card) 86%, transparent) !important;
 }
 
-/* The navigation column gets the same landscape at its foot for the two
-   built-in Qinglan presets, without changing any other theme's sidebar. */
-:is(html.qinglan-light, html.qinglan-dark) aside[data-hephaestus-sidebar] {
+/* Paper Ink and Qinglan Deep get the landscape at the foot of the navigation
+   column, without changing any other theme's sidebar. */
+:is(html.paper-ink, html.qinglan-dark) aside[data-hephaestus-sidebar] {
   background-color: var(--sidebar);
   background-image: var(--theme-background-image);
   background-position: right bottom;
@@ -3274,7 +3185,7 @@ html.heph-desktop .heph-poc-checking-overlay {
 
 /* Keep Qinglan's Song-style accent limited to the welcome headline; dense
    panels and controls keep the app's regular UI font. */
-:is(html.qinglan-light, html.qinglan-dark) [data-theme-display-title] {
+:is(html.qinglan-dark) [data-theme-display-title] {
   font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", serif;
   font-size: 1.625rem;
   font-weight: 600;

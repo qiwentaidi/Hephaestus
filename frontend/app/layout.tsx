@@ -50,7 +50,7 @@ export default function RootLayout({
         <ThemeProvider
           attribute="class"
           defaultTheme="flame"
-          themes={['flame', 'dark', 'light', 'shadcn-light', 'shadcn-dark', 'paper-ink', 'graphite', 'glass', 'qinglan-light', 'qinglan-dark', 'custom']}
+          themes={['flame', 'dark', 'light', 'shadcn-light', 'shadcn-dark', 'paper-ink', 'graphite', 'glass', 'qinglan-dark', 'custom']}
           value={{
             flame: 'flame',
             dark: 'dark',
@@ -60,7 +60,7 @@ export default function RootLayout({
             'paper-ink': 'paper-ink',
             graphite: 'graphite',
             glass: 'glass',
-            'qinglan-light': 'qinglan-light',
+            'qinglan-light': 'paper-ink',
             'qinglan-dark': 'qinglan-dark',
             custom: 'custom',
             cobalt: 'dark',
