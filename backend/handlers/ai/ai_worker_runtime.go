@@ -147,7 +147,7 @@ func StartUnifiedLocalAgent(ctx context.Context, scanCapacity int) error {
 		return err
 	}
 	if !store.Distributed() {
-		startLocalSQLiteWorker(ctx, store)
+		startLocalSQLiteWorker(ctx, store, scanCapacity)
 		return nil
 	}
 	localAgentStart.Do(func() {
@@ -284,16 +284,41 @@ func StopUnifiedLocalAgent(ctx context.Context) error {
 	return taskengine.Stop()
 }
 
-func startLocalSQLiteWorker(ctx context.Context, store *pentest.SQLStore) {
+// localSQLiteWorkerAICapacity resolves the AI worker capacity for the embedded
+// SQLite runtime with the same agent worker configuration the embedded
+// PostgreSQL worker uses. SQLite previously hard-coded one ordinary slot, so
+// every standalone conversation (including independent retests across
+// projects) waited behind that single slot. StartAIWorkers reserves the
+// Planner slot out of this capacity.
+func localSQLiteWorkerAICapacity(agent config.AgentConfig, scanCapacity int) int {
+	workers, err := config.ResolveAgentWorkers(agent, true, scanCapacity)
+	if err != nil {
+		logger.Warning("[ai-worker] 解析本机 AI Worker 并发失败，使用默认并发: %v", err)
+		return config.DefaultAIConcurrency
+	}
+	if !workers.AIEnabled {
+		return 0
+	}
+	return workers.AIConcurrency
+}
+
+func startLocalSQLiteWorker(ctx context.Context, store *pentest.SQLStore, scanCapacity int) {
 	localWorkerStart.Do(func() {
 		if !store.LocalWorkerEnabled() {
 			return
 		}
+		agentCfg := config.AgentConfig{}
+		if cfg, err := config.LoadConfig(); err != nil {
+			logger.Warning("[ai-worker] 读取本机 AI Worker 配置失败，使用默认并发: %v", err)
+		} else if cfg != nil {
+			agentCfg = cfg.Agent
+		}
+		capacity := localSQLiteWorkerAICapacity(agentCfg, scanCapacity)
 		workerCtx, cancel := context.WithCancel(ctx)
 		localWorkerCancel = cancel
 		localWorkerDone = make(chan struct{})
-		logger.Info("[ai-worker] 启动本机 SQLite AI Worker: node=local-worker 并发=1（含独立 Planner 槽位）")
-		wg := StartAIWorkers(workerCtx, "local-worker", 1, true, "", nil)
+		logger.Info("[ai-worker] 启动本机 SQLite AI Worker: node=local-worker 并发=%d（含独立 Planner 槽位）", capacity)
+		wg := StartAIWorkers(workerCtx, "local-worker", capacity, true, "", nil)
 		go reconcileWorkerStops(workerCtx, store)
 		go func() {
 			<-workerCtx.Done()

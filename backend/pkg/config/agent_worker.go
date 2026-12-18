@@ -15,6 +15,10 @@ type AgentWorkerConfig struct {
 	AIConcurrency, ScanConcurrency int
 }
 
+// DefaultAIConcurrency is the default AI worker capacity: three ordinary
+// worker slots plus one independent Planner slot.
+const DefaultAIConcurrency = 4
+
 // Environment overrides retain existing deployment compatibility. YAML is
 // shared by embedded and standalone nodes; changes take effect on restart.
 func ResolveAgentWorkers(agent AgentConfig, embedded bool, scanDefault int) (AgentWorkerConfig, error) {
@@ -40,7 +44,7 @@ func ResolveAgentWorkers(agent AgentConfig, embedded bool, scanDefault int) (Age
 		}
 	}
 	// ARTEX default: three workers plus one independent planner slot.
-	aiDefault := 4
+	aiDefault := DefaultAIConcurrency
 	if scanDefault <= 0 {
 		scanDefault = 3
 	}

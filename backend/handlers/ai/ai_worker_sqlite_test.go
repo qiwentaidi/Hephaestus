@@ -9,7 +9,32 @@ import (
 	"time"
 
 	"hephaestus-backend/lib/pentest"
+	"hephaestus-backend/pkg/config"
 )
+
+func TestLocalSQLiteWorkerAICapacityUsesAgentConfiguration(t *testing.T) {
+	for _, key := range []string{"AGENT_ROLES", "AGENT_AI_CONCURRENCY", "AGENT_CONCURRENCY"} {
+		t.Setenv(key, "")
+	}
+	if got := localSQLiteWorkerAICapacity(config.AgentConfig{}, 3); got != 4 {
+		t.Fatalf("default local AI capacity = %d, want 4", got)
+	}
+	if got := localSQLiteWorkerAICapacity(config.AgentConfig{AIConcurrency: 2}, 3); got != 2 {
+		t.Fatalf("configured local AI capacity = %d, want 2", got)
+	}
+	t.Setenv("AGENT_AI_CONCURRENCY", "3")
+	if got := localSQLiteWorkerAICapacity(config.AgentConfig{AIConcurrency: 2}, 3); got != 3 {
+		t.Fatalf("environment local AI capacity = %d, want 3", got)
+	}
+	t.Setenv("AGENT_AI_CONCURRENCY", "invalid")
+	if got := localSQLiteWorkerAICapacity(config.AgentConfig{AIConcurrency: 2}, 3); got != config.DefaultAIConcurrency {
+		t.Fatalf("invalid environment local AI capacity = %d, want default %d", got, config.DefaultAIConcurrency)
+	}
+	t.Setenv("AGENT_AI_CONCURRENCY", "")
+	if got := localSQLiteWorkerAICapacity(config.AgentConfig{Roles: []string{"scan"}}, 3); got != 0 {
+		t.Fatalf("scan-only local AI capacity = %d, want 0", got)
+	}
+}
 
 func TestSQLiteLocalWorkerFinishesFailedTurn(t *testing.T) {
 	pentest.EnableLocalWorker()
