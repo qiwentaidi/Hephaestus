@@ -1121,7 +1121,7 @@ const ConversationTurn = memo(function ConversationTurn({ turn, sessionId, goalR
 function EmptyConversation({ bottomInset }: { bottomInset: number }) {
   const { t } = useI18n()
   const l = t.aiWorkbench
-  return <div className="flex h-full items-center justify-center overflow-y-auto px-5 py-4 md:px-6" style={{ paddingBottom: bottomInset + 32, overflowAnchor: 'none' }}><div className="my-auto max-w-lg text-center"><div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-primary/30 bg-primary/10 text-primary shadow-sm"><Sparkles className="h-5 w-5" /></div><h2 className="mt-3 text-lg md:mt-5 md:text-xl font-semibold tracking-tight text-foreground">{l.emptyTitle}</h2><p className="mt-2 text-sm leading-6 text-muted-foreground">{l.emptyDescription}</p></div></div>
+  return <div className="flex h-full items-center justify-center overflow-y-auto px-5 py-4 md:px-6" style={{ paddingBottom: bottomInset + 32, overflowAnchor: 'none' }}><div className="my-auto max-w-lg text-center"><div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-primary/30 bg-primary/10 text-primary shadow-sm"><Sparkles className="h-5 w-5" /></div><h2 data-theme-display-title className="mt-3 text-lg md:mt-5 md:text-xl font-semibold tracking-tight text-foreground">{l.emptyTitle}</h2><p className="mt-2 text-sm leading-6 text-muted-foreground">{l.emptyDescription}</p></div></div>
 }
 
 const bottomAnchorThreshold = 96

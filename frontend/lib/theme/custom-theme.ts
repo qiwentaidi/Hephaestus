@@ -202,6 +202,15 @@ const BUILT_IN_THEME_BASES: Record<string, ThemeBase> = {
   'shadcn-light': 'light',
   'paper-ink': 'light',
   glass: 'light',
+  'qinglan-light': 'light',
+  'qinglan-dark': 'dark',
+}
+
+const BUILT_IN_THEME_BACKGROUNDS: Partial<
+  Record<string, Pick<CustomThemeBackground, 'preset' | 'intensity'>>
+> = {
+  'qinglan-light': { preset: 'qinglan-mountain', intensity: 'hero' },
+  'qinglan-dark': { preset: 'qinglan-mountain', intensity: 'hero' },
 }
 
 export function createDefaultThemeDefinition(base: ThemeBase = 'dark'): CustomThemeDefinition {
@@ -411,11 +420,13 @@ export function getCurrentThemeDefinition(themeId?: string | null): CustomThemeD
       .getPropertyValue('--radius')
       .trim()
     const radius = /^\.[0-9]/.test(rawRadius) ? `0${rawRadius}` : rawRadius || '0.5rem'
+    const background = BUILT_IN_THEME_BACKGROUNDS[resolved]
     return parseThemeDefinition({
       schemaVersion: CUSTOM_THEME_SCHEMA_VERSION,
       base: BUILT_IN_THEME_BASES[resolved],
       radius: isValidRadius(radius) ? radius : '0.5rem',
       colors,
+      ...(background ? { background: { ...background } } : {}),
     })
   } finally {
     probe.remove()

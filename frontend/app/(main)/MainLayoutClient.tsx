@@ -1108,6 +1108,7 @@ export default function MainLayout({
 
 	const navigation = (
 			<aside
+				data-hephaestus-sidebar
 				className={cn(
 					"flex h-full min-h-0 shrink-0 flex-col bg-card transition-all duration-300 ease-in-out overflow-hidden",
 					!narrowViewport && sidebarVariant === "sidebar" && "border-r border-border",

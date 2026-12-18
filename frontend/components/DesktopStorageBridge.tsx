@@ -32,6 +32,8 @@ const APP_THEMES = new Set([
   'paper-ink',
   'graphite',
   'glass',
+  'qinglan-light',
+  'qinglan-dark',
   'custom',
 ])
 

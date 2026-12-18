@@ -111,6 +111,24 @@ const themes = [
     accent: 'bg-[#355070]',
   },
   {
+    id: 'qinglan-light',
+    nameKey: 'qinglanLight' as const,
+    icon: Palette,
+    bg: 'bg-[#f1ecdf] border border-[#d5c9b7]',
+    skeleton: 'bg-[#d5c9b7]',
+    accent: 'bg-[#2f6b63]',
+    previewImage: '/theme-backgrounds/qinglan-mountain-light.svg',
+  },
+  {
+    id: 'qinglan-dark',
+    nameKey: 'qinglanDark' as const,
+    icon: Palette,
+    bg: 'bg-[#111713] border border-[#303c34]',
+    skeleton: 'bg-[#35443c]',
+    accent: 'bg-[#8abeb0]',
+    previewImage: '/theme-backgrounds/qinglan-mountain-dark.svg',
+  },
+  {
     id: 'graphite',
     nameKey: 'graphite' as const,
     icon: Palette,
@@ -402,7 +420,19 @@ export function ThemeTab() {
               >
                 <div className="space-y-2.5">
                   {/* 主题预览 - 骨架图样式 */}
-                  <div className={cn('h-16 rounded-md relative overflow-hidden p-1.5', themeItem.bg)}>
+                  <div
+                    className={cn('h-16 rounded-md relative overflow-hidden p-1.5', themeItem.bg)}
+                    style={
+                      themeItem.previewImage
+                        ? {
+                            backgroundImage: `url("${themeItem.previewImage}")`,
+                            backgroundPosition: 'right bottom',
+                            backgroundRepeat: 'no-repeat',
+                            backgroundSize: 'cover',
+                          }
+                        : undefined
+                    }
+                  >
                     <div className="flex h-full gap-2">
                       {/* 侧边栏 */}
                       <div className="w-8 flex flex-col gap-1.5">
