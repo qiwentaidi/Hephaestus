@@ -1274,6 +1274,7 @@ export const zh = {
   desktopTitlebar: {
     back: "后退",
     forward: "前进",
+    toggleSidebar: "显示/隐藏侧边栏",
     launcher: "启动器",
     toggleContentTabs: "切换内容标签页",
     screenshot: "截图",

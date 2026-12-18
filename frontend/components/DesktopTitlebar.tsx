@@ -1,7 +1,7 @@
 "use client";
 
 import { MouseEvent, useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Copy, Minus, PanelTop, PanelTopClose, Rocket, Settings, Square, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Copy, Minus, PanelLeftClose, PanelLeftOpen, PanelTop, PanelTopClose, Rocket, Settings, Square, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { DesktopResizeHandles, type DesktopResizeEdge } from "@/components/DesktopResizeHandles";
 import { DesktopScreenshotButton } from "@/components/DesktopScreenshotButton";
@@ -21,6 +21,12 @@ type DesktopMeta = {
 	isDesktop: boolean;
 	platform: string;
 	isMaximised: boolean;
+};
+
+type DesktopTitlebarProps = {
+	sidebarCollapsed?: boolean;
+	showSidebarToggle?: boolean;
+	onToggleSidebar?: () => void;
 };
 
 async function requestDesktopWindow(path: string, method: "GET" | "POST" = "POST") {
@@ -43,7 +49,7 @@ async function requestDesktopWindow(path: string, method: "GET" | "POST" = "POST
 	return response.json().catch(() => ({}));
 }
 
-export function DesktopTitlebar() {
+export function DesktopTitlebar({ sidebarCollapsed = false, showSidebarToggle = false, onToggleSidebar }: DesktopTitlebarProps = {}) {
 	const [meta, setMeta] = useState<DesktopMeta | null>(null);
 	const [contentTabsEnabled, setContentTabsEnabled] = useState(false);
 	const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -152,6 +158,7 @@ export function DesktopTitlebar() {
 	const windowsControlButtonClassName = "h-8 w-11 rounded-none text-muted-foreground transition-colors hover:bg-black/6 hover:text-foreground dark:hover:bg-white/8";
 	const shouldShowAppActions = pathname !== "/" && isLoggedIn;
 	const shouldShowContentTabsToggle = shouldShowAppActions;
+	const shouldShowSidebarToggle = shouldShowAppActions && showSidebarToggle && Boolean(onToggleSidebar);
 
 	const handleMinimise = async () => {
 		await requestDesktopWindow("/api/v1/desktop/window/minimise");
@@ -250,6 +257,24 @@ export function DesktopTitlebar() {
 						["WebkitAppRegion" as string]: "no-drag",
 					}}
 				>
+					{shouldShowSidebarToggle && (
+						<Tooltip>
+							<TooltipTrigger asChild>
+								<Button
+									variant="ghost"
+									size="icon"
+									className="h-7 w-7 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+									aria-label={t.desktopTitlebar.toggleSidebar}
+									aria-expanded={!sidebarCollapsed}
+									onClick={onToggleSidebar}
+								>
+									{sidebarCollapsed ? <PanelLeftOpen className="h-3.5 w-3.5" /> : <PanelLeftClose className="h-3.5 w-3.5" />}
+								</Button>
+							</TooltipTrigger>
+							<TooltipContent>{t.desktopTitlebar.toggleSidebar}</TooltipContent>
+						</Tooltip>
+					)}
+
 					<Tooltip>
 						<TooltipTrigger asChild>
 							<Button

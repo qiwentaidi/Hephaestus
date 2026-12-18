@@ -1276,6 +1276,7 @@ export const en: Locale = {
   desktopTitlebar: {
     back: "Back",
     forward: "Forward",
+    toggleSidebar: "Show/hide sidebar",
     launcher: "Launcher",
     toggleContentTabs: "Toggle content tabs",
     screenshot: "Screenshot",

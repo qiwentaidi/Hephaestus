@@ -1162,22 +1162,24 @@ export default function MainLayout({
 							</>
 						)}
 					</div>
-					<Button
-						variant="ghost"
-						size="icon"
-						aria-label={narrowViewport ? t.common.close : t.sidebar.navigation}
-						onClick={() => narrowViewport ? setMobileNavigationOpen(false) : setSidebarCollapsed(!sidebarCollapsed)}
-						className={cn(
-							"h-8 w-8 rounded-lg text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-							isSidebarCompact ? "static" : "absolute right-3"
-						)}
-					>
-						{narrowViewport ? <X className="w-4 h-4" /> : isSidebarCompact ? (
-							<Menu className="w-4 h-4" />
-						) : (
-							<ChevronLeft className="w-4 h-4" />
-						)}
-					</Button>
+					{(!desktopMode || narrowViewport) && (
+						<Button
+							variant="ghost"
+							size="icon"
+							aria-label={narrowViewport ? t.common.close : t.sidebar.navigation}
+							onClick={() => narrowViewport ? setMobileNavigationOpen(false) : setSidebarCollapsed(!sidebarCollapsed)}
+							className={cn(
+								"h-8 w-8 rounded-lg text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+								isSidebarCompact ? "static" : "absolute right-3"
+							)}
+						>
+							{narrowViewport ? <X className="w-4 h-4" /> : isSidebarCompact ? (
+								<Menu className="w-4 h-4" />
+							) : (
+								<ChevronLeft className="w-4 h-4" />
+							)}
+						</Button>
+					)}
 				</div>
 
 				<nav aria-label={t.sidebar.navigation} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2">
@@ -1223,7 +1225,13 @@ export default function MainLayout({
 				<Button variant="ghost" size="icon" className="h-11 w-11 shrink-0" aria-label={t.sidebar.navigation} aria-expanded={mobileNavigationOpen} onClick={() => setMobileNavigationOpen(true)}><Menu className="h-5 w-5" /></Button>
 				<span className="min-w-0 truncate text-sm font-semibold">{resolveRouteTitle(pathname)}</span>
 			</header>}
-			{desktopMode && <DesktopTitlebar />}
+			{desktopMode && (
+				<DesktopTitlebar
+					sidebarCollapsed={sidebarCollapsed}
+					showSidebarToggle={!inSettings && !narrowViewport}
+					onToggleSidebar={() => setSidebarCollapsed((collapsed) => !collapsed)}
+				/>
+			)}
 			<div
 				data-sidebar-variant={inSettings ? undefined : sidebarVariant}
 				className={cn(
