@@ -220,6 +220,14 @@ func buildPentestFindingDetail(ctx context.Context, store *pentest.SQLStore, id 
 	if err != nil {
 		return nil, err
 	}
+	retestLinks, err := store.ListFindingRetestSessions(ctx, aiRetestSessionFilter(finding))
+	if err != nil {
+		return nil, err
+	}
+	retestSessions, err := findingRetestSessionViews(ctx, store, retestLinks)
+	if err != nil {
+		return nil, err
+	}
 	sort.Strings(missing)
-	return gin.H{"dispositions": dispositions, "retests": retests, "retestTarget": retestTarget, "view": view, "project": projectViewBase(project), "conversation": conversation, "facts": factViews, "edges": edgeViews, "executionRefs": executionViews, "missingEvidenceRefs": missing, "chainTruncated": len(queue) > 0}, nil
+	return gin.H{"dispositions": dispositions, "retests": retests, "retestSessions": retestSessions, "retestTarget": retestTarget, "view": view, "project": projectViewBase(project), "conversation": conversation, "facts": factViews, "edges": edgeViews, "executionRefs": executionViews, "missingEvidenceRefs": missing, "chainTruncated": len(queue) > 0}, nil
 }

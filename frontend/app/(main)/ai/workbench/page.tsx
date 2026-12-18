@@ -13,7 +13,7 @@ import Image from 'next/image'
 import { Suspense, memo, type ChangeEvent, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { renderMarkdownHTML } from '@/lib/markdown'
-import { AlertTriangle, BrainCircuit, Check, ChevronDown, ChevronRight, CirclePause, Clock3, Copy, FileText, Folder, FolderOpen, GitBranch, Goal, Images, ListTodo, Loader2, MessageSquare, MessageSquarePlus, MessageSquareQuote, Monitor, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, RotateCw, Search, SendHorizontal, ShieldBan, ShieldCheck, Sparkles, Square, SquareTerminal, Text, Trash2, UserRoundCog, Wrench, X, XCircle } from 'lucide-react'
+import { AlertTriangle, ArrowUpRight, BrainCircuit, Check, ChevronDown, ChevronRight, CirclePause, Clock3, Copy, FileText, Folder, FolderOpen, GitBranch, Goal, Images, ListTodo, Loader2, MessageSquare, MessageSquarePlus, MessageSquareQuote, Monitor, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, RefreshCw, RotateCw, Search, SendHorizontal, ShieldBan, ShieldCheck, Sparkles, Square, SquareTerminal, Text, Trash2, UserRoundCog, Wrench, X, XCircle } from 'lucide-react'
 import toast from '@/lib/toast'
 import { copyToClipboard } from '@/lib/clipboard'
 import { getAIConfig, saveAIConfig } from '@/lib/api/ai-config'
@@ -88,7 +88,7 @@ import { listAIBatchQueues } from '@/lib/api/ai-batch'
 import { ensureAIPlanRunController, isOrchestrationRunId, listAIPlanRunSummaries, ORCHESTRATION_RUN_PREFIX } from '@/lib/api/ai-plan'
 import { activePlanRunForProject, type NewSessionGuardTarget } from './active-run-guard'
 import { NewSessionGuardDialog } from './components/NewSessionGuardDialog'
-import { buildFindingRetestPrompt, findingRetestDestination } from '@/lib/finding-retest'
+import { buildFindingRetestPrompt, findingRetestDestination, retestFindingHref } from '@/lib/finding-retest'
 import { turnPreviewText, turnResultPreview } from '@/lib/ai-turn-preview'
 import { ConversationRail } from './components/ConversationRail'
 import { mergeConversationTurns, readingTurnId, preservePendingOptimisticTurn, dropOptimisticTurns } from './conversation-history'
@@ -540,6 +540,7 @@ function SessionListItem({ summary, active, projects, moving, hideRoleBadge = fa
   const status = displayText(summary.task.status).toLowerCase()
   const target = displayText(summary.task.target || summary.project?.scope?.[0] || summary.task.name || l.unnamedTarget)
   const title = role === 'worker' ? (summary.task.planItemTitle || sessionTitle(summary, l.unnamedTarget)) : sessionTitle(summary, l.unnamedTarget)
+  const retest = summary.task.retest
   const time = formatDateTime(summary.lastActivityAt, language)
   return (
     <Tooltip>
@@ -549,6 +550,7 @@ function SessionListItem({ summary, active, projects, moving, hideRoleBadge = fa
             <SessionStatusIndicator status={status} />
             <span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
               <span className="block min-w-0 flex-1 truncate text-sm font-medium text-foreground">{title}</span>
+              {retest?.standalone ? <Badge variant="outline" className="h-4 shrink-0 rounded border-primary/40 bg-primary/10 px-1 text-[10px] font-normal text-primary">{l.retest}</Badge> : null}
               {roleLabel && !hideRoleBadge ? <Badge variant="outline" className={cn('h-4 shrink-0 rounded px-1 text-[10px] font-normal', isMain ? 'border-primary/40 bg-primary/10 text-primary' : role === 'planner' ? 'border-primary/30 text-primary' : 'border-border text-muted-foreground')}>{roleLabel}</Badge> : null}
             </span>
           </button>
@@ -592,6 +594,7 @@ function SessionListItem({ summary, active, projects, moving, hideRoleBadge = fa
         <div className="space-y-1">
           <div className="line-clamp-2 break-all text-sm font-medium">{title}</div>
           {role === 'worker' && summary.task.planItemStatus ? <div className="text-xs text-muted-foreground">{t.aiPlan.statuses[summary.task.planItemStatus as keyof typeof t.aiPlan.statuses] || summary.task.planItemStatus}</div> : null}
+          {retest?.standalone ? <div className="break-all text-xs text-muted-foreground">{l.retest} · {retest.findingTitle || retest.findingId}</div> : null}
           <div className="break-all font-mono text-xs text-muted-foreground">{target}</div>
           <div className="break-all font-mono text-xs text-muted-foreground">{summary.task.id}</div>
           {time ? <div className="text-xs text-muted-foreground">{time}</div> : null}
@@ -2729,6 +2732,8 @@ function AIWorkbenchContent() {
   const newConversation = useCallback((projectId?: string) => {
     sessionAbortRef.current?.abort(); activeSessionRef.current = null; processMerger.current.reset(''); setActiveSessionId(null); setSession(null); setSessionLoadError(''); setGoalOverride(null); createRequestIdRef.current=''; setSideChatOpen(false); setEditingMessageId(null); setEditedMessageContent('')
     clearSessionRoute()
+    setRetestPreparation(null)
+    setRetestError('')
     const nextProjectId = projectId ?? (selectedProjectId || projects[0]?.id || '')
     setSelectedProjectId(nextProjectId)
     if (nextProjectId) setOpenProjects((previous) => ({ ...previous, [nextProjectId]: true }))
@@ -2823,10 +2828,13 @@ function AIWorkbenchContent() {
     const requestId = createRequestIdRef.current || attachmentId()
     createRequestIdRef.current = requestId
     const { providerId, model } = splitModelValue(effectiveSelectedModel); const currentAttachments = attachments; const currentReferences = assetReferences; const currentMCPTools = mcpTools; const currentGoalMode: GoalModeRequest = { action: goalMode }
+    const pendingRetest = retestPreparation?.target.mode === 'independent' ? retestPreparation : null
+    const retestFinding = pendingRetest ? { kind: 'ai', findingId: pendingRetest.finding.view.id } : undefined
     setSessionLoadError(''); setCreating(true); setDraft(''); setMessageQuote(null); setAttachments([]); setAssetReferences([]); setMCPTools([]); setSession(buildOptimisticSession(content, normalizedTarget, effectiveSelectedModel))
     try {
-      const nextSession = await createAIWorkbenchPenTestSession({ content, target: normalizedTarget, projectId: selectedProjectId, agentProviderId: providerId, agentModel: model, clientRequestId: requestId, metadata: { entrypoint: 'ai_penetration_workbench', mode: 'solo_pentest', attachments: currentAttachments, assetReferences: currentReferences, goalMode: currentGoalMode } })
+      const nextSession = await createAIWorkbenchPenTestSession({ content, target: normalizedTarget, projectId: selectedProjectId, agentProviderId: providerId, agentModel: model, clientRequestId: requestId, metadata: { entrypoint: 'ai_penetration_workbench', mode: 'solo_pentest', attachments: currentAttachments, assetReferences: currentReferences, goalMode: currentGoalMode, ...(retestFinding ? { retestFinding } : {}) } })
       createRequestIdRef.current = ''
+      if (pendingRetest) { setRetestPreparation(null); setRetestError('') }
       syncSessionSnapshotToSidebar(nextSession)
       if (activeSessionRef.current !== createSessionId) {
         await refreshWorkspace()
@@ -2838,7 +2846,7 @@ function AIWorkbenchContent() {
       if (projectId) { setSelectedProjectId(projectId); setOpenProjects((previous) => ({ ...previous, [projectId]: true })) }
       await refreshWorkspace()
     } catch (error: any) { if (activeSessionRef.current === createSessionId) { setDraft(draft); setMessageQuote(currentQuote); setAttachments(currentAttachments); setAssetReferences(currentReferences); setMCPTools(currentMCPTools); if (!activeSessionRef.current) setSession(null) }; showWorkbenchError(error, 'createSessionFailed') } finally { setCreating(false) }
-  }, [goalMode, language, assetReferences, mcpTools, attachments, draft, effectiveSelectedModel, messageQuote, refreshWorkspace, selectedProjectId, syncSessionSnapshotToSidebar, l, showWorkbenchError, replaceSessionRoute])
+  }, [goalMode, language, assetReferences, mcpTools, attachments, draft, effectiveSelectedModel, messageQuote, refreshWorkspace, selectedProjectId, syncSessionSnapshotToSidebar, l, showWorkbenchError, replaceSessionRoute, retestPreparation])
   const handleSend = useCallback(async (queuedMessage?: QueuedWorkbenchMessage) => {
     const sessionId = queuedMessage?.sessionId || activeSessionId
     const content = queuedMessage?.content ?? (messageWithMCPTools(messageContentWithQuote(draft, messageQuote, l) || (assetReferences.length ? (language === 'zh' ? '请概览引用资产，并询问我希望测试的目标。' : 'Summarize the referenced assets and ask what I want to test.') : ''), mcpTools, language))
@@ -3333,12 +3341,26 @@ function AIWorkbenchContent() {
         {session.task.projectId ? <Button type="button" variant="ghost" size="sm" className="h-7 rounded-md px-2 text-xs" onClick={() => router.push(`/ai/workbench/project?project=${encodeURIComponent(session.task.projectId!)}&tab=plan`)}>{l.viewPlan}</Button> : null}
       </div>
     ) : null}
+    {session?.task.retest ? (() => {
+      const retest = session.task.retest
+      return <div className="mx-3 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-primary/[0.055] px-3 py-2 text-xs">
+        <Badge variant="outline" className="h-5 gap-1.5 rounded border-primary/40 bg-primary/10 px-1.5 text-[10px] font-normal text-primary"><RefreshCw className="h-3 w-3" />{l.retest}</Badge>
+        <span className="min-w-0 flex-1 truncate text-muted-foreground">
+          {language === 'zh' ? '漏洞：' : 'Vulnerability: '}
+          <span className="font-medium text-foreground">{retest.findingTitle || retest.findingId}</span>
+          <span className="ml-1.5 font-mono">#{retest.findingId}</span>
+        </span>
+        <span className="text-muted-foreground">{sessionIsActive(session) ? l.retestInProgress : l.retestEnded} · {l.retestLastActivity} {formatDateTime(session.task.updatedAt, language)}</span>
+        <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 rounded-md px-2 text-xs text-primary" onClick={() => router.push(retestFindingHref(retest, activeSessionId ? `/ai/workbench?session=${encodeURIComponent(activeSessionId)}` : undefined))}>{l.retestViewFinding}<ArrowUpRight className="h-3 w-3" /></Button>
+      </div>
+    })() : null}
     {retestKey ? <div role={retestError ? 'alert' : 'status'} className="mx-3 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/35 px-3 py-2 text-xs text-muted-foreground">
       <span className="min-w-0 flex-1">{retestError || (language === 'zh' ? '正在准备复测会话与原始证据…' : 'Preparing the retest conversation and original evidence…')}</span>
       {retestError ? <Button variant="outline" size="sm" className="h-7" onClick={() => setRetestAttempt(value => value + 1)}>{l.retry}</Button> : null}
       <Button variant="ghost" size="sm" className="h-7" onClick={() => {
         const url = new URL(window.location.href)
         for (const key of ['findingId', 'retest', 'retestMode', 'tool']) url.searchParams.delete(key)
+        setRetestPreparation(null); setRetestError('')
         router.replace(`${url.pathname}${url.search}${url.hash}`, { scroll: false })
       }}>{language === 'zh' ? '取消' : 'Cancel'}</Button>
     </div> : null}

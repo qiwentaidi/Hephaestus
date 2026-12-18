@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"hephaestus-backend/lib/pentest"
 	aipkg "hephaestus-backend/pkg/ai"
+	"hephaestus-backend/pkg/logger"
 )
 
 func pentestFindingRetestToolSchemas() []pentest.AgentToolSchema {
@@ -228,6 +229,9 @@ func runPentestFindingRetestTool(ctx context.Context, cfg pentest.AgentLoopConfi
 		if err != nil {
 			return nil, true, err
 		}
+		if linkErr := beginAIRetestSession(ctx, cfg.Store, finding, cfg.Conversation.ID); linkErr != nil {
+			logger.Warning("关联 AI 漏洞复测会话失败: %v", linkErr)
+		}
 		instruction := "仅在授权范围内对该 findingId 做一次最小化复测；不要把一次请求失败解释为漏洞已修复。由实际执行复测的会话调用 record_vulnerability_retest，关联原 findingId，保留原始证据和人工处置状态，不重复创建漏洞。executionRefs 只能引用当前会话 status=completed 的新执行；exit_nonzero、blocked、cancelled 或 timeout 即使有部分输出也不能引用。"
 		if orchestrated {
 			instruction += "编排会话可传当前工具调用的 tool_use_id，系统自动解析为本会话执行 ID。"
@@ -303,6 +307,9 @@ func runPentestFindingRetestTool(ctx context.Context, cfg pentest.AgentLoopConfi
 		})
 		if err != nil {
 			return nil, true, err
+		}
+		if linkErr := completeAIRetestSession(ctx, cfg.Store, finding, cfg.Conversation.ID, stored.ID); linkErr != nil {
+			logger.Warning("关联 AI 漏洞复测会话失败: %v", linkErr)
 		}
 		return stored, true, nil
 	default:

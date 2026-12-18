@@ -16,7 +16,7 @@ import type { AIWorkbenchFindingStatus } from '@/lib/api/ai-workbench'
 import { parseScanFindingReference } from '@/lib/scan-finding-detail'
 import { findingReturnHref } from '@/lib/finding-detail'
 import { createAIWorkbenchPenTestSession } from '@/lib/api/ai-workbench'
-import { listScanFindingRetests, prepareScanFindingRetest, type ScanFindingRetest } from '@/lib/api/scan-finding-retest'
+import { listScanFindingRetestSessions, listScanFindingRetests, prepareScanFindingRetest, type ScanFindingRetest, type ScanFindingRetestSession } from '@/lib/api/scan-finding-retest'
 import { copyToClipboard } from '@/lib/clipboard'
 import { formatDateTime } from '@/lib/date'
 import { useI18n } from '@/lib/i18n'
@@ -43,6 +43,7 @@ const copy = {
     forward: '发送到请求转发', request: '请求包 (Request)', response: '响应包 (Response)', format: '格式化 JSON', sourceFile: '来源文件', snippet: '调用片段',
     noEvidence: '此记录未保存请求或响应报文。', high: '高', medium: '中', low: '低',
     retest: 'AI 复核', retestStarting: '正在创建复核会话…', retestStarted: '已创建独立复核会话', retestFailed: '无法创建复核会话', retestRecord: '复核记录', retestSession: '查看复核会话', retestEvidence: '复核证据', stillVulnerable: '仍存在风险', fixed: '已修复', inconclusive: '无法确认',
+    retestInProgress: '复测中', retestEnded: '已结束', retestStartedAt: '开始于', retestLastActivity: '最近活动', retestInProgressNote: '复测会话正在验证此漏洞的修复状态', retestEndedNote: '复测会话已结束，尚未写回复测结论', retestOpenSession: '打开复测会话', retestConversationFallback: '复测会话',
     find: '在页面中查找', findPlaceholder: '查找', findPrevious: '上一个匹配', findNext: '下一个匹配', findClose: '关闭查找', findNoResults: '无结果',
   },
   en: {
@@ -57,6 +58,7 @@ const copy = {
     forward: 'Send to Repeater', request: 'Request', response: 'Response', format: 'Format JSON', sourceFile: 'Source file', snippet: 'Call snippet',
     noEvidence: 'No request or response was saved for this record.', high: 'High', medium: 'Medium', low: 'Low',
     retest: 'AI retest', retestStarting: 'Creating retest conversation…', retestStarted: 'Independent retest conversation created', retestFailed: 'Unable to create the retest conversation', retestRecord: 'Retest history', retestSession: 'Open retest conversation', retestEvidence: 'Retest evidence', stillVulnerable: 'Still vulnerable', fixed: 'Fixed', inconclusive: 'Inconclusive',
+    retestInProgress: 'Retest in progress', retestEnded: 'Ended', retestStartedAt: 'Started', retestLastActivity: 'Last activity', retestInProgressNote: 'The retest conversation is checking whether this finding is fixed', retestEndedNote: 'The retest conversation ended without a recorded result', retestOpenSession: 'Open retest conversation', retestConversationFallback: 'Retest conversation',
     find: 'Find in page', findPlaceholder: 'Find', findPrevious: 'Previous match', findNext: 'Next match', findClose: 'Close find', findNoResults: 'No results',
   },
 }
@@ -82,6 +84,7 @@ export default function ScanFindingDetailClient() {
   const [saving, setSaving] = useState(false)
   const [retestStarting, setRetestStarting] = useState(false)
   const [retests, setRetests] = useState<ScanFindingRetest[]>([])
+  const [retestSessions, setRetestSessions] = useState<ScanFindingRetestSession[]>([])
   const [formatJSON, setFormatJSON] = useState(false)
   const [activeSection, setActiveSection] = useState('summary')
   const pageRef = useRef<HTMLDivElement>(null)
@@ -112,6 +115,9 @@ export default function ScanFindingDetailClient() {
     void listScanFindingRetests({ nativeId: detail.record.id }, controller.signal)
       .then(rows => { if (!controller.signal.aborted) setRetests(rows) })
       .catch(() => { if (!controller.signal.aborted) setRetests([]) })
+    void listScanFindingRetestSessions({ nativeId: detail.record.id }, controller.signal)
+      .then(rows => { if (!controller.signal.aborted) setRetestSessions(rows) })
+      .catch(() => { if (!controller.signal.aborted) setRetestSessions([]) })
     return () => controller.abort()
   }, [detail, reference, revision])
 
@@ -177,7 +183,7 @@ export default function ScanFindingDetailClient() {
         content: preparation.content,
         target: preparation.target,
         projectId: preparation.project.id,
-        metadata: { entrypoint: 'scan_finding_retest', mode: 'solo_pentest' },
+        metadata: { entrypoint: 'scan_finding_retest', mode: 'solo_pentest', retestFinding: { kind: 'scan', findingId: preparation.finding.nativeId, source: preparation.finding.source, taskId: preparation.finding.taskId, version: preparation.finding.version } },
       })
       toast.success(l.retestStarted)
       router.push(`/ai/workbench?session=${encodeURIComponent(snapshot.task.id)}`)
@@ -228,7 +234,15 @@ export default function ScanFindingDetailClient() {
         {web?.extract?.trim() && section('extract', l.extract, text(web.extract), web.extract)}
         {web?.remediation?.trim() && section('remediation', l.remediation, text(web.remediation), web.remediation)}
         {web && references.length > 0 && section('references', l.references, <ul className="space-y-2 text-sm">{references.map(ref => <li key={ref}>{/^https?:\/\//i.test(ref) ? <a href={ref} target="_blank" rel="noopener noreferrer" className="break-all underline underline-offset-4">{ref}</a> : ref}</li>)}</ul>)}
-        {retests.length > 0 && section('retest', l.retestRecord, <div className="space-y-3">{retests.map(item => {
+        {(retests.length > 0 || retestSessions.some(item => !item.completed)) && section('retest', l.retestRecord, <div className="space-y-3">{retestSessions.filter(item => !item.completed).map(item => {
+          const active = item.active
+          return <article key={item.id} className={cn('rounded-xl border p-4', active ? 'border-primary/45 bg-primary/[0.055]' : 'border-border bg-muted/10')}>
+            <div className="flex flex-wrap items-center justify-between gap-2"><Badge variant="outline" className={cn('gap-1.5', active ? 'border-primary/40 bg-primary/10 text-primary' : 'border-border bg-muted/40 text-muted-foreground')}>{active ? <Loader2 className="h-3 w-3 animate-spin" /> : null}{active ? l.retestInProgress : l.retestEnded}</Badge><span className="text-xs text-muted-foreground">{l.retestStartedAt} {formatDateTime(item.createdAt)}</span></div>
+            <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6">{item.conversationTitle || item.findingTitle || l.retestConversationFallback}</p>
+            <p className="mt-1 text-xs leading-6 text-muted-foreground">{active ? l.retestInProgressNote : l.retestEndedNote} · {l.retestLastActivity} {formatDateTime(item.conversationUpdatedAt)}</p>
+            <Link href={`/ai/workbench?session=${encodeURIComponent(item.conversationId)}`} className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-md border border-primary/40 bg-primary/10 px-3 text-xs font-medium text-primary">{l.retestOpenSession}<ArrowUpRight className="h-3.5 w-3.5" /></Link>
+          </article>
+        })}{retests.map(item => {
           const label = item.result === 'fixed' ? l.fixed : item.result === 'still_vulnerable' ? l.stillVulnerable : l.inconclusive
           const resultClass = item.result === 'fixed' ? 'border-green-500/30 bg-green-500/10 text-green-300' : item.result === 'still_vulnerable' ? 'border-red-500/30 bg-red-500/10 text-red-300' : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
           return <article key={item.id} className="rounded-xl border border-border bg-muted/10 p-4">

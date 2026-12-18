@@ -42,3 +42,18 @@ export function buildFindingRetestPrompt(finding: AIWorkbenchFindingReport, mode
     ]
   return [...instructions, JSON.stringify(context, null, 2)].join('\n\n')
 }
+
+
+export function retestFindingHref(retest: { kind?: string; findingId: string; source?: string; taskId?: string; version?: number }, from?: string) {
+  const params = new URLSearchParams()
+  if (retest.kind === 'scan') {
+    params.set('source', retest.source || '')
+    params.set('taskId', retest.taskId || '')
+    params.set('version', String(retest.version || ''))
+    params.set('nativeId', retest.findingId)
+  } else {
+    params.set('id', retest.findingId)
+  }
+  if (from) params.set('from', from)
+  return `/vulnerabilities/detail?${params.toString()}`
+}

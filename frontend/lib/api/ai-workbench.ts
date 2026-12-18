@@ -26,6 +26,28 @@ export interface AIPlanItem {
   dependsOn?: string[]
 }
 
+export interface AIWorkbenchRetestTaskRef {
+  id: string
+  kind: 'ai' | 'scan' | string
+  findingId: string
+  findingTitle?: string
+  source?: string
+  taskId?: string
+  version?: number
+  standalone?: boolean
+}
+
+export interface AIWorkbenchFindingRetestSession extends AIWorkbenchRetestTaskRef {
+  conversationId: string
+  conversationTitle: string
+  conversationStatus: string
+  conversationUpdatedAt: string
+  createdAt: string
+  active: boolean
+  completed: boolean
+  retestId?: string
+}
+
 export interface AIWorkbenchTask {
   readOnly?: boolean
   id: string
@@ -58,6 +80,7 @@ export interface AIWorkbenchTask {
   planItemStatus?: string
   createdAt: string
   updatedAt: string
+  retest?: AIWorkbenchRetestTaskRef | null
 }
 
 export interface AIWorkbenchProject {
@@ -632,6 +655,7 @@ export interface AIWorkbenchFindingReport {
   edges: AIWorkbenchBlackboardEdge[]
   executionRefs: Pick<AIWorkbenchExecutionEvidence, 'id' | 'conversationId' | 'toolName' | 'status' | 'startedAt' | 'completedAt'>[]
   retests?: AIWorkbenchFindingRetest[]
+  retestSessions?: AIWorkbenchFindingRetestSession[]
   missingEvidenceRefs: string[]
   chainTruncated: boolean
 }

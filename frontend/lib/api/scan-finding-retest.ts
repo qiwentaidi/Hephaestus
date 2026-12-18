@@ -23,6 +23,25 @@ export interface ScanFindingRetest {
   createdAt: string
 }
 
+export interface ScanFindingRetestSession {
+  id: string
+  kind: 'ai' | 'scan' | string
+  findingId: string
+  findingTitle?: string
+  source?: string
+  taskId?: string
+  version?: number
+  conversationId: string
+  conversationTitle: string
+  conversationStatus: string
+  conversationUpdatedAt: string
+  createdAt: string
+  active: boolean
+  completed: boolean
+  standalone?: boolean
+  retestId?: string
+}
+
 export interface ScanFindingRetestPreparation {
   project: { id: string; name: string }
   content: string
@@ -69,4 +88,16 @@ export async function listScanFindingRetests(
     signal,
   })
   return parseData<ScanFindingRetest[]>(response)
+}
+
+export async function listScanFindingRetestSessions(
+  reference: Pick<ScanFindingRetestRef, 'nativeId'>,
+  signal?: AbortSignal,
+): Promise<ScanFindingRetestSession[]> {
+  const query = new URLSearchParams({ id: reference.nativeId })
+  const response = await fetchWithAuth(`/api/v1/ai/scan-findings/retest-sessions?${query.toString()}`, {
+    cache: 'no-store',
+    signal,
+  })
+  return parseData<ScanFindingRetestSession[]>(response)
 }

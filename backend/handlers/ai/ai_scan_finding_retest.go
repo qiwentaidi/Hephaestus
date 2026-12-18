@@ -18,6 +18,7 @@ import (
 	"hephaestus-backend/lib/pentest"
 	aipkg "hephaestus-backend/pkg/ai"
 	"hephaestus-backend/pkg/database"
+	"hephaestus-backend/pkg/logger"
 )
 
 // Scan findings live in the scan domain (vulnerability_info /
@@ -486,6 +487,48 @@ func ListScanFindingRetestsHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": views})
 }
 
+// ListScanFindingRetestSessionsHandler returns every retest conversation linked
+// to one scan finding, including attempts that are still running or ended
+// without saving a result. The immutable outcome history remains in
+// ListScanFindingRetestsHandler.
+func ListScanFindingRetestSessionsHandler(c *gin.Context) {
+	nativeID := normalizeScanFindingID(firstNonEmptyPentest(c.Query("id"), c.Query("nativeId")))
+	if nativeID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "id 不能为空"})
+		return
+	}
+	db, err := openScanFindingDB()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
+		return
+	}
+	finding, err := loadScanFindingByID(c.Request.Context(), db, nativeID)
+	if errors.Is(err, sql.ErrNoRows) {
+		c.JSON(http.StatusNotFound, gin.H{"success": false, "error": "扫描漏洞不存在: " + nativeID})
+		return
+	}
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
+		return
+	}
+	store, err := openScanRetestStore(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
+		return
+	}
+	links, err := store.ListFindingRetestSessions(c.Request.Context(), scanRetestSessionFilter(finding))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
+		return
+	}
+	views, err := findingRetestSessionViews(c.Request.Context(), store, links)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": views})
+}
+
 // runScanFindingRetestTool executes the retest tool contract when the finding
 // id resolves to a scan finding rather than a project AI finding.
 func runScanFindingRetestTool(ctx context.Context, cfg pentest.AgentLoopConfig, name string, args findingRetestToolArgs) (any, bool, error) {
@@ -505,6 +548,9 @@ func runScanFindingRetestTool(ctx context.Context, cfg pentest.AgentLoopConfig, 
 		retests, err := listScanFindingRetests(ctx, db, finding)
 		if err != nil {
 			return nil, true, err
+		}
+		if linkErr := beginScanRetestSession(ctx, cfg.Store, finding, cfg.Conversation.ID, cfg.Project.ID); linkErr != nil {
+			logger.Warning("关联扫描漏洞复测会话失败: %v", linkErr)
 		}
 		return scanFindingRetestContext(finding, retests), true, nil
 	case "record_vulnerability_retest":
@@ -528,6 +574,9 @@ func runScanFindingRetestTool(ctx context.Context, cfg pentest.AgentLoopConfig, 
 		stored, err := recordScanFindingRetest(ctx, db, finding, cfg.Conversation.ID, args.Result, args.Summary, args.Evidence, args.ExecutionRefs)
 		if err != nil {
 			return nil, true, err
+		}
+		if linkErr := completeScanRetestSession(ctx, cfg.Store, finding, cfg.Conversation.ID, cfg.Project.ID, stored.ID); linkErr != nil {
+			logger.Warning("关联扫描漏洞复测会话失败: %v", linkErr)
 		}
 		return scanFindingRetestView(stored), true, nil
 	default:

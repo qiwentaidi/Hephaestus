@@ -258,6 +258,7 @@ func SetupRoutes(r *gin.Engine) {
 			aiGroup.POST("/reports/findings", ai.ExportAIPentestFindingReportsHandler)
 			aiGroup.POST("/scan-findings/retest", ai.PrepareScanFindingRetestHandler)
 			aiGroup.GET("/scan-findings/retests", ai.ListScanFindingRetestsHandler)
+			aiGroup.GET("/scan-findings/retest-sessions", ai.ListScanFindingRetestSessionsHandler)
 			aiGroup.GET("/findings", ai.ListAIPentestFindingsHandler)
 			aiGroup.GET("/findings/management", ai.GetAIPentestFindingsManagementHandler)
 			aiGroup.GET("/findings/:findingId/lineage", ai.GetAIPentestFindingLineageHandler)
