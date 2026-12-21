@@ -1,27 +1,11 @@
 # AGENTS.md
 
-## Release repository sync
-
-The `release` remote points at `github.com/qiwentaidi/Hephaestus`. Its `developer` branch is a snapshot mirror, not a branch that shares source history.
-
-- Never merge, rebase, or push source `main` onto `release/developer`. The branch must keep starting at the imported snapshot commit and contain only curated base commits plus cherry-picked source commits added after the last sync point.
-- The last synced source commit is recorded by the `developer-sync` tag in this repository. Do not hard-code a SHA in docs or scripts.
-- Sync procedure:
-  1. `git fetch origin --tags` and `git fetch release --prune`.
-  2. `git rev-parse developer-sync^{commit}` to get the last synced source commit. Add a temporary worktree from `release/developer`.
-  3. In that worktree, cherry-pick the source range after that commit: `git cherry-pick "$LAST"..main`. Resolve conflicts and run the affected backend/frontend checks.
-  4. Push with `git push release HEAD:developer`; this should be a fast-forward.
-  5. Move the marker to the new source head: `git tag -f -a developer-sync <new-source-head> -m "last source commit synced to release/developer"` and `git push --force origin refs/tags/developer-sync`.
-  6. Remove the temporary worktree.
-- Force-push `developer` only with `--force-with-lease`, and only to replace a known partial sync. Never use `--force` to make source history fit.
-- Resolve `backend/pkg/version/version.go` conflicts in favor of the source version.
-
 ## Release pipeline
 
 Web and Desktop ship from one tag and one release; see [docs/release.md](docs/release.md) for the operator runbook.
 
 - Keep `Version` and `DesktopVersion` in `backend/pkg/version/version.go` identical; the release tag must equal both constants or the `prepare` job fails.
-- Push release tags to the `release` remote only. `Hephaestus-Source` is a private repository whose Actions minutes are exhausted, so a `v*` tag pushed to `origin` starts `release` / `docker-release` runs that can never finish; the public `Hephaestus` repository is where every artifact and GitHub Release is built. Tags that no workflow matches, such as `developer-sync`, still go to `origin`.
+- Push release tags to the `release` remote (`github.com/qiwentaidi/Hephaestus`), which is where every artifact and GitHub Release is built.
 - Build through `scripts/build.sh` and `scripts/build-desktop-release.sh` only. Do not duplicate build steps in workflow YAML; CI and local releases must stay byte-comparable and produce the same file names.
 - Build Linux artifacts inside the Docker images so the published binaries keep reproducible dependencies. The desktop Linux image is Ubuntu 24.04 because Wails v3's GTK4 backend needs GTK 4.10+; the resulting floor is GTK 4.10 + WebKitGTK 6.0 (Ubuntu 24.04 / Debian 13+), while the measured glibc symbol ceiling stays GLIBC_2.34. The Web Linux build stays on golang:1.26-alpine and is static.
 - Publish Web and Desktop assets into the same GitHub Release. Never reintroduce a separate desktop release repository.
