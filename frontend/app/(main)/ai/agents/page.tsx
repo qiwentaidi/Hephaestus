@@ -14,13 +14,11 @@ import {
   AlertTriangle,
   ArrowRight,
   Bot,
-  Check,
   CheckCircle2,
   ChevronDown,
   Columns2,
   Copy,
   Crosshair,
-  FileCode2,
   GitBranch,
   History,
   ListChecks,
@@ -45,7 +43,6 @@ import {
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -54,8 +51,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Kbd } from '@/components/ui/kbd'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Separator } from '@/components/ui/separator'
+import { buildRoleGroups, groupForKey, roleCopyFor, roleForKey, SCENARIO_ROLES, type RoleGroup } from './role-tree'
 import AgentToolVisibilitySheet from './components/AgentToolVisibilitySheet'
 import { diffPromptLines, measurePrompt, MAX_AGENT_PROMPT_BYTES } from '@/lib/agent-prompt'
 import { agentPromptKey, listAgentPrompts, saveAgentPrompt, type AgentPrompt } from '@/lib/api/agent-prompts'
@@ -69,42 +66,11 @@ const PromptEditor = dynamic(() => import('./components/PromptEditor'), {
   loading: () => <div className="h-full w-full animate-pulse rounded-lg bg-muted/30" />,
 })
 
-type AgentPromptCopy = ReturnType<typeof useI18n>['t']['agentPrompts']
-type AgentRoleCopy = AgentPromptCopy['roles'][keyof AgentPromptCopy['roles']]
-const SHARED_ROLES = ['planner', 'worker', 'controller'] as const
-type SharedRole = (typeof SHARED_ROLES)[number]
-
-const SCENARIO_ROLES = {
-  pentest: { planner: 'planner', worker: 'worker', controller: 'controller' },
-  codeaudit: { planner: 'codeaudit_planner', worker: 'codeaudit_worker', controller: 'codeaudit_mainagent' },
-  apkaudit: { planner: 'apkaudit_planner', worker: 'apkaudit_worker', controller: 'apkaudit_mainagent' },
-} as const satisfies Record<string, Record<SharedRole, string>>
-type Scenario = keyof typeof SCENARIO_ROLES
-const SCENARIOS = Object.keys(SCENARIO_ROLES) as Scenario[]
-const ROLE_BY_PROMPT_KEY = new Map<string, SharedRole>()
-for (const keys of Object.values(SCENARIO_ROLES)) {
-  for (const role of SHARED_ROLES) ROLE_BY_PROMPT_KEY.set(keys[role], role)
-}
-const ROLE_ORDER: readonly string[] = [...SHARED_ROLES, 'pentest']
 const ROLE_ICONS: Record<string, LucideIcon> = {
   planner: GitBranch,
   worker: Terminal,
   controller: SlidersHorizontal,
   pentest: Crosshair,
-}
-
-function roleForKey(key: string): string {
-  return ROLE_BY_PROMPT_KEY.get(key) ?? key
-}
-
-function roleOrder(key: string): number {
-  const index = ROLE_ORDER.indexOf(roleForKey(key))
-  return index === -1 ? ROLE_ORDER.length : index
-}
-
-function roleCopyFor(copy: AgentPromptCopy, key: string): AgentRoleCopy {
-  const roles = copy.roles as Record<string, AgentRoleCopy | undefined>
-  return roles[key] ?? { name: key, description: '' }
 }
 
 function formatStamp(value: string, language: 'zh' | 'en') {
@@ -125,8 +91,7 @@ export default function AgentManagementPage() {
   const copy = t.agentPrompts
   const [items, setItems] = useState<AgentPrompt[]>([])
   const [selected, setSelected] = useState('planner')
-  const [preferredScenario, setPreferredScenario] = useState<Scenario>('pentest')
-  const [sceneOpen, setSceneOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState<Partial<Record<RoleGroup, boolean>>>({})
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(true)
@@ -165,32 +130,16 @@ export default function AgentManagementPage() {
     if (!/Mac|iPhone|iPad|iPod/.test(navigator.userAgent)) setModKey('Ctrl')
   }, [])
 
-  const availableScenarios = SCENARIOS.filter((scene) =>
-    SHARED_ROLES.some((role) => items.some((entry) => agentPromptKey(entry) === SCENARIO_ROLES[scene][role])),
-  )
-  const scenario = availableScenarios.includes(preferredScenario) ? preferredScenario : availableScenarios[0] ?? preferredScenario
-  const scenarioRoles = SCENARIO_ROLES[scenario]
-  const sceneItems = useMemo(() => items.filter((entry) => {
-    const key = agentPromptKey(entry)
-    const role = ROLE_BY_PROMPT_KEY.get(key)
-    return !role || scenarioRoles[role] === key
-  }).sort((a, b) => roleOrder(agentPromptKey(a)) - roleOrder(agentPromptKey(b))), [items, scenarioRoles])
+  const searching = !!query.trim()
+  const groups = useMemo(() => buildRoleGroups(items, drafts, copy, query), [items, drafts, copy, query])
 
-  const visibleItems = useMemo(() => {
-    const keyword = query.trim().toLowerCase()
-    if (!keyword) return sceneItems
-    return sceneItems.filter((entry) => {
-      const key = agentPromptKey(entry)
-      const roleCopy = roleCopyFor(copy, key)
-      const text = `${roleCopyFor(copy, roleForKey(key)).name} ${roleCopy.name} ${roleCopy.description} ${drafts[key] ?? entry.prompt}`
-      return text.toLowerCase().includes(keyword)
-    })
-  }, [sceneItems, query, drafts, copy])
-
-  const isSelectedRole = (entry: AgentPrompt) => roleForKey(agentPromptKey(entry)) === selected
-  const item = visibleItems.find(isSelectedRole) ?? visibleItems[0] ?? sceneItems.find(isSelectedRole) ?? sceneItems[0]
+  // Filtering the tree must not switch the editor while a matching draft is being edited.
+  const item = items.find(entry => agentPromptKey(entry) === selected) ?? items[0]
   const itemKey = item ? agentPromptKey(item) : ''
-  const isStandalone = itemKey === 'pentest'
+  const group = groupForKey(itemKey)
+  const isStandalone = group === 'dialogue'
+  const scenario = group === 'dialogue' ? 'pentest' : group
+  const scenarioRoles = SCENARIO_ROLES[scenario]
   const roleCopy = item ? roleCopyFor(copy, itemKey) : null
   const prompt = item ? (drafts[itemKey] ?? item.prompt) : ''
   const selectedDirty = !!item && prompt !== item.prompt
@@ -306,16 +255,8 @@ export default function AgentManagementPage() {
   }, [item, selectedDirty, saving, invalidPrompt, save])
 
   const selectEntry = (key: string) => {
-    setSelected(roleForKey(key))
-    setCompare(false)
-  }
-
-  const selectScenario = (scene: Scenario) => {
-    setSceneOpen(false)
-    if (scene === scenario) return
-    setSelected(roleForKey(itemKey))
-    setPreferredScenario(scene)
-    setQuery('')
+    setSelected(key)
+    setCollapsed(current => ({ ...current, [groupForKey(key)]: false }))
     setCompare(false)
     setSaveError('')
   }
@@ -334,7 +275,7 @@ export default function AgentManagementPage() {
 
 
   return (
-    <div className="flex min-h-full w-full flex-col gap-3 p-4 md:px-6 md:pb-6 md:pt-5 2xl:h-full 2xl:min-h-0 2xl:overflow-hidden">
+    <div className="flex min-h-full w-full flex-col gap-3 p-4 md:px-6 md:pb-6 md:pt-5 xl:h-full xl:min-h-0 xl:overflow-hidden">
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h1 className="text-lg font-semibold tracking-tight">{copy.title}</h1>
@@ -402,14 +343,14 @@ export default function AgentManagementPage() {
           </div>
         </div>
       ) : (
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 xl:grid-cols-[248px_minmax(0,1fr)] 2xl:grid-cols-[280px_minmax(0,1fr)_304px]">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 xl:grid-cols-[224px_minmax(0,1fr)_272px] xl:grid-rows-[minmax(0,1fr)] 2xl:grid-cols-[280px_minmax(0,1fr)_304px]">
           <aside className="flex min-h-0 flex-col rounded-xl border border-border/80 bg-card shadow-sm">
             <div className="shrink-0 p-3 pb-0">
               <div className="flex h-6 items-center justify-between">
                 <span className="flex items-center gap-1.5 text-xs font-medium">
                   {copy.rolesLabel}
                   <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground">
-                    {sceneItems.length}
+                    {items.length}
                   </span>
                 </span>
               </div>
@@ -419,10 +360,7 @@ export default function AgentManagementPage() {
                 <Input
                   ref={searchRef}
                   value={query}
-                  onChange={(event) => {
-                    setQuery(event.target.value)
-                    setCompare(false)
-                  }}
+                  onChange={event => setQuery(event.target.value)}
                   placeholder={copy.searchPlaceholder}
                   aria-label={copy.searchPlaceholder}
                   className="h-8 rounded-lg pl-8 pr-12 text-xs"
@@ -442,8 +380,8 @@ export default function AgentManagementPage() {
               </div>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 pt-2.5">
-              {visibleItems.length === 0 ? (
+            <div className="min-h-0 max-h-[42dvh] flex-1 overflow-y-auto px-2 pb-2 pt-2.5 xl:max-h-none">
+              {groups.length === 0 ? (
                 <div className="flex flex-col items-center justify-center px-4 py-10 text-center">
                   <SearchX className="h-5 w-5 text-muted-foreground/50" />
                   <p className="mt-2 text-xs font-medium">{copy.searchEmpty}</p>
@@ -458,80 +396,68 @@ export default function AgentManagementPage() {
                   </Button>
                 </div>
               ) : (
-                (['orchestration', 'dialogue'] as const).map((group) => {
-                  const standalone = group === 'dialogue'
-                  const groupItems = visibleItems.filter((entry) => (agentPromptKey(entry) === 'pentest') === standalone)
-                  if (groupItems.length === 0) return null
+                groups.map(({ group, title, entries }) => {
+                  const expanded = searching || !collapsed[group]
                   return (
-                    <div key={group} className="mt-2 border-t border-border/70 pt-2 first:mt-0 first:border-0 first:pt-0">
-                      {standalone && (
-                        <div className="px-1.5 py-1 text-[10px] text-muted-foreground">{copy.groups.dialogue}</div>
+                    <div key={group} className="mb-2 last:mb-0">
+                      <button
+                        type="button"
+                        aria-expanded={expanded}
+                        disabled={searching}
+                        onClick={() => setCollapsed(current => ({ ...current, [group]: !current[group] }))}
+                        className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-xs font-medium text-muted-foreground enabled:hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <ChevronDown aria-hidden className={cn('size-3.5 transition-transform', !expanded && '-rotate-90')} />
+                        {title}
+                      </button>
+                      {expanded && (
+                        <ul aria-label={title} className="ml-[15px] border-l border-border pl-3">
+                          {entries.map(entry => {
+                            const key = agentPromptKey(entry)
+                            const draft = drafts[key] !== undefined && drafts[key] !== entry.prompt
+                            return (
+                              <li key={key} className="relative py-0.5 before:absolute before:-left-3 before:top-1/2 before:w-3 before:border-t before:border-border">
+                                <button
+                                  type="button"
+                                  aria-pressed={key === itemKey}
+                                  disabled={saving}
+                                  onClick={() => selectEntry(key)}
+                                  className={cn(
+                                    'flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60',
+                                    key === itemKey ? 'bg-primary/10 font-medium text-primary' : 'hover:bg-muted/50',
+                                  )}
+                                >
+                                  <RoleIcon role={key} className="size-4 shrink-0" />
+                                  <span className="min-w-0 flex-1 truncate">{roleCopyFor(copy, key).name}</span>
+                                  {draft ? <span className="text-[10px]">{copy.unsavedShort}</span> : entry.customized && (
+                                    <span className="size-1.5 shrink-0 rounded-full bg-primary" title={copy.customized}>
+                                      <span className="sr-only">{copy.customized}</span>
+                                    </span>
+                                  )}
+                                </button>
+                              </li>
+                            )
+                          })}
+                        </ul>
                       )}
-                      <div className="space-y-0.5">
-                        {groupItems.map((entry) => {
-                          const key = agentPromptKey(entry)
-                          return (
-                            <RoleCard
-                              key={roleForKey(key)}
-                              item={entry}
-                              copy={copy}
-                              active={key === itemKey}
-                              draft={drafts[key] !== undefined && drafts[key] !== entry.prompt}
-                              disabled={saving}
-                              onSelect={() => selectEntry(key)}
-                            />
-                          )
-                        })}
-                      </div>
                     </div>
                   )
                 })
               )}
             </div>
-
-            <div className="shrink-0 border-t border-border/70 p-3">
-              <div className="rounded-lg border border-border/70 bg-muted/20 p-2.5">
-                <p className="text-[10px] leading-4 text-muted-foreground">{copy.snapshotHint}</p>
-                <div className="mt-2.5 flex items-center justify-between text-[10.5px]">
-                  <span className="flex items-center gap-1.5 text-muted-foreground">
-                    <ShieldCheck className="h-3 w-3" />
-                    {copy.byteLimit}
-                  </span>
-                  <span className={cn('font-mono text-[10px]', byteUsage >= 80 ? 'text-foreground' : 'text-muted-foreground')}>
-                    {byteUsage}%
-                  </span>
-                </div>
-                <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-border/60">
-                  <div
-                    className={cn('h-full rounded-full transition-all', byteUsage >= 80 ? 'bg-foreground/50' : 'bg-muted-foreground/30')}
-                    style={{ width: `${Math.max(byteUsage, metrics.bytes > 0 ? 1 : 0)}%` }}
-                  />
-                </div>
-                <div className="mt-2.5 hidden space-y-1 border-t border-border/60 pt-2 2xl:block">
-                  <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-                    <span>{copy.shortcutSearch}</span>
-                    <Kbd className="h-4 min-w-0 px-1 text-[9px]">{modKey}K</Kbd>
-                  </div>
-                  <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-                    <span>{copy.shortcutSave}</span>
-                    <Kbd className="h-4 min-w-0 px-1 text-[9px]">{modKey}S</Kbd>
-                  </div>
-                </div>
-              </div>
-            </div>
           </aside>
 
-          <section className="flex h-[70vh] min-h-[520px] min-w-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-card shadow-sm xl:h-auto xl:min-h-[520px] 2xl:h-auto 2xl:min-h-0">
+          <section className="flex h-[70vh] min-h-[520px] min-w-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-card shadow-sm xl:h-auto xl:min-h-0">
             <div className="flex shrink-0 items-start gap-3 border-b border-border/70 px-4 pb-3.5 pt-4 md:px-5">
               <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-border bg-muted/50 text-foreground">
                 <RoleIcon role={itemKey} className="h-5 w-5" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <h2 className="text-base font-semibold tracking-tight">{roleCopyFor(copy, roleForKey(itemKey)).name}</h2>
+                  <h2 className="text-base font-semibold tracking-tight">{roleCopy.name}</h2>
                   <Badge variant="outline" className="h-5 px-1.5 text-[9.5px] font-normal">{copy.builtin}</Badge>
                   <Badge variant="outline" className="h-5 px-1.5 text-[9.5px] font-normal">
-                    {copy.roleKinds[isStandalone ? 'dialogue' : scenario === 'codeaudit' ? 'codeaudit' : 'orchestration']}
+                    {isStandalone ? copy.roleKinds.dialogue : copy.scenarios[scenario]}
                   </Badge>
                   <Badge
                     variant="outline"
@@ -676,42 +602,35 @@ export default function AgentManagementPage() {
             </div>
           </section>
 
-          <aside className="grid min-h-0 gap-3 sm:grid-cols-2 xl:col-span-2 xl:grid-cols-2 2xl:col-span-1 2xl:flex 2xl:flex-col 2xl:overflow-y-auto">
-            {availableScenarios.length > 0 && (
-              <section className="flex shrink-0 items-center justify-between gap-2 rounded-xl border border-border/80 bg-card px-3.5 py-2.5 shadow-sm sm:col-span-2">
-                <h3 className="text-[11px] font-medium">{copy.scenario}</h3>
-                <Popover open={sceneOpen} onOpenChange={setSceneOpen}>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-7 min-w-0 gap-2 px-2.5 text-[11px]"
-                      aria-label={`${copy.scenario}: ${copy.scenarios[scenario]}`}
-                      disabled={saving}
-                    >
-                      <span className="truncate">{copy.scenarios[scenario]}</span>
-                      <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent align="end" aria-label={copy.scenario} className="w-56 p-0">
-                    <Command>
-                      <CommandInput placeholder={copy.searchScenario} aria-label={copy.searchScenario} />
-                      <CommandList>
-                        <CommandEmpty>{copy.noScenarios}</CommandEmpty>
-                        <CommandGroup>
-                          {availableScenarios.map((scene) => (
-                            <CommandItem key={scene} value={copy.scenarios[scene]} onSelect={() => selectScenario(scene)}>
-                              <span className={cn(scene === scenario && 'font-medium')}>{copy.scenarios[scene]}</span>
-                              {scene === scenario && <Check className="ml-auto h-3.5 w-3.5" aria-label={copy.currentScenario} />}
-                            </CommandItem>
-                          ))}
-                        </CommandGroup>
-                      </CommandList>
-                    </Command>
-                  </PopoverContent>
-                </Popover>
-              </section>
-            )}
+          <aside className="grid min-h-0 gap-3 sm:grid-cols-2 xl:flex xl:flex-col xl:overflow-y-auto">
+            <SidePanel title={copy.editInfo}>
+              <p className="text-[10px] leading-4 text-muted-foreground">{copy.snapshotHint}</p>
+              <div className="mt-2.5 flex items-center justify-between text-[10.5px]">
+                <span className="flex items-center gap-1.5 text-muted-foreground">
+                  <ShieldCheck className="h-3 w-3" />
+                  {copy.byteLimit}
+                </span>
+                <span className={cn('font-mono text-[10px]', byteUsage >= 80 ? 'text-foreground' : 'text-muted-foreground')}>
+                  {byteUsage}%
+                </span>
+              </div>
+              <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-border/60">
+                <div
+                  className={cn('h-full rounded-full transition-all', byteUsage >= 80 ? 'bg-foreground/50' : 'bg-muted-foreground/30')}
+                  style={{ width: `${Math.max(byteUsage, metrics.bytes > 0 ? 1 : 0)}%` }}
+                />
+              </div>
+              <div className="mt-2.5 space-y-1 border-t border-border/60 pt-2">
+                <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                  <span>{copy.shortcutSearch}</span>
+                  <Kbd className="h-4 min-w-0 px-1 text-[9px]">{modKey}K</Kbd>
+                </div>
+                <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                  <span>{copy.shortcutSave}</span>
+                  <Kbd className="h-4 min-w-0 px-1 text-[9px]">{modKey}S</Kbd>
+                </div>
+              </div>
+            </SidePanel>
             <SidePanel
               title={copy.versionState}
               action={<span className="text-[10px] text-muted-foreground">{selectedDirty ? copy.unsavedShort : item.customized ? copy.customized : copy.default}</span>}
@@ -807,7 +726,6 @@ export default function AgentManagementPage() {
               <div className="space-y-2.5">
                 <RuntimeRow icon={Target} text={copy.runtimeGoal} />
                 <RuntimeRow icon={ShieldCheck} text={copy.runtimeTools} />
-                <RuntimeRow icon={FileCode2} text={copy.runtimeLimit} />
               </div>
             </SidePanel>
           </aside>
@@ -880,69 +798,6 @@ export default function AgentManagementPage() {
   )
 }
 
-function RoleCard({
-  item,
-  copy,
-  active,
-  draft,
-  disabled,
-  onSelect,
-}: {
-  item: AgentPrompt
-  copy: AgentPromptCopy
-  active: boolean
-  draft: boolean
-  disabled: boolean
-  onSelect: () => void
-}) {
-  const roleCopy = roleCopyFor(copy, agentPromptKey(item))
-  const role = roleForKey(agentPromptKey(item))
-  const status = draft ? copy.unsavedShort : item.customized ? copy.customized : copy.default
-  return (
-    <button
-      type="button"
-      onClick={onSelect}
-      disabled={disabled}
-      aria-pressed={active}
-      className={cn(
-        'group relative flex w-full items-start gap-2.5 rounded-lg border px-2.5 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60',
-        active ? 'border-border bg-muted shadow-sm' : 'border-transparent hover:bg-muted/40',
-      )}
-    >
-      <span
-        className={cn(
-          'mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-md border',
-          active
-            ? 'border-border bg-card text-foreground'
-            : 'border-border/70 bg-background/60 text-muted-foreground',
-        )}
-      >
-        <RoleIcon role={role} className="h-3.5 w-3.5" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5">
-          <span className="truncate text-[12.5px] font-medium">{roleCopyFor(copy, role).name}</span>
-          <span className="shrink-0 rounded border border-border/70 px-1 py-px text-[9px] text-muted-foreground">
-            {copy.builtin}
-          </span>
-        </span>
-        <span className="mt-0.5 line-clamp-2 block text-[10.5px] leading-4 text-muted-foreground">{roleCopy.description}</span>
-        <span className="mt-1.5 flex items-center gap-1.5 text-[10px] text-muted-foreground/80">
-          <span
-            className={cn(
-              'h-1 w-1 rounded-full',
-              draft || item.customized ? 'bg-foreground/50' : 'bg-muted-foreground/40',
-            )}
-          />
-          {status}
-          <span className="text-border">·</span>
-          <span className="font-mono">v{item.version}</span>
-        </span>
-      </span>
-    </button>
-  )
-}
-
 function RoleIcon({ role, className }: { role: string; className?: string }) {
   const Icon = ROLE_ICONS[roleForKey(role)] ?? Bot
   return <Icon className={className} />
@@ -950,7 +805,7 @@ function RoleIcon({ role, className }: { role: string; className?: string }) {
 
 function SidePanel({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section className="rounded-xl border border-border/80 bg-card p-3.5 shadow-sm">
+    <section className="rounded-xl border border-border/80 bg-card p-3.5 shadow-sm xl:grow xl:shrink-0">
       <div className="flex h-5 items-center justify-between gap-2">
         <h3 className="text-[11px] font-medium">{title}</h3>
         {action}
@@ -1017,7 +872,7 @@ function DelegationNode({
 
 function WorkbenchSkeleton() {
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 xl:grid-cols-[248px_minmax(0,1fr)] 2xl:grid-cols-[280px_minmax(0,1fr)_304px]" aria-hidden>
+    <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 xl:grid-cols-[224px_minmax(0,1fr)_272px] xl:grid-rows-[minmax(0,1fr)] 2xl:grid-cols-[280px_minmax(0,1fr)_304px]" aria-hidden>
       <div className="min-h-[280px] rounded-xl border border-border/80 bg-card p-3">
         <div className="h-4 w-24 animate-pulse rounded bg-muted" />
         <div className="mt-3 h-8 w-full animate-pulse rounded-md bg-muted" />
@@ -1028,7 +883,7 @@ function WorkbenchSkeleton() {
           ))}
         </div>
       </div>
-      <div className="flex h-[70vh] min-h-[520px] flex-col rounded-xl border border-border/80 bg-card p-4 xl:h-auto xl:min-h-[520px] 2xl:h-auto 2xl:min-h-0">
+      <div className="flex h-[70vh] min-h-[520px] flex-col rounded-xl border border-border/80 bg-card p-4 xl:h-auto xl:min-h-0">
         <div className="flex items-center gap-3">
           <div className="h-10 w-10 animate-pulse rounded-xl bg-muted" />
           <div className="flex-1 space-y-2">
@@ -1039,7 +894,7 @@ function WorkbenchSkeleton() {
         <div className="mt-5 h-9 w-full animate-pulse rounded-md bg-muted/60" />
         <div className="mt-3 min-h-0 flex-1 animate-pulse rounded-lg bg-muted/40" />
       </div>
-      <div className="hidden flex-col gap-3 xl:col-span-2 xl:grid xl:grid-cols-2 2xl:col-span-1 2xl:flex">
+      <div className="hidden flex-col gap-3 xl:flex xl:overflow-hidden">
         {[0, 1, 2].map((value) => (
           <div key={value} className="h-28 animate-pulse rounded-xl border border-border/80 bg-card" />
         ))}

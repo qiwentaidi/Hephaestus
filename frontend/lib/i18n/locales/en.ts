@@ -3223,6 +3223,7 @@ export const en: Locale = {
     backToEdit: "Back to editor",
     compareHint: "Read-only diff between the default and current content.",
     delegationQuery: "Inspect / intervene",
+    editInfo: "Editor details",
     snapshotHint: "Saving creates a new version; running tasks keep their creation snapshot.",
     wrap: "Wrap lines",
     promptHint: "Applies to new conversations",

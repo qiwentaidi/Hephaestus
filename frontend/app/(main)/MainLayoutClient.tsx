@@ -1130,37 +1130,21 @@ export default function MainLayout({
 							isSidebarCompact ? "opacity-0 w-0 overflow-hidden" : "opacity-100 w-auto"
 						)}
 					>
+						<Image
+							src="/brand-mark.png"
+							alt="Hephaestus"
+							width={32}
+							height={32}
+							unoptimized
+							className="size-8 shrink-0 rounded-[8px] bg-[#18181B] p-[2px]"
+						/>
 						{desktopMode ? (
-							<>
-									<div className="flex h-8 w-8 items-center justify-center rounded-xl border border-border/60 bg-muted/20 shadow-[0_10px_24px_rgba(0,0,0,0.16)]">
-										<Image
-											src="/brand-mark.png"
-											alt="Hephaestus"
-											width={24}
-											height={24}
-											unoptimized
-											className="app-brand-mark-image h-6 w-6 flex-shrink-0"
-										/>
-									</div>
-								<div className="min-w-0">
-									<p className="truncate text-[15px] font-semibold leading-5 text-foreground">Hephaestus</p>
-									<p className="truncate text-[10px] font-medium uppercase tracking-[0.18em] text-muted-foreground/80">Desktop</p>
-								</div>
-							</>
+							<div className="min-w-0">
+								<p className="truncate text-[15px] font-semibold leading-5 text-foreground">Hephaestus</p>
+								<p className="truncate text-[10px] font-medium uppercase tracking-[0.18em] text-muted-foreground/80">Desktop</p>
+							</div>
 						) : (
-							<>
-									<div className="flex h-8 w-8 items-center justify-center rounded-lg border border-border/60 bg-muted/35 shadow-sm">
-										<Image
-											src="/brand-mark.png"
-											alt="Hephaestus"
-											width={18}
-											height={18}
-											unoptimized
-											className="app-brand-mark-image h-[18px] w-[18px] flex-shrink-0"
-										/>
-									</div>
-								<span className="font-bold text-lg whitespace-nowrap text-foreground">Hephaestus</span>
-							</>
+							<span className="font-bold text-lg whitespace-nowrap text-foreground">Hephaestus</span>
 						)}
 					</div>
 					{(!desktopMode || narrowViewport) && (

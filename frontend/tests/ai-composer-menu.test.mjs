@@ -26,6 +26,17 @@ test('goal and tools share a compact list without source groups or a description
   assert.doesNotMatch(menu.slice(menu.indexOf('data-slot="composer-command-menu"')), /composer-mcp-label|mcpToolSummary|sourceName|item\.description/)
 })
 
+test('desktop project strip uses a 40px single-line bar with 4px vertical padding', () => {
+  const composer = read('page.tsx')
+  const stripClass = composer.match(/data-slot="ai-workbench-project-strip"[\s\S]{0,300}?className=\{cn\(\s*'([^']+)'/)?.[1] ?? ''
+  const tokens = stripClass.split(/\s+/)
+  assert(tokens.includes('md:h-10'))
+  assert(tokens.includes('md:py-1'))
+  assert(!tokens.includes('md:py-2.5') && !tokens.includes('md:py-0.5'))
+  assert(tokens.includes('px-2') && tokens.includes('py-1') && tokens.includes('text-sm'))
+  assert.match(composer, /data-slot="ai-workbench-project-trigger"[\s\S]{0,300}?className="h-8 [^"]*text-sm font-medium/)
+})
+
 test('commands overlay the top project strip without moving the composer', () => {
   const composer = read('page.tsx')
   assert.match(composer, /bottom-full z-40 mb-1\.5" data-slot="composer-command-popup"/)

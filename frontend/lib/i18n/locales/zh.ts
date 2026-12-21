@@ -3195,6 +3195,7 @@ export const zh = {
     backToEdit: "返回编辑",
     compareHint: "只读对照：程序默认与当前内容的差异。",
     delegationQuery: "查询进度 / 干预",
+    editInfo: "编辑信息",
     snapshotHint: "保存即生成新版本；运行中的任务继续使用创建时的快照。",
     wrap: "自动换行",
     promptHint: "保存后对新会话生效",
