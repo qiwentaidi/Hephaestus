@@ -8,7 +8,16 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"hephaestus-backend/lib/pentest"
+	"hephaestus-backend/lib/pentest/taskengine/agent"
 )
+
+func TestNativeAgentPromptsAreBrandNeutral(t *testing.T) {
+	for key, prompt := range agent.BuiltinPromptSeeds() {
+		if strings.Contains(strings.ToLower(prompt), "hephaestus") {
+			t.Errorf("role %s includes the product name", key)
+		}
+	}
+}
 
 func TestSaveAIAgentPromptHTTP(t *testing.T) {
 	store := openAIPentestHandlerTestStore(t)

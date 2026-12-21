@@ -40,7 +40,7 @@ test('standalone plan page is no longer linked', () => {
   assert.doesNotMatch(layout, /ai\/plans/)
 })
 
-test('task management unifies batch and orchestration tasks', () => {
+test('task management keeps legacy batches and creates only orchestration tasks', () => {
   const tasks = read('app/(main)/ai/tasks/components/TaskManagement.tsx')
   const create = read('app/(main)/ai/tasks/components/TaskCreateDialog.tsx')
   const detail = read('app/(main)/ai/tasks/components/PlanTaskDetail.tsx')
@@ -50,7 +50,11 @@ test('task management unifies batch and orchestration tasks', () => {
   assert.match(tasks, /<TaskCreateDialog/)
   assert.match(tasks, /<PlanTaskDetail/)
   assert.doesNotMatch(tasks, /asset-center/)
-  assert.match(create, /taskMode === 'plan'/)
+  assert.doesNotMatch(create, /taskMode|createAIBatchQueue|modeBatchHint/)
+  assert.doesNotMatch(tasks, /kindFilter|openCreate\(queue\)|copySource/)
+  assert.match(tasks, /listAIBatchQueues/)
+  assert.match(tasks, /<BatchTaskDetail/)
+  assert.match(tasks, /l\.batchTab/)
   assert.match(create, /createAIPlanRun/)
   assert.match(detail, /PlanStatusBadge/)
 })

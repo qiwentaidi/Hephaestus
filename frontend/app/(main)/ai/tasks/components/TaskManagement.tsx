@@ -62,9 +62,7 @@ export default function TaskManagement() {
   const [selected, setSelected] = useState<string[]>([])
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<string[]>([])
-  const [kindFilter, setKindFilter] = useState('all')
   const [creating, setCreating] = useState(false)
-  const [copySource, setCopySource] = useState<AIBatchQueue>()
   const [copyPlanSource, setCopyPlanSource] = useState<AIPlanRunListItem>()
   const [busy, setBusy] = useState(false)
   const [listsLoaded, setListsLoaded] = useState(false)
@@ -91,7 +89,6 @@ export default function TaskManagement() {
   const router = useRouter()
   const closeCreateDialog = useCallback(() => {
     setCreating(false)
-    setCopySource(undefined)
     setCopyPlanSource(undefined)
     if (deepLinkPlanSource) {
       setDeepLinkPlanSource(null)
@@ -191,7 +188,6 @@ export default function TaskManagement() {
     ? [task.name, projectName(task.projectId), ...(task.queue?.items || []).map(item => item.instruction)]
     : [task.name, task.plan?.run.objective, projectName(task.projectId)]
   const visibleTasks = unifiedTasks.filter(task => {
-    if (kindFilter !== 'all' && task.kind !== kindFilter) return false
     if (statusFilter.length > 0 && !statusFilter.includes(taskStatusGroup(task.kind, task.status))) return false
     return !needle || task.plan?.planItemMatch || taskText(task).filter(Boolean).join(' ').toLocaleLowerCase().includes(needle)
   })
@@ -375,12 +371,11 @@ export default function TaskManagement() {
     catch (e) { toast.error(e instanceof Error ? e.message : l.error) }
     finally { setBusy(false) }
   }
-  const openCreate = (source?: AIBatchQueue) => { setCopySource(source); setCopyPlanSource(undefined); setCreating(true) }
-  const copyPlan = (plan: AIPlanRunListItem) => { setCopySource(undefined); setCopyPlanSource(plan); setCreating(true) }
+  const openCreate = () => { setCopyPlanSource(undefined); setCreating(true) }
+  const copyPlan = (plan: AIPlanRunListItem) => { setCopyPlanSource(plan); setCreating(true) }
   const queueMenu = (queue: AIBatchQueue) => <DropdownMenu modal={false}>
     <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8 shrink-0" disabled={busy} aria-label={`${l.more}: ${queue.name}`}><MoreHorizontal className="size-4" /></Button></DropdownMenuTrigger>
     <DropdownMenuContent align="end">
-      <DropdownMenuItem onSelect={() => openCreate(queue)}><Copy />{l.copyTask}</DropdownMenuItem>
       <DropdownMenuItem disabled={!queue.projectId} onSelect={() => setStorageProject({ id: queue.projectId, name: projectName(queue.projectId) })}><FileText />{l.projectStorage}</DropdownMenuItem>
       {canPauseQueue(queue) && <DropdownMenuItem onSelect={() => void act([queue.id], 'pause')}><Pause />{l.pause}</DropdownMenuItem>}
       {canResumeQueue(queue) && <DropdownMenuItem onSelect={() => void act([queue.id], 'resume')}><Play />{queue.status === 'pending' ? l.start : l.resume}</DropdownMenuItem>}
@@ -453,9 +448,6 @@ export default function TaskManagement() {
               <Checkbox className="ml-auto" checked={allVisibleSelected} onCheckedChange={toggleVisibleSelection} aria-label={l.selectVisible} />
             </>}
           </div>
-          <div role="group" aria-label={l.listTitle} className="mt-3 flex rounded-md border p-0.5">
-            {(['all', 'batch', 'plan'] as const).map(kind => <button key={kind} type="button" aria-pressed={kindFilter === kind} className={cn('min-w-0 flex-1 rounded px-2 py-1.5 text-xs focus-visible:outline-2 focus-visible:outline-foreground', kindFilter === kind ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:text-foreground')} onClick={() => setKindFilter(kind)}>{kind === 'all' ? l.all : kind === 'batch' ? l.batchTab : p.tab}</button>)}
-          </div>
         </div>
         <div className="max-h-[28dvh] min-h-0 flex-1 overflow-y-auto xl:max-h-none">
           {visibleTasks.map(task => {
@@ -466,14 +458,14 @@ export default function TaskManagement() {
             return <div key={task.key} className={cn('group relative flex items-start gap-2 border-b border-l-2 border-l-transparent px-3 py-3 last:border-b-0 hover:bg-muted/30', active && 'border-l-foreground bg-muted/50', selected.includes(task.key) && 'bg-muted/30')}>
               <Checkbox className="mt-1" disabled={busy} aria-label={`${l.selectQueue}: ${task.name}`} checked={selected.includes(task.key)} onCheckedChange={checked => setSelected(prev => checked === true ? [...new Set([...prev, task.key])] : prev.filter(value => value !== task.key))} />
               <button type="button" aria-current={active ? 'true' : undefined} className="min-w-0 flex-1 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-foreground" onClick={() => task.queue ? chooseQueue(task.queue) : task.plan ? choosePlan(task.plan) : undefined}>
-                <span className="flex min-w-0 items-center gap-2 pr-8"><Badge variant="outline" className="h-5 shrink-0 rounded px-1 text-[10px]">{isBatch ? l.batchTab : task.plan?.run.scenario === 'apkaudit' ? p.scenarioAPK : p.tab}</Badge>{task.plan?.run.scenario === 'codeaudit' && <Badge variant="secondary" className="h-5 shrink-0 rounded px-1 text-[10px] font-normal">{p.codeauditBadge}</Badge>}<span className="min-w-0 flex-1 truncate text-sm font-semibold" title={task.name}>{task.name}</span></span>
+                <span className="flex min-w-0 items-center gap-2 pr-8">{(isBatch || task.plan?.run.scenario === 'apkaudit') && <Badge variant="outline" className="h-5 shrink-0 rounded px-1 text-[10px]">{isBatch ? l.batchTab : p.scenarioAPK}</Badge>}{task.plan?.run.scenario === 'codeaudit' && <Badge variant="secondary" className="h-5 shrink-0 rounded px-1 text-[10px] font-normal">{p.codeauditBadge}</Badge>}<span className="min-w-0 flex-1 truncate text-sm font-semibold" title={task.name}>{task.name}</span></span>
                 <span className="mt-2 flex flex-wrap items-center gap-2 pr-8">{isBatch ? badge(task.status as BatchStatus) : <PlanStatusBadge status={task.status} />}<span className="text-xs tabular-nums text-muted-foreground">{isBatch ? `${l.processed} ${summary?.processed || 0}/${summary?.total || 0}` : `${p.total.replace('{count}', String(task.plan?.itemTotal || 0))} · ${p.completed.replace('{count}', String(planCompleted))}`}</span></span>
                 <span className="mt-1.5 flex justify-between gap-2 text-[11px] leading-5 text-muted-foreground">{task.queue && projectName(task.projectId) !== task.name && <span className="min-w-0 truncate">{projectName(task.projectId)}</span>}<time className="ml-auto shrink-0">{date(task.updatedAt)}</time></span>
               </button>
               <div className="absolute right-3 top-3">{task.queue ? queueMenu(task.queue) : task.plan ? planMenu(task.plan) : null}</div>
             </div>
           })}
-          {!visibleTasks.length && <Empty className="min-h-48"><EmptyDescription>{unifiedTasks.length ? l.noMatches : l.empty}</EmptyDescription>{unifiedTasks.length > 0 && <Button variant="outline" onClick={() => { setQuery(''); setStatusFilter([]); setKindFilter('all') }}>{l.clearFilters}</Button>}</Empty>}
+          {!visibleTasks.length && <Empty className="min-h-48"><EmptyDescription>{unifiedTasks.length ? l.noMatches : l.empty}</EmptyDescription>{unifiedTasks.length > 0 && <Button variant="outline" onClick={() => { setQuery(''); setStatusFilter([]) }}>{l.clearFilters}</Button>}</Empty>}
         </div>
       </section>
       <section aria-label={l.detail} ref={detailScroll} className="h-[max(28rem,calc(100dvh-17rem))] min-h-0 min-w-0 shrink-0 overflow-hidden rounded-xl border bg-card/30 md:h-[max(32rem,calc(100dvh-12rem))] xl:h-auto">
@@ -485,7 +477,7 @@ export default function TaskManagement() {
       </section>
     </div>}
     {storageProject && <ProjectStorageDialog key={storageProject.id} project={storageProject} onClose={() => setStorageProject(null)} />}
-    {(creating || deepLinkPlanSource !== null) ? <TaskCreateDialog key={deepLinkPlanSource ? 'deep-link' : 'manual'} projects={projects} projectId={detail?.projectId} source={copySource} planSource={copyPlanSource} initialMode={deepLinkPlanSource ? 'plan' : undefined} initialPlanSourceTaskIds={deepLinkPlanSource || undefined} onClose={closeCreateDialog} onCreated={queue => { closeCreateDialog(); setQueues(prev => [queue, ...prev]); setQuery(''); setStatusFilter([]); setKindFilter('all'); chooseQueue(queue); toast.success(l.created); void refresh(true); void refreshProjects() }} onPlanCreated={plan => { closeCreateDialog(); setSelectedTaskKey(`plan:${plan.run.id}`); setQuery(''); setStatusFilter([]); setKindFilter('all'); toast.success(p.createCreated); void refresh(true); void refreshProjects() }} /> : null}
+    {(creating || deepLinkPlanSource !== null) ? <TaskCreateDialog key={deepLinkPlanSource ? 'deep-link' : 'manual'} projects={projects} planSource={copyPlanSource} initialPlanSourceTaskIds={deepLinkPlanSource || undefined} onClose={closeCreateDialog} onPlanCreated={plan => { closeCreateDialog(); setSelectedTaskKey(`plan:${plan.run.id}`); setQuery(''); setStatusFilter([]); toast.success(p.createCreated); void refresh(true); void refreshProjects() }} /> : null}
     <AlertDialog open={deleteTargets.length > 0} onOpenChange={open => { if (!open && !busy) setDeleteKeys([]) }}>
       <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{countLabel(l.deleteConfirmMixed, deleteTargets.length)}</AlertDialogTitle><AlertDialogDescription>{l.deleteScopeMixed}</AlertDialogDescription></AlertDialogHeader>
         <ul className="max-h-48 space-y-2 overflow-y-auto rounded-md border p-3 text-sm">{deleteTargets.map(target => <li key={target.key} className="flex items-center justify-between gap-3"><span className="flex min-w-0 items-center gap-2"><Badge variant="outline" className="h-5 shrink-0 rounded px-1 text-[10px]">{target.kind === 'batch' ? l.batchTab : p.tab}</Badge><span className="break-words">{target.name}</span></span>{target.kind === 'batch' ? badge(target.status as BatchStatus) : <PlanStatusBadge status={target.status} />}</li>)}</ul>

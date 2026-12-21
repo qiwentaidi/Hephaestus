@@ -14,17 +14,8 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { NumberInput } from '@/components/ui/number-input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import {
   Sheet,
   SheetContent,
@@ -38,16 +29,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { buildCombinationPresetCards } from '@/app/(main)/scan/vuln-scan/components/combinationPresetUi'
 import { fetchWithAuth } from '@/lib/api'
 import { getProxyUrl } from '@/lib/proxy'
-import { createAIBatchQueue } from '@/lib/api/ai-batch'
 import {
-  listAIWorkbenchModelOptions,
   listAllAIWorkbenchPenTestProjects,
   type AIWorkbenchProject,
-  type AIWorkbenchModelOptionsResponse,
 } from '@/lib/api/ai-workbench'
 import type { AssetLedgerEntity, AssetLedgerEntityCategory } from '@/lib/api/unified-assets'
 import {
-  buildAIInstructions,
   deriveAITargets,
   deriveCombinationTargets,
   summarizeSkippedReasons,
@@ -64,12 +51,10 @@ import {
 import { useI18n } from '@/lib/i18n'
 import toast from '@/lib/toast'
 import { cn } from '@/lib/utils'
-import { AIProjectSelection } from '@/components/ai-project-selection'
 import { TaskCreateDialog } from '../../ai/tasks/components/TaskCreateDialog'
 
 const PRESET_PREFIX = 'preset:'
 const SAVED_PREFIX = 'saved:'
-const BUILT_IN_AI_TEMPLATE = '__builtin__'
 
 type ScanMode = 'combination' | 'ai'
 
@@ -80,16 +65,7 @@ interface CombinationTemplate {
   config?: unknown
 }
 
-interface AIDialogueTemplate {
-  id: string
-  name: string
-  description?: string
-  config?: { prompt?: string }
-}
-
-type CreatedResult =
-  | { kind: 'combination'; taskId: string; name: string }
-  | { kind: 'ai'; queueId: string; name: string; count: number }
+type CreatedResult = { taskId: string; name: string }
 
 function formatText(template: string, values: Record<string, string | number>) {
   return Object.entries(values).reduce(
@@ -203,20 +179,8 @@ export function AssetScanDialog({
   const [combinationTemplateId, setCombinationTemplateId] = useState(
     () => `${PRESET_PREFIX}${defaultPresetId(activeCategory)}`,
   )
-  const [aiTemplates, setAITemplates] = useState<AIDialogueTemplate[]>([])
-  const [loadingAITemplates, setLoadingAITemplates] = useState(true)
-  const [selectedAITemplateId, setSelectedAITemplateId] = useState('')
-  const [modelOptions, setModelOptions] = useState<AIWorkbenchModelOptionsResponse | null>(null)
-  const [selectedModel, setSelectedModel] = useState('')
-  const [concurrency, setConcurrency] = useState('3')
-  // 智能编排的 Worker 并发默认 4（与「新建任务」对齐）；批量模式的 concurrency
-  // 是另一套语义（同时跑的会话数），保持原默认 3，两者互不影响。
-  const [executeNow, setExecuteNow] = useState(true)
-  const [aiExecution, setAIExecution] = useState<'orchestration' | 'batch'>('orchestration')
   const [taskNameOverride, setTaskNameOverride] = useState<string | null>(null)
   const [projects, setProjects] = useState<AIWorkbenchProject[]>([])
-  const [projectId, setProjectId] = useState('')
-  const [loadingProjects, setLoadingProjects] = useState(true)
   const [projectsFailed, setProjectsFailed] = useState(false)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
@@ -237,54 +201,26 @@ export function AssetScanDialog({
     let cancelled = false
     listAllAIWorkbenchPenTestProjects().then(data => { if (!cancelled) setProjects(data) })
       .catch(() => { if (!cancelled) setProjectsFailed(true) })
-      .finally(() => { if (!cancelled) setLoadingProjects(false) })
     return () => { cancelled = true }
   }, [])
 
   useEffect(() => {
     let cancelled = false
     const load = async () => {
-      const results = await Promise.allSettled([
-        loadScanTemplates('combination'),
-        loadScanTemplates('ai_dialogue'),
-        listAIWorkbenchModelOptions(),
-      ])
+      const templates = await loadScanTemplates('combination').catch(() => [])
       if (cancelled) return
 
-      if (results[0].status === 'fulfilled') {
-        setCombinationTemplates(
-          results[0].value
-            .map((item: any) => ({
-              id: String(item?.id || ''),
-              name: String(item?.name || ''),
-              description: typeof item?.description === 'string' ? item.description : '',
-              config: item?.config,
-            }))
-            .filter((item) => item.id && item.name),
-        )
-      }
+      setCombinationTemplates(
+        templates
+          .map((item: any) => ({
+            id: String(item?.id || ''),
+            name: String(item?.name || ''),
+            description: typeof item?.description === 'string' ? item.description : '',
+            config: item?.config,
+          }))
+          .filter((item) => item.id && item.name),
+      )
       setLoadingCombinationTemplates(false)
-
-      if (results[1].status === 'fulfilled') {
-        setAITemplates(
-          results[1].value
-            .map((item: any) => ({
-              id: String(item?.id || ''),
-              name: String(item?.name || ''),
-              description: typeof item?.description === 'string' ? item.description : '',
-              config: item?.config && typeof item.config === 'object'
-                ? { prompt: typeof item.config.prompt === 'string' ? item.config.prompt : '' }
-                : undefined,
-            }))
-            .filter((item) => item.id && item.name),
-        )
-      }
-      setLoadingAITemplates(false)
-
-      if (results[2].status === 'fulfilled') {
-        setModelOptions(results[2].value)
-      }
-
     }
     void load()
     return () => {
@@ -368,25 +304,6 @@ export function AssetScanDialog({
   )
 
   const aiTargets = useMemo(() => deriveAITargets(entities), [entities])
-  const selectedAITemplate = aiTemplates.find((item) => item.id === selectedAITemplateId)
-  const aiInstructions = useMemo(
-    () => buildAIInstructions(aiTargets, selectedAITemplate?.config?.prompt, language),
-    [aiTargets, selectedAITemplate, language],
-  )
-
-  const usableModelOptions = useMemo(
-    () => (modelOptions?.options || []).filter((option) => option.enabled && option.configured),
-    [modelOptions],
-  )
-
-  const defaultModelValue = useMemo(() => {
-    if (!usableModelOptions.length) return ''
-    const preferred = usableModelOptions.find((option) => option.defaultForWorkbench)
-      || usableModelOptions.find((option) => option.providerId === modelOptions?.defaultProviderId)
-      || usableModelOptions[0]
-    return `${preferred.providerId}::${preferred.model}`
-  }, [modelOptions?.defaultProviderId, usableModelOptions])
-  const activeModel = selectedModel || defaultModelValue
 
   const templateLabel = mode === 'combination'
     ? selectedSavedTemplate?.name || selectedPresetCard?.title || text.combination.title
@@ -412,11 +329,7 @@ export function AssetScanDialog({
 
   const createDisabled = creating
     || !taskName.trim()
-    || (mode === 'combination'
-      ? !combinationInputType || combinationTargets.targets.length === 0
-      : aiExecution === 'orchestration'
-        ? aiTargets.length === 0
-        : aiTargets.length === 0 || !activeModel || loadingProjects || projectsFailed)
+    || !combinationInputType || !combinationTargets.targets.length
 
   const handleCreate = async () => {
     if (creating) return
@@ -424,48 +337,25 @@ export function AssetScanDialog({
     setCreating(true)
     try {
       if (taskNameInvalid) throw new Error(text.taskNameRequired)
-      if (mode === 'combination') {
-        if (!combinationInputType) throw new Error(text.invalidTemplate)
-        if (!combinationTargets.targets.length) throw new Error(text.combination.noTargets)
-        const draft = buildCombinationDraft(combinationTargets.targets)
-        if (!draft || !draft.nodes.length) throw new Error(text.invalidTemplate)
-        const proxy = draft.proxy?.trim() || getProxyUrl()
-        const payload = proxy ? { ...draft, proxy } : draft
-        const response = await fetchWithAuth('/api/v1/webscan/combination/tasks', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        })
-        const body = await response.json().catch(() => null)
-        if (!response.ok || !body?.success) {
-          throw new Error(body?.error || text.createFailed)
-        }
-        const taskId = String(body.data?.parentTaskId || body.data?.combinationId || '')
-        setCreated({ kind: 'combination', taskId, name: draft.name })
-        toast.success(text.combination.created)
-        onCreated?.()
-      } else {
-        if (loadingProjects || projectsFailed) throw new Error(t.aiPlan.projectsLoadFailed)
-        if (!aiTargets.length) throw new Error(text.ai.noTargets)
-        if (!activeModel) throw new Error(text.ai.noModels)
-        const [providerId, model] = activeModel.split('::')
-        if (!providerId || !model) throw new Error(text.ai.noModels)
-        const n = Number(concurrency)
-        if (!Number.isInteger(n) || n < 1 || n > 8) throw new Error(text.ai.concurrencyInvalid)
-        const queue = await createAIBatchQueue({
-          name: taskName.trim(),
-          projectId: projectId || undefined,
-          instructions: aiInstructions,
-          concurrency: n,
-          providerId,
-          model,
-          executeNow,
-        })
-        const count = queue.items.length || aiInstructions.length
-        setCreated({ kind: 'ai', queueId: queue.id, name: queue.name, count })
-        toast.success(formatText(text.ai.created, { count }))
-        onCreated?.()
+      if (!combinationInputType) throw new Error(text.invalidTemplate)
+      if (!combinationTargets.targets.length) throw new Error(text.combination.noTargets)
+      const draft = buildCombinationDraft(combinationTargets.targets)
+      if (!draft || !draft.nodes.length) throw new Error(text.invalidTemplate)
+      const proxy = draft.proxy?.trim() || getProxyUrl()
+      const payload = proxy ? { ...draft, proxy } : draft
+      const response = await fetchWithAuth('/api/v1/webscan/combination/tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const body = await response.json().catch(() => null)
+      if (!response.ok || !body?.success) {
+        throw new Error(body?.error || text.createFailed)
       }
+      const taskId = String(body.data?.parentTaskId || body.data?.combinationId || '')
+      setCreated({ taskId, name: draft.name })
+      toast.success(text.combination.created)
+      onCreated?.()
     } catch (err) {
       setError(err instanceof Error ? err.message : text.createFailed)
     } finally {
@@ -508,26 +398,16 @@ export function AssetScanDialog({
             </div>
             <div>
               <p className="font-medium">
-                {created.kind === 'combination'
-                  ? text.combination.created
-                  : formatText(text.ai.created, { count: created.count })}
+                {text.combination.created}
               </p>
               <p className="mt-1 break-all text-sm text-muted-foreground">{created.name}</p>
             </div>
             <div className="flex flex-wrap justify-center gap-2">
-              {created.kind === 'combination' && created.taskId ? (
+              {created.taskId ? (
                 <Button asChild>
                   <Link href={`/scan/vuln-scan/detail?taskId=${encodeURIComponent(created.taskId)}`}>
                     <ExternalLink className="size-4" />
                     {text.combination.viewTask}
-                  </Link>
-                </Button>
-              ) : null}
-              {created.kind === 'ai' ? (
-                <Button asChild>
-                  <Link href={`/ai/tasks?queue=${encodeURIComponent(created.queueId)}`}>
-                    <ExternalLink className="size-4" />
-                    {text.ai.viewTasks}
                   </Link>
                 </Button>
               ) : null}
@@ -548,7 +428,7 @@ export function AssetScanDialog({
                 </TabsTrigger>
               </TabsList>
 
-              {!(mode === 'ai' && aiExecution === 'orchestration') && <div className="mt-4 space-y-1.5">
+              {mode === 'combination' && <div className="mt-4 space-y-1.5">
                 <Label htmlFor="asset-scan-task-name">{text.taskNameLabel}</Label>
                 <Input
                   id="asset-scan-task-name"
@@ -564,11 +444,6 @@ export function AssetScanDialog({
                     {text.taskNameRequired}
                   </p>
                 ) : null}
-              </div>}
-
-              {mode === 'ai' && aiExecution === 'batch' && <div className="mt-4 space-y-2">
-                <AIProjectSelection id="asset-scan-project" projects={projects} projectId={projectId} onChange={setProjectId} orchestration={false} name={taskName} disabled={creating || loadingProjects || projectsFailed} />
-                {projectsFailed && <p role="alert" className="text-sm text-destructive">{t.aiPlan.projectsLoadFailed}</p>}
               </div>}
 
               <TabsContent value="combination" className="mt-4 space-y-4">
@@ -679,132 +554,20 @@ export function AssetScanDialog({
               </TabsContent>
 
               <TabsContent value="ai" className="mt-4 space-y-4">
-                <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label={text.ai.title}>
-                  <button
-                    type="button"
-                    aria-pressed={aiExecution === 'orchestration'}
-                    onClick={() => setAIExecution('orchestration')}
-                    className={cn(
-                      'flex flex-col gap-1 rounded-lg border p-3 text-left transition-colors',
-                      aiExecution === 'orchestration' ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50',
-                    )}
-                  >
-                    <span className="flex items-center gap-2 text-sm font-medium"><Workflow className="size-4" />{text.ai.orchestration}</span>
-                    <span className="text-xs text-muted-foreground">{text.ai.orchestrationHint}</span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={aiExecution === 'batch'}
-                    onClick={() => setAIExecution('batch')}
-                    className={cn(
-                      'flex flex-col gap-1 rounded-lg border p-3 text-left transition-colors',
-                      aiExecution === 'batch' ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50',
-                    )}
-                  >
-                    <span className="flex items-center gap-2 text-sm font-medium"><Bot className="size-4" />{text.ai.batch}</span>
-                    <span className="text-xs text-muted-foreground">{text.ai.batchHint}</span>
-                  </button>
-                </div>
-
-                {aiExecution === 'batch' ? (
-                  <>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <div className="space-y-1.5">
-                        <Label>{text.ai.template}</Label>
-                        <Select
-                          value={selectedAITemplateId || BUILT_IN_AI_TEMPLATE}
-                          onValueChange={(value) => setSelectedAITemplateId(value === BUILT_IN_AI_TEMPLATE ? '' : value)}
-                          disabled={loadingAITemplates}
-                        >
-                          <SelectTrigger>
-                            <SelectValue placeholder={loadingAITemplates ? text.combination.loadingTemplates : text.ai.builtInTemplate} />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value={BUILT_IN_AI_TEMPLATE}>{text.ai.builtInTemplate}</SelectItem>
-                            {aiTemplates.map((template) => (
-                              <SelectItem key={template.id} value={template.id}>{template.name}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label>{text.ai.model}</Label>
-                        <Select value={activeModel} onValueChange={setSelectedModel} disabled={!usableModelOptions.length}>
-                          <SelectTrigger>
-                            <SelectValue placeholder={text.ai.model} />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {usableModelOptions.map((option) => (
-                              <SelectItem key={`${option.providerId}::${option.model}`} value={`${option.providerId}::${option.model}`}>
-                                {option.providerName} · {option.model}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="asset-scan-ai-concurrency">{text.ai.concurrency}</Label>
-                        <NumberInput
-                          id="asset-scan-ai-concurrency"
-                          min={1}
-                          max={8}
-                          step={1}
-                          value={concurrency}
-                          onChange={(event) => setConcurrency(event.target.value)}
-                        />
-                      </div>
-                      <label className="flex items-end gap-2 pb-2 text-sm">
-                        <Checkbox checked={executeNow} onCheckedChange={(value) => setExecuteNow(value === true)} />
-                        {text.ai.executeNow}
-                      </label>
-                    </div>
-
-                    {!usableModelOptions.length ? (
-                      <Alert>
-                        <AlertDescription>
-                          {text.ai.noModels}{' '}
-                          <Link href="/settings" className="underline underline-offset-4">{text.ai.openSettings}</Link>
-                        </AlertDescription>
-                      </Alert>
-                    ) : null}
-
-                    <div className="rounded-md border bg-muted/20 p-3 text-sm">
-                      <p className="font-medium">{formatText(text.ai.targetCount, { count: aiTargets.length })}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">{text.ai.tokenHint}</p>
-                    </div>
-                  </>
-                ) : (
-                  <TaskCreateDialog
-                    embedded
-                    projects={projects}
-                    initialMode="plan"
-                    initialTargets={aiTargets.map((target) => target.target)}
-                    initialProjectName={taskName.trim()}
-                    initialObjective={formatText(text.ai.defaultObjective, { count: aiTargets.length })}
-                    onClose={() => {}}
-                    onCreated={() => {}}
-                    onPlanCreated={(detail) => {
-                      const projectId = detail.project?.id || detail.run.projectId
-                      onOpenChange(false)
-                      router.push(`/ai/workbench/project?project=${encodeURIComponent(projectId)}&tab=plan`)
-                    }}
-                  />
-                )}
-
-                {aiExecution === 'batch' && aiTargets.length ? (
-                  <div className="max-h-40 overflow-y-auto rounded-md border bg-muted/20 p-2 font-mono text-xs">
-                    {aiTargets.slice(0, 100).map((target) => (
-                      <div key={target.target} className="truncate" title={target.target}>{target.target}</div>
-                    ))}
-                    {aiTargets.length > 100 ? (
-                      <div className="pt-1 text-muted-foreground">+{aiTargets.length - 100}</div>
-                    ) : null}
-                  </div>
-                ) : aiExecution === 'batch' ? (
-                  <div className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">
-                    {text.ai.noTargets}
-                  </div>
-                ) : null}
+                {projectsFailed && <p role="alert" className="text-sm text-destructive">{t.aiPlan.projectsLoadFailed}</p>}
+                <TaskCreateDialog
+                  embedded
+                  projects={projects}
+                  initialTargets={aiTargets.map((target) => target.target)}
+                  initialProjectName={taskName.trim()}
+                  initialObjective={formatText(text.ai.defaultObjective, { count: aiTargets.length })}
+                  onClose={() => {}}
+                  onPlanCreated={(detail) => {
+                    const projectId = detail.project?.id || detail.run.projectId
+                    onOpenChange(false)
+                    router.push(`/ai/workbench/project?project=${encodeURIComponent(projectId)}&tab=plan`)
+                  }}
+                />
               </TabsContent>
             </Tabs>
 
@@ -831,10 +594,10 @@ export function AssetScanDialog({
                 {text.combination.advanced}
               </Button>
             ) : null}
-            {!(mode === 'ai' && aiExecution === 'orchestration') && (
+            {mode === 'combination' && (
               <Button onClick={() => void handleCreate()} disabled={createDisabled}>
                 {creating ? <Spinner className="size-4" /> : null}
-                {mode === 'combination' ? text.combination.create : text.ai.create}
+                {text.combination.create}
               </Button>
             )}
           </SheetFooter>

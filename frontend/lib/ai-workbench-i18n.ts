@@ -55,7 +55,7 @@ const backendEnglishReplacements: Array<[string, string]> = [
   ['会话不存在或已被删除', 'Conversation not found or deleted'],
   ['会话不存在或使用已移除的执行模式', 'Conversation not found or uses a removed execution mode'],
   ['主会话不存在或不可用', 'Main conversation not found or unavailable'],
-  ['独立渗透 Agent 正在执行，请在本轮结束或停止后发送下一条消息', 'The agent is still running. Wait for this turn to finish or stop it before sending another message.'],
+  ['Agent 正在执行，请在本轮结束或停止后发送下一条消息', 'The agent is still running. Wait for this turn to finish or stop it before sending another message.'],
   ['会话正在执行，请在本轮结束或停止后重试', 'The conversation is still running. Wait for this turn to finish or stop it before retrying.'],
   ['请先配置可用的 AI 工作台模型', 'Configure an available AI workbench model first.'],
   ['所选 AI 渠道不可用', 'The selected AI provider is unavailable.'],

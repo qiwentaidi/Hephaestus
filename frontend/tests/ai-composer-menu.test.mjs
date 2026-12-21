@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import ts from 'typescript'
+
+const read = path => readFileSync(new URL(`../app/(main)/ai/workbench/${path}`, import.meta.url), 'utf8')
+const exports = {}
+const { outputText } = ts.transpileModule(read('reference-targets.ts'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+})
+new Function('exports', outputText)(exports)
+const { referenceTargets } = exports
+
+test('task previews render readable targets and keep the count separate from truncated addresses', () => {
+  assert.deepEqual(referenceTargets('["https://example.org/a,b"]', 'zh'), { preview: 'https://example.org/a,b', count: '' })
+  assert.deepEqual(referenceTargets('["a"," b ","","c"]', 'zh'), { preview: 'a、b', count: '等 3 个目标' })
+  assert.deepEqual(referenceTargets('a\r\nb\nc', 'en'), { preview: 'a, b', count: 'of 3 targets' })
+  assert.deepEqual(referenceTargets('[]', 'zh'), { preview: '', count: '' })
+  assert.equal(referenceTargets('[::1]', 'zh').preview, '[::1]')
+})
+
+test('goal and tools share a compact list without source groups or a description panel', () => {
+  const menu = read('components/ComposerCommandMenu.tsx')
+  assert.match(menu, /if \(showGoal\) commands.push[\s\S]+for \(const tool/)
+  assert.match(menu, /!tool && 'sticky top-0/)
+  assert.doesNotMatch(menu.slice(menu.indexOf('data-slot="composer-command-menu"')), /composer-mcp-label|mcpToolSummary|sourceName|item\.description/)
+})
+
+test('commands overlay the top project strip without moving the composer', () => {
+  const composer = read('page.tsx')
+  assert.match(composer, /bottom-full z-40 mb-1\.5" data-slot="composer-command-popup"/)
+  assert.match(composer, /data-slot="ai-workbench-project-strip".*command && !disabled && 'invisible'/)
+  assert.match(composer, /data-slot="ai-workbench-project-trigger"[\s\S]+data-slot="composer-command-popup"[\s\S]+data-slot="ai-workbench-composer-shell"/)
+  assert.equal(composer.match(/data-slot="ai-workbench-project-trigger"/g)?.length, 1)
+})
