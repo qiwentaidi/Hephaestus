@@ -37,7 +37,7 @@ require (
 	github.com/qiwentaidi/fingers v0.3.1
 	github.com/qiwentaidi/gonmap v0.1.7
 	github.com/qiwentaidi/telnet v0.0.2
-	github.com/qiwentaidi/trailblazer v0.3.0
+	github.com/qiwentaidi/trailblazer v0.3.1
 	github.com/qiwentaidi/utils v0.0.5
 	github.com/rabbitmq/amqp091-go v1.11.0
 	github.com/redis/go-redis/v9 v9.17.1

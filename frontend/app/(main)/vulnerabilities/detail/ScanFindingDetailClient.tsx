@@ -18,6 +18,7 @@ import { findingReturnHref } from '@/lib/finding-detail'
 import { createAIWorkbenchPenTestSession } from '@/lib/api/ai-workbench'
 import { listScanFindingRetestSessions, listScanFindingRetests, prepareScanFindingRetest, type ScanFindingRetest, type ScanFindingRetestSession } from '@/lib/api/scan-finding-retest'
 import { copyToClipboard } from '@/lib/clipboard'
+import { formatResponseJson } from '@/lib/http-response'
 import { formatDateTime } from '@/lib/date'
 import { useI18n } from '@/lib/i18n'
 import { getFindingLabels } from '@/lib/finding-i18n'
@@ -88,6 +89,10 @@ export default function ScanFindingDetailClient() {
   const [formatJSON, setFormatJSON] = useState(false)
   const [activeSection, setActiveSection] = useState('summary')
   const pageRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    setFormatJSON(false)
+  }, [reference])
 
   useEffect(() => {
     if (!reference) { setLoading(false); return }
@@ -161,8 +166,7 @@ export default function ScanFindingDetailClient() {
       toast.success(l.saved)
     } catch { toast.error(l.saveFailed) } finally { setSaving(false) }
   }
-  let formattedResponse: string | null = null
-  if (js?.response) { try { formattedResponse = JSON.stringify(JSON.parse(js.response), null, 2) } catch {} }
+  const formattedResponse = js?.response ? formatResponseJson(js.response) : null
   const canForward = Boolean(js?.request && /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|TRACE|CONNECT)\s+/m.test(js.request))
   const sendToRepeater = () => {
     if (!canForward || !js?.request) return
@@ -228,7 +232,7 @@ export default function ScanFindingDetailClient() {
         </> : section('summary', l.summary, text(detail.record.description), detail.record.description || '')}
         {section('evidence', l.evidence, web ? <VulnerabilityHttpEvidence key={`${query}:${revision}`} vulnerability={web} /> : js?.request || js?.response ? <div className="grid min-w-0 gap-4 lg:grid-cols-2">
           {js?.request && <div className="min-w-0 overflow-hidden rounded-lg border bg-muted/20"><div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b px-3 py-2"><h3 className="text-sm font-medium">{l.request}</h3><div className="flex items-center gap-1">{copyButton(js.request, l.copy)}{canForward && <Button variant="ghost" size="sm" className="h-8 gap-1.5 text-xs" onClick={sendToRepeater}><Send className="h-3.5 w-3.5" />{l.forward}</Button>}</div></div><pre className="max-h-[480px] overflow-auto whitespace-pre-wrap break-all p-4 font-mono text-xs leading-6">{js.request}</pre></div>}
-          {js?.response && <div className="min-w-0 overflow-hidden rounded-lg border bg-muted/20"><div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b px-3 py-2"><h3 className="text-sm font-medium">{l.response}</h3><div className="flex flex-wrap items-center gap-2">{formattedResponse !== null && <div className="flex items-center gap-2"><Switch id="scan-json-format" checked={formatJSON} onCheckedChange={setFormatJSON} /><Label htmlFor="scan-json-format" className="text-xs">{l.format}</Label></div>}{copyButton(js.response, l.copy)}</div></div><pre className="max-h-[480px] overflow-auto whitespace-pre-wrap break-all p-4 font-mono text-xs leading-6">{formatJSON ? formattedResponse : js.response}</pre></div>}
+          {js?.response && <div className="min-w-0 overflow-hidden rounded-lg border bg-muted/20"><div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b px-3 py-2"><h3 className="text-sm font-medium">{l.response}</h3><div className="flex flex-wrap items-center gap-2">{formattedResponse !== null && <div className="flex items-center gap-2"><Switch id="scan-json-format" checked={formatJSON} onCheckedChange={setFormatJSON} /><Label htmlFor="scan-json-format" className="text-xs">{l.format}</Label></div>}{copyButton(js.response, l.copy)}</div></div><pre className="max-h-[480px] overflow-auto whitespace-pre-wrap break-all p-4 font-mono text-xs leading-6">{formatJSON && formattedResponse !== null ? formattedResponse : js.response}</pre></div>}
         </div> : <p className="text-sm text-muted-foreground">{l.noEvidence}</p>)}
         {contexts.length > 0 && section('contexts', l.contexts, <div className="space-y-5">{contexts.map((context, index) => <div key={`${context.sourceUrl}:${index}`} className="min-w-0"><div className="mb-2 flex items-center justify-between gap-2"><span className="text-xs text-muted-foreground">{l.sourceFile}</span>{copyButton(context.sourceUrl || '', l.copy)}</div><p className="mb-3 break-all font-mono text-xs leading-6 text-muted-foreground">{context.sourceUrl || l.unknown}</p><div className="overflow-hidden rounded-lg border bg-muted/20"><div className="flex items-center justify-between gap-2 border-b px-3 py-2"><span className="text-xs text-muted-foreground">{l.snippet}</span>{copyButton(context.snippet || '', l.copy)}</div><pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all p-4 font-mono text-xs leading-6">{context.snippet || l.unknown}</pre></div></div>)}</div>)}
         {web?.extract?.trim() && section('extract', l.extract, text(web.extract), web.extract)}

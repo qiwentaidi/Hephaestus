@@ -325,6 +325,8 @@ func GetJSScanVulnerabilityDetailHandler(c *gin.Context) {
 		return
 	}
 
+	normalizeJSScanVulnerabilityResponse(db, &vuln)
+
 	detail := jsScanVulnerabilityDetailResponse{
 		VulnScanJSVulnerability: vuln,
 	}
