@@ -459,7 +459,11 @@ export const zh = {
     currentSession: "当前会话",
     projectShort: "项目",
     sessionShort: "会话",
-    projectRecordedOnly: "项目累计已记录用量；删除会话不会减少总量。",
+    usageTitle: "Token 用量",
+    projectCumulative: "项目累计",
+    inputShort: "输入",
+    outputShort: "输出",
+    cacheRate: "缓存命中率",
 
     turnTotal: "本轮 Token",
     sessionTotal: "累计 Token",

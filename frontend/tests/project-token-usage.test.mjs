@@ -23,12 +23,30 @@ for (const language of ['zh', 'en']) {
     '@/components/ui/tooltip': { Tooltip: passthrough, TooltipContent: passthrough, TooltipTrigger: passthrough },
     '@/lib/utils': { cn: (...parts) => parts.filter(Boolean).join(' ') },
   })
+  test(`${language}: compare exact totals and input cache hit rates, including single-column and missing data`, () => {
+    const render = props => renderToStaticMarkup(React.createElement(TokenUsageButton, props))
+    const projectUsage = { inputTokens: 14993970, outputTokens: 233948, cacheReadTokens: 13424640, totalTokens: 15227918 }
+    const sessionUsage = { inputTokens: 585843, outputTokens: 61526, cacheReadTokens: 465152, totalTokens: 647369 }
+    const both = render({ projectUsage, sessionUsage })
+    for (const value of ['15.23M', '647.37K', '89.5%', '79.4%', '15,227,918', '647,369']) assert.ok(both.includes(value), value)
+    assert.equal(both.match(/scope="col"/g)?.length, 2)
+    const single = render({ projectUsage })
+    assert.equal(single.match(/scope="col"/g)?.length, 1)
+    assert.ok(!single.includes(translations.tokenUsage.currentSession))
+    assert.doesNotMatch(both + single, /删除会话|Deleting sessions/)
+    for (const usage of [{ inputTokens: 0 }, { inputTokens: 10 }, { inputTokens: 2, cacheReadTokens: 3 }]) {
+      const text = render({ projectUsage: usage }).replace(/<[^>]+>/g, '')
+      assert.doesNotMatch(text, /NaN|Infinity|%/)
+    }
+    assert.match(render({ projectUsage: { inputTokens: 2, cacheReadTokens: 0 } }), /0\.0%/)
+  })
+
   test(`${language}: one token trigger and one panel combine project and session`, () => {
     const projectUsage = { totalTokens: 235500000, inputTokens: 200000000, outputTokens: 35500000, cacheReadTokens: 100000000 }
     const sessionUsage = { totalTokens: 524293, inputTokens: 517000, outputTokens: 7293, cacheReadTokens: 395264 }
     const html = renderToStaticMarkup(React.createElement(TokenUsageButton, { projectUsage, sessionUsage, showProject: true }))
     assert.ok(html.includes(`aria-label="${translations.tokenUsage.projectTotal}: 235,500,000 / ${translations.tokenUsage.currentSession}: 524,293"`))
-    for (const value of ['235.5M', '524.3K', '200,000,000', '35,500,000', '100,000,000', '517,000', '7,293', '395,264', '524,293', translations.tokenUsage.projectRecordedOnly]) assert.ok(html.includes(value), value)
+    for (const value of ['235.5M', '524.3K', '200,000,000', '35,500,000', '100,000,000', '517,000', '7,293', '395,264', '524,293']) assert.ok(html.includes(value), value)
     assert.ok(html.includes(translations.tokenUsage.projectTotal))
     assert.ok(html.includes(translations.tokenUsage.currentSession))
     assert.equal(html.match(/data-slot="token-usage-button"/g)?.length, 1)

@@ -461,7 +461,11 @@ export const en: Locale = {
     currentSession: "Current session",
     projectShort: "Project",
     sessionShort: "Session",
-    projectRecordedOnly: "Cumulative recorded project usage; deleting sessions does not reduce this total.",
+    usageTitle: "Token usage",
+    projectCumulative: "Project total",
+    inputShort: "Input",
+    outputShort: "Output",
+    cacheRate: "Cache hit rate",
 
     turnTotal: "Turn tokens",
     sessionTotal: "Total tokens",
