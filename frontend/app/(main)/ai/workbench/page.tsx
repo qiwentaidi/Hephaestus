@@ -5,7 +5,7 @@ import { formatWorkbenchText, localizeAssistantText, localizeBackendText, locali
 import { useProjectSessions, type ProjectSessionPage } from './use-project-sessions'
 import { sessionTitle } from './session-title'
 import { SESSION_GROUP_VISIBLE_LIMIT, sessionGroupPagination } from './session-pagination'
-import { TokenUsage, TokenUsageButton } from './components/TokenUsage'
+import { TokenUsage } from './components/TokenUsage'
 import { ProjectTokenUsage } from './components/ProjectTokenUsage'
 import { useRouter, useSearchParams } from 'next/navigation'
 
@@ -3500,8 +3500,7 @@ function AIWorkbenchContent() {
           {sessionNodeName ? <span className="hidden md:inline max-w-24 truncate text-xs text-muted-foreground sm:max-w-48 xl:max-w-72" title={sessionNodeName}>{sessionNodeName}</span> : null}
           {/* Phone headers lose the usage counters so the only remaining action is the new-conversation icon at the far right. */}
           <div className="hidden items-center gap-2 md:flex" data-slot="ai-workbench-header-usage">
-            <ProjectTokenUsage projectId={activeSessionId ? (session?.task.id === activeSessionId ? session.task.projectId : undefined) : selectedProjectId} />
-            {sessionTokenUsage ? <TokenUsageButton usage={sessionTokenUsage} /> : null}
+            <ProjectTokenUsage projectId={activeSessionId ? (session?.task.id === activeSessionId ? session.task.projectId : undefined) : selectedProjectId} sessionUsage={sessionTokenUsage} />
           </div>
           {!sideChatOpen ? <Button ref={sideChatTriggerRef} disabled={Boolean(session?.task.planRunId && !isOrchestrationRunId(session.task.planRunId))} type="button" variant="ghost" size="sm" className="hidden h-8 gap-2 rounded-lg text-muted-foreground hover:text-foreground md:inline-flex" onClick={() => openSideChat()}><MessageSquarePlus className="h-4 w-4" />{l.sideChat}</Button> : <span className="hidden text-xs text-muted-foreground md:inline">{l.mainConversation}</span>}
           <Button type="button" variant="ghost" size="icon" className="h-11 w-11 shrink-0 rounded-lg text-foreground hover:text-foreground md:hidden" aria-label={l.newConversation} onClick={() => void requestNewConversation()}><Plus className="h-5 w-5" /></Button>

@@ -23,15 +23,24 @@ for (const language of ['zh', 'en']) {
     '@/components/ui/tooltip': { Tooltip: passthrough, TooltipContent: passthrough, TooltipTrigger: passthrough },
     '@/lib/utils': { cn: (...parts) => parts.filter(Boolean).join(' ') },
   })
-  test(`${language}: project and session are labeled separately with exact breakdowns`, () => {
-    const usage = { totalTokens: 235500000, inputTokens: 200000000, outputTokens: 35500000, cacheReadTokens: 100000000 }
-    const html = renderToStaticMarkup(React.createElement(TokenUsageButton, { scope: 'project', usage }))
-    assert.ok(html.includes(`aria-label="${translations.tokenUsage.projectTotal}: 235,500,000"`))
-    for (const value of ['235.5M', '200,000,000', '35,500,000', '100,000,000', translations.tokenUsage.projectRecordedOnly]) assert.ok(html.includes(value), value)
-    const session = renderToStaticMarkup(React.createElement(TokenUsageButton, { usage: { totalTokens: 0 } }))
-    assert.ok(session.includes(`aria-label="${translations.tokenUsage.currentSession}: 0"`))
-    const pending = renderToStaticMarkup(React.createElement(TokenUsageButton, { scope: 'project' }))
+  test(`${language}: one token trigger and one panel combine project and session`, () => {
+    const projectUsage = { totalTokens: 235500000, inputTokens: 200000000, outputTokens: 35500000, cacheReadTokens: 100000000 }
+    const sessionUsage = { totalTokens: 524293, inputTokens: 517000, outputTokens: 7293, cacheReadTokens: 395264 }
+    const html = renderToStaticMarkup(React.createElement(TokenUsageButton, { projectUsage, sessionUsage, showProject: true }))
+    assert.ok(html.includes(`aria-label="${translations.tokenUsage.projectTotal}: 235,500,000 / ${translations.tokenUsage.currentSession}: 524,293"`))
+    for (const value of ['235.5M', '524.3K', '200,000,000', '35,500,000', '100,000,000', '517,000', '7,293', '395,264', '524,293', translations.tokenUsage.projectRecordedOnly]) assert.ok(html.includes(value), value)
+    assert.ok(html.includes(translations.tokenUsage.projectTotal))
+    assert.ok(html.includes(translations.tokenUsage.currentSession))
+    assert.equal(html.match(/data-slot="token-usage-button"/g)?.length, 1)
+    assert.equal(html.match(/data-slot="token-usage-section"/g)?.length, 2)
+    const text = html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
+    assert.ok(text.includes('Token 235.5M / 524.3K'), text)
+    const sessionOnly = renderToStaticMarkup(React.createElement(TokenUsageButton, { sessionUsage: { totalTokens: 0 } }))
+    assert.ok(sessionOnly.includes(`aria-label="${translations.tokenUsage.currentSession}: 0"`))
+    assert.ok(sessionOnly.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').includes('Token 0'))
+    const pending = renderToStaticMarkup(React.createElement(TokenUsageButton, { showProject: true }))
     assert.ok(pending.includes(`aria-label="${translations.tokenUsage.projectTotal}: —"`))
+    assert.ok(pending.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').includes('Token —'))
   })
 }
 
@@ -156,7 +165,7 @@ function createWorkbench(getUsage) {
   }
   return {
     get output() { return output },
-    setProject(projectId) { props = { projectId }; dirty = true; return render() },
+    setProject(projectId, sessionUsage) { props = { projectId, sessionUsage }; dirty = true; return render() },
     render,
     unmount() {
       unmounted = true
@@ -203,6 +212,23 @@ function withBrowser(timers, doc, body) {
   })
 }
 
+test('project token usage: session usage shares the project token panel', async () => {
+  const timers = createTimers(), doc = createDocument(), bench = createWorkbench(() => new Promise(() => {}))
+  const sessionUsage = { totalTokens: 524293, inputTokens: 517000, outputTokens: 7293, cacheReadTokens: 395264 }
+  await withBrowser(timers, doc, async () => {
+    try {
+      bench.setProject(undefined, sessionUsage)
+      assert.equal(bench.output.props.showProject, false)
+      assert.deepEqual(bench.output.props.sessionUsage, sessionUsage)
+      bench.setProject('project-a', sessionUsage)
+      assert.equal(bench.output.props.showProject, true)
+      assert.deepEqual(bench.output.props.sessionUsage, sessionUsage)
+    } finally {
+      bench.unmount()
+    }
+  })
+})
+
 test('project token usage: rapid session switches settle into one read', async () => {
   const timers = createTimers(), doc = createDocument(), api = createUsageAPI(), bench = createWorkbench(api.get)
   await withBrowser(timers, doc, async () => {
@@ -221,7 +247,7 @@ test('project token usage: rapid session switches settle into one read', async (
       api.calls[0].resolve({ totalTokens: 42 })
       await flush()
       bench.render()
-      assert.deepEqual(bench.output.props.usage, { totalTokens: 42 })
+      assert.deepEqual(bench.output.props.projectUsage, { totalTokens: 42 })
     } finally {
       bench.unmount()
     }
@@ -243,11 +269,11 @@ test('project token usage: re-targeting never cancels an in-flight read', async 
       api.calls[0].resolve({ totalTokens: 1 })
       await flush()
       bench.render()
-      assert.equal(bench.output.props.usage, undefined, 'a late previous answer is discarded')
+      assert.equal(bench.output.props.projectUsage, undefined, 'a late previous answer is discarded')
       api.calls[1].resolve({ totalTokens: 2 })
       await flush()
       bench.render()
-      assert.deepEqual(bench.output.props.usage, { totalTokens: 2 })
+      assert.deepEqual(bench.output.props.projectUsage, { totalTokens: 2 })
     } finally {
       bench.unmount()
     }

@@ -11,7 +11,7 @@ import { TokenUsageButton } from './TokenUsage'
 const SETTLE_MS = 250
 const REFRESH_INTERVAL_MS = 4000
 
-export function ProjectTokenUsage({ projectId }: { projectId?: string }) {
+export function ProjectTokenUsage({ projectId, sessionUsage }: { projectId?: string; sessionUsage?: AIWorkbenchTokenUsage }) {
   const [result, setResult] = useState<{ projectId: string; usage: AIWorkbenchTokenUsage } | null>(null)
   const controllerRef = useRef<AbortController | null>(null)
   const requestSeqRef = useRef(0)
@@ -53,6 +53,7 @@ export function ProjectTokenUsage({ projectId }: { projectId?: string }) {
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [projectId])
-  if (!projectId) return null
-  return <TokenUsageButton scope="project" usage={result?.projectId === projectId ? result.usage : undefined} />
+  if (!projectId && sessionUsage === undefined) return null
+  const projectUsage = result && result.projectId === projectId ? result.usage : undefined
+  return <TokenUsageButton showProject={Boolean(projectId)} projectUsage={projectUsage} sessionUsage={sessionUsage} />
 }

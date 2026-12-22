@@ -16,25 +16,50 @@ export function TokenUsage({ total, compact = false, scope = 'session' }: { tota
   return <span data-slot="session-token-usage" title={t.tokenUsage.recordedOnly} className={cn('block text-xs font-normal tabular-nums text-muted-foreground', compact ? 'mt-0.5 truncate' : 'shrink-0 whitespace-nowrap')}>{compact ? `${value} Tokens` : `${scope === 'turn' ? t.tokenUsage.turnTotal : t.tokenUsage.sessionTotal}${separator}${value}`}</span>
 }
 
-export function TokenUsageButton({ usage, scope = 'session' }: { usage?: AIWorkbenchTokenUsage; scope?: 'session' | 'project' }) {
+function TokenUsagePanel({ label, usage, note }: { label: string; usage?: AIWorkbenchTokenUsage | null; note?: string }) {
   const { t, language } = useI18n()
   const separator = language === 'zh' ? '：' : ': '
-  const label = scope === 'project' ? t.tokenUsage.projectTotal : t.tokenUsage.currentSession
-  const shortLabel = scope === 'project' ? t.tokenUsage.projectShort : t.tokenUsage.sessionShort
   const total = usage?.totalTokens
+  return <section data-slot="token-usage-section" className="space-y-1">
+    <div className="flex items-baseline justify-between gap-6">
+      <span className="font-medium">{label}</span>
+      <span className="font-medium tabular-nums text-foreground">{formatCompactTokenTotal(total)}</span>
+    </div>
+    <div>{t.tokenUsage.input}{separator}{format(usage?.inputTokens, language)}</div>
+    <div>{t.tokenUsage.output}{separator}{format(usage?.outputTokens, language)}</div>
+    <div>{t.tokenUsage.cacheRead}{separator}{format(usage?.cacheReadTokens, language)}</div>
+    <div className="border-t border-border/60 pt-1 font-medium">{t.tokenUsage.total}{separator}{format(total, language)}</div>
+    {note ? <div className="max-w-64 border-t border-border/60 pt-1 text-muted-foreground">{note}</div> : null}
+  </section>
+}
+
+function formatCompactTokenTotal(total: number | undefined) {
+  return typeof total === 'number' ? formatTokenMillions(total) : '—'
+}
+
+export function TokenUsageButton({ projectUsage, sessionUsage, showProject = projectUsage !== undefined }: { projectUsage?: AIWorkbenchTokenUsage; sessionUsage?: AIWorkbenchTokenUsage; showProject?: boolean }) {
+  const { t, language } = useI18n()
+  const hasSession = sessionUsage !== undefined
+  const projectTotal = projectUsage?.totalTokens
+  const sessionTotal = sessionUsage?.totalTokens
+  const totalParts = [
+    showProject ? formatCompactTokenTotal(projectTotal) : null,
+    hasSession ? formatCompactTokenTotal(sessionTotal) : null,
+  ].filter((value): value is string => value !== null)
+  const ariaParts = [
+    showProject ? `${t.tokenUsage.projectTotal}: ${format(projectTotal, language)}` : null,
+    hasSession ? `${t.tokenUsage.currentSession}: ${format(sessionTotal, language)}` : null,
+  ].filter((value): value is string => value !== null)
   return <Tooltip>
     <TooltipTrigger asChild>
-      <button type="button" data-slot={`${scope}-token-usage-button`} className="shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-xs tabular-nums text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`${label}: ${format(total, language)}`}>
-        <span className="hidden sm:inline">{label} </span><span className="sm:hidden">{shortLabel} </span>{typeof total === 'number' ? formatTokenMillions(total) : '—'}
+      <button type="button" data-slot="token-usage-button" className="shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-xs tabular-nums text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={ariaParts.join(' / ')}>
+        Token {totalParts.join(' / ')}
       </button>
     </TooltipTrigger>
-    <TooltipContent side="bottom" align="end" className="space-y-1 text-xs">
-      <div className="font-medium">{label}</div>
-      <div>{t.tokenUsage.input}{separator}{format(usage?.inputTokens, language)}</div>
-      <div>{t.tokenUsage.output}{separator}{format(usage?.outputTokens, language)}</div>
-      <div>{t.tokenUsage.cacheRead}{separator}{format(usage?.cacheReadTokens, language)}</div>
-      <div className="border-t border-border/60 pt-1 font-medium">{t.tokenUsage.total}{separator}{format(total, language)}</div>
-      {scope === 'project' ? <div className="max-w-64 border-t border-border/60 pt-1 text-muted-foreground">{t.tokenUsage.projectRecordedOnly}</div> : null}
+    <TooltipContent side="bottom" align="end" className="w-72 space-y-2 p-3 text-xs">
+      {showProject ? <TokenUsagePanel label={t.tokenUsage.projectTotal} usage={projectUsage} note={t.tokenUsage.projectRecordedOnly} /> : null}
+      {showProject && hasSession ? <div className="border-t border-border/60" /> : null}
+      {hasSession ? <TokenUsagePanel label={t.tokenUsage.currentSession} usage={sessionUsage} /> : null}
     </TooltipContent>
   </Tooltip>
 }
