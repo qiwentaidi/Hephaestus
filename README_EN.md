@@ -474,7 +474,7 @@ For full requirements, systemd installation, batch updates, and rollback, see [A
 
 After signing in, configure what you need:
 
-1. **Scanning resources**: Go to **System Settings → System Update** and use **Config Update** to download or update PoCs, directory wordlists, and weak-password dictionaries.
+1. **Scanning resources**: Go to **System Settings → System Update** and use **Config Update** to download or update PoCs, fingerprint definitions, directory wordlists, and weak-password dictionaries. Fingerprint definitions are stored at `~/.config/hephaestus/config/finger.yaml`: the file is initialized from the built-in copy on first run and updated with config bundles afterward, without upgrading the binary.
 2. **Space engines**: Before using FOFA, Hunter, Quake, or similar services, enter the corresponding keys under **System Settings → API Keys**.
 3. **AI Workbench**: Under **System Settings → AI Config**, enter the provider, API URL, key, and model, then test the connection.
 4. **Remote nodes**: Before using Agents, prepare a PostgreSQL database shared by the main service and the nodes, and deploy nodes according to the [Agent documentation](docs/agent-installation.md).
@@ -490,6 +490,7 @@ Once configured, create a scan task, or start a new session in the AI Workbench 
 | Local frontend | `3000` |
 | Desktop local service | `38456` |
 | Configuration file (native) | `~/.config/hephaestus/config.yaml` |
+| External fingerprint file (native) | `~/.config/hephaestus/config/finger.yaml` |
 | Configuration directory override | `HEPHAESTUS_CONFIG_DIR` |
 | Docker data directory | `/var/lib/hephaestus` |
 | Health check | `GET /healthz` |

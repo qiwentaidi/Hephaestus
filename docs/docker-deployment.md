@@ -193,6 +193,7 @@ docker exec --user root hephaestus apk add --no-cache chromium
 
 镜像不内置厂商的 PoC/字典更新包。首次部署后登录 Web，在“系统设置 → 系统更新 →
 配置更新”中检查并下载配置包；下载后的文件会落在持久化卷的 `config/` 下，重建容器不会丢失。
+指纹库同样外置在 `config/finger.yaml`，随配置包版本更新，无需更新镜像即可生效。
 
 ## 健康检查
 

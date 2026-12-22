@@ -5497,6 +5497,94 @@ WordPress:
     name: wp-plugin-gutenkit-blocks-addon
     rule:
       - body="/wp-content/plugins/gutenkit-blocks-addon"
+  - id: fp_7e9997a78ba12e7184839ccae0f8d044
+    name: wp-plugin-latepoint
+    rule:
+      - body="/wp-content/plugins/latepoint/"
+  - id: fp_b4e8ec5fe33a2a91851727a820e9e2e1
+    name: wp-plugin-woocommerce-jetpack
+    rule:
+      - body="/wp-content/plugins/woocommerce-jetpack"
+  - id: fp_9b38617e3cdeba8a646a09fc95f81d6a
+    name: wp-plugin-modern-events-calendar-lite
+    rule:
+      - body="/wp-content/plugins/modern-events-calendar-lite"
+  - id: fp_587e7b7fc973a5fcbceffd0173f08d23
+    name: wp-plugin-academy
+    rule:
+      - body="/wp-content/plugins/academy/"
+  - id: fp_76345532c89804af4405bf9f7e786f8b
+    name: wp-plugin-wedevs-project-manager
+    rule:
+      - body="/wp-content/plugins/wedevs-project-manager/"
+  - id: fp_fc9b6697128bba22b48a3b425ae9f1fa
+    name: wp-plugin-brizy
+    rule:
+      - body="/wp-content/plugins/brizy"
+  - id: fp_e85f65cd0d4f0d34eda9439c74648cbd
+    name: wp-plugin-pronamic
+    rule:
+      - body="/wp-content/plugins/pronamic"
+  - id: fp_7ec701e7b3634701a53518f070718d37
+    name: wp-plugin-wp-recipe-maker
+    rule:
+      - body="/wp-content/plugins/wp-recipe-maker/"
+  - id: fp_5d5664e024435685fec43cb7c991e28e
+    name: wp-plugin-postie
+    rule:
+      - body="wp-content/plugins/postie"
+  - id: fp_2f8340f95f1526e9598f618d736a3c0a
+    name: wp-plugin-ultimate-security-for-woocommerce
+    rule:
+      - body="/wp-content/plugins/ultimate-security-for-woocommerce/"
+  - id: fp_b2fc7a8de2ff3226de52212f50e05f3f
+    name: wp-plugin-better-search
+    rule:
+      - body="/wp-content/plugins/better-search/"
+  - id: fp_035424fb806c7b465362b1186a80f5c3
+    name: wp-plugin-meta-seo
+    rule:
+      - body="/wp-content/plugins/wp-meta-seo/"
+  - id: fp_ee41dca50746a5f8e788514ae5bc90fc
+    name: wp-plugin-email-posts-to-subscribers
+    rule:
+      - body="/wp-content/plugins/email-posts-to-subscribers/"
+  - id: fp_2790e483cad3992444a7dbbdd5b23ef2
+    name: wp-plugin-viral-signup
+    rule:
+      - body="/wp-content/plugins/viral-signup"
+  - id: fp_93ee6e0048ddd133d79da5f728d4ce02
+    name: wp-plugin-piotnetforms
+    rule:
+      - body="/wp-content/plugins/piotnetforms"
+  - id: fp_c85c7c5588e3935057b4244c166d0865
+    name: wp-plugin-opti-marketing
+    rule:
+      - body="/wp-content/plugins/opti-marketing"
+  - id: fp_11a2a15579c66a288d7952e0d63841a3
+    name: wp-plugin-rest-api-to-miniprogram
+    rule:
+      - body="/wp-content/plugins/rest-api-to-miniprogram"
+  - id: fp_4ad6b03a7ba95072ede98626330ed435
+    name: wp-plugin-push-notification-for-post-and-buddypress
+    rule:
+      - body="/wp-content/plugins/push-notification-for-post-and-buddypress"
+  - id: fp_9da6a207891eaa0f535351d548c5155c
+    name: wp-plugin-kivicare-clinic-management-system
+    rule:
+      - body="/wp-content/plugins/kivicare-clinic-management-system"
+  - id: fp_168c02b3ed5c3caeb2d50e061b7535bf
+    name: wp-plugin-host-webfonts-local
+    rule:
+      - body="/wp-content/plugins/host-webfonts-local/"
+  - id: fp_e7d0db1a312da5d895ec2e10e499e197
+    name: wp-plugin-storeengine
+    rule:
+      - body="/wp-content/plugins/storeengine/"
+  - id: fp_d143f2462e622a778d932be557854c6b
+    name: wp-plugin-quick-adsense-reloaded
+    rule:
+      - body="/wp-content/plugins/quick-adsense-reloaded/"
 中间件:
   - id: fp_de2b0ed3eae999079dc741ee3311222b
     name: debian
@@ -8333,16 +8421,6 @@ WordPress:
     rule:
       - status="200" && title="Phoenix" && body="content=\"Arize Phoenix\"" && body="AI Observability & Evaluation"
       - status="200" && title="Phoenix" && body="phoenix-assets/main/images/socal/social-preview-horizontal.jpg" && body="window.Config"
-  - id: fp_68c45f07ceca78469223874d0e46d7c5
-    name: VMware vCenter Server
-    vendor: vmware
-    description: VMware vCenter Server 管理中心
-    rule:
-      - body="ID_Converter_Welcome" && body="document.write(ID_Welcome);"
-      - body="vmw_nsx_logo-black-triangle-500w.png"
-      - body="content=\"VMware vCenter Converter Standalone"
-      - body="/converter/vmware-converter-client.exe" && body="ID_DownloadConverterClientWindows"
-      - body="ID_VC_Welcome" && body="document.write(ID_LogInH5Client);"
   - id: fp_a8caa3e24580f287334b07f5132ac26e
     name: Seagate Personal Cloud
     vendor: seagate
@@ -13790,13 +13868,6 @@ WordPress:
     vendor: ymnets
     rule:
       - body="<div id=\"LoginTopLine\">Ymnets-Admin</div>"
-  - id: fp_ce7dd3d5979c3a8953903835be6b0ac6
-    name: adminlte
-    vendor: pi-hole
-    rule:
-      - header="Pi-Hole"
-      - body="pi-hole.net/donate/"
-      - body="<p>Pi-<strong>hole</strong>"
   - id: fp_5fcd73211ddf30a8ce027baed7e589db
     name: adlisting
     vendor: templatecookie
@@ -38777,9 +38848,13 @@ WordPress:
       - body="/mvm.css"
   - id: fp_e65cf67c89a507e397e4120d016612cc
     name: Pi-hole-Admin-Console
+    vendor: adminlte
     rule:
       - body="pi-hole" && body="web interface" && body="ftl"
       - title=="pi-hole admin console"
+      - header="Pi-Hole"
+      - body="pi-hole.net/donate/"
+      - body="<p>Pi-<strong>hole</strong>"
   - id: fp_6a61562ac5a03d5fc614fd97a17a1955
     name: Color Cube Technology - Traffic Management
     rule:
@@ -41204,10 +41279,6 @@ WordPress:
       - server="envoy"
       - header="x-envoy-upstream-service-time"
       - header="x-envoy-decorator-operation"
-  - id: fp_8784f43d1e5da0210874a203f10a681d
-    name: filemaker
-    rule:
-      - body="/fmi/iwp/cgi?-noscript"
   - id: fp_5e7e2e8a9dbbc24f526164d96609abcd
     name: Jolokia
     vendor: jolokia
@@ -43819,6 +43890,7 @@ WordPress:
     rule:
       - banner="fmi-cookie"
       - header="fmi-cookie"
+      - body="/fmi/iwp/cgi?-noscript"
   - id: fp_dc292846b0471a34ba35ac522980766a
     name: Net2Phone
     vendor: net2phone
@@ -52968,11 +53040,6 @@ WordPress:
     vendor: stylemixthemes
     rule:
       - body="wp-content/plugins/masterstudy-lms" && (body="wp-includes" || body="wp-json")
-  - id: fp_0219b5c0f7f316c40236f26480f0f177
-    name: pmb
-    vendor: pmb_project
-    rule:
-      - body="<meta name=\"author\" content=\"PMB Group\">"
   - id: fp_c0520e5f3f27e2c5edb8aff43f7558dd
     name: Fluid Dynamics Search Engine (FDSE)
     vendor: zoltan_milosevic
@@ -54537,3 +54604,179 @@ WordPress:
     name: OpenFGA
     rule:
       - header="openfga"
+  - id: fp_3fe098df21aa423e6ab52d3de564712f
+    name: Pgweb
+    rule:
+      - title="pgweb"
+  - id: fp_349419671a026ac52de3cd1af9e99aac
+    name: Kerberos-Agent
+    rule:
+      - title="Kerberos Agent"
+  - id: fp_baebc4b22bd092796e1d2e70be82ef4f
+    name: podinfo
+    rule:
+      - body="stefanprodan/podinfo"
+  - id: fp_388045b6523dd073a3e2deec92ecc415
+    name: Dragonfly-Manager
+    rule:
+      - body="Dragonfly console is the front-end console of dragonfly"
+  - id: fp_9c2f104fb38f6a68819c5530d9f13bce
+    name: Prefect-Server
+    rule:
+      - title="Prefect Server"
+  - id: fp_e231cd5e60cee8702be8b1c47fdc5210
+    name: Contao-CMS
+    rule:
+      - title="contao"
+  - id: fp_f94fa13a4cc7b3649b64d2427980ee53
+    name: Koel
+    rule:
+      - body="window.KOEL" || title="Koel"
+  - id: fp_7b045be81f569fde109a3fdb8388f378
+    name: Parseable
+    rule:
+      - title="Parseable" || body="Parseable Log Storage"
+  - id: fp_4a354e5200dee453451e2a5c3c76c043
+    name: Apache-Roller
+    rule:
+      - icon_hash="1690355665"
+  - id: fp_60f6dec46a001a48687d3c9f1dc12154
+    name: MyMangaDB
+    rule:
+      - body="MyMangaDB"
+  - id: fp_65d8b31c5b034b26f142e9343bdaaa43
+    name: OpenIDM
+    rule:
+      - body="OpenIDM"
+  - id: fp_91539a5187c5da7ade4334942883a710
+    name: Rucio
+    rule:
+      - title="Rucio"
+  - id: fp_89dae01d8bad2da64337554eb83ecc33
+    name: Actual
+    rule:
+      - title="Actual"
+  - id: fp_0a3e54ab7ff56961bee9d2fff9479f54
+    name: NginxPulse
+    rule:
+      - title="NginxPulse"
+  - id: fp_7893047c100dce6918aa94b045a79c89
+    name: ioBroker.lovelace
+    rule:
+      - body="ioBroker"
+  - id: fp_50b341d220367c095f6436446ecc2dc6
+    name: Daptin
+    rule:
+      - title="Daptin"
+  - id: fp_9a4c2a55eaa36019e64b4e2fa83b4290
+    name: BTCPay
+    rule:
+      - title="BTCPay Server"
+  - id: fp_5cfc62789c77b70c00a10ffc907f0abc
+    name: Anubis
+    rule:
+      - body="anubis_challenge"
+  - id: fp_6f87624e8ff48527a6968e261d96e6e1
+    name: Bambuddy
+    rule:
+      - title="Bambuddy"
+  - id: fp_4a6d85f8481b8b1b438183d687915a62
+    name: Kolibri
+    rule:
+      - title="Kolibri"
+  - id: fp_81399be2c2ec114d87c31665a53c7f75
+    name: VirtueMart
+    rule:
+      - body="com_virtuemart"
+  - id: fp_6eb43c4e8711c387dbe8e69b4797b1bc
+    name: Apache-Syncope
+    rule:
+      - title="Apache Syncope"
+  - id: fp_ac29f24ca4d3e5df0fec1a065c396a7c
+    name: Kroki
+    rule:
+      - title="Kroki!"
+  - id: fp_b5bf5f6d4354e0f4cac53835067854f7
+    name: bird-lgproxy
+    rule:
+      - 'body="Forbidden: only"'
+  - id: fp_1cc371362a638202f5080b370ef79a38
+    name: Sonarr
+    rule:
+      - title="Sonarr"
+  - id: fp_3ebaebbaef77d24760851182953fd482
+    name: UnrealIRCd
+    rule:
+      - server="UnrealIRCd"
+  - id: fp_6be6a1d543aa498961fcdade1ea5d49f
+    name: Xen Orchestra
+    rule:
+      - title="Xen Orchestra"
+  - id: fp_db2f24e771cd7956df0a26bf2a50d137
+    name: Jupyter MCP Server
+    rule:
+      - body="jupyter-mcp-server"
+  - id: fp_cbb9ba549ecb2390e57f56247394b2b0
+    name: Recce
+    rule:
+      - title="recce"
+  - id: fp_76812f178d9f4925f2a273befd70c23c
+    name: Lemmy
+    rule:
+      - body="window.isoData" && body=“site_res”
+  - id: fp_e65fd4123b69d8578cb27e3930fbeade
+    name: IDURAR ERP
+    rule:
+      - title="IDURAR"
+  - id: fp_477c768ae775d3da61aecdf6c2b1264a
+    name: Advantive VeraCore
+    rule:
+      - body="v5fmsnet"
+  - id: fp_3bc38663d90ebdc67c660f2717785cbe
+    name: Elgg
+    rule:
+      - icon_hash="413602919"
+  - id: fp_3ad93b8f813f9a52e67d23e1cab456c5
+    name: RichFaces
+    rule:
+      - body="org.richfaces"
+  - id: fp_d34afa8636a45d1b2c69fd8004b4d0f8
+    name: NiceGUI
+    rule:
+      - body="/_nicegui/"
+  - id: fp_f35de2ac2b8449248fd4df9fe5e6de48
+    name: DANFOSS-SM800A
+    rule:
+      - body="AK-SM 800A" || server="Danfoss SM800A"
+  - id: fp_3b1c3d505bd639a907d9b5ca7f1fce8c
+    name: FastX
+    rule:
+      - title="FastX"
+  - id: fp_9ac15637d7ae8ef5d353f566613e2dab
+    name: TDengine
+    rule:
+      - body="no auth info input" || title="TDengine"
+  - id: fp_a57d7cd479b28d7e3892f57d0a4febc0
+    name: Crafter CMS
+    rule:
+      - 'header="X-Powered-By: Crafter CMS"'
+  - id: fp_791045d1ef36b1acfa13b519f1d68c36
+    name: Dell Wyse Management Suite
+    rule:
+      - title="Wyse Management Suite"
+  - id: fp_cb43145bb915842092bd50f21a5a9fcd
+    name: Vvveb-CMS
+    rule:
+      - body="Vvveb"
+  - id: fp_036edb90ba70ccc17a31463ee667460e
+    name: OpenL Studio
+    rule:
+      - title="OpenL Studio"
+  - id: fp_d044f5f8496252240029671256d53cf0
+    name: Baserow
+    rule:
+      - title="Baserow"
+  - id: fp_c02c7fb170787bc481b0090b685947cf
+    name: File Browser
+    rule:
+      - title="File Browser"

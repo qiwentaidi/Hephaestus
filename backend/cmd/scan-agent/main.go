@@ -209,6 +209,9 @@ func runDeployCommand(args []string) error {
 	if err := webscan.RegisterCodeTemplateSignerForNuclei(); err != nil {
 		return fmt.Errorf("初始化 code 模板签名验证器失败: %w", err)
 	}
+	if _, err := webscan.EnsureFingerprintFile(); err != nil {
+		logger.Warning("[agent] 初始化外置指纹文件失败，将使用内置指纹回退: %v", err)
+	}
 	if err := webscan.SignUpdatedCodeTemplatesForNuclei(webscan.GetPoCDir()); err != nil {
 		return fmt.Errorf("签名 code PoC 模板失败: %w", err)
 	}

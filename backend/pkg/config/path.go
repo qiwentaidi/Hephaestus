@@ -485,7 +485,7 @@ func resolveResourceRootFromEnv() string {
 
 		// Allow callers to point either at the resource root itself or at the
 		// main config directory whose sibling/child `config` folder stores assets.
-		if dirExists(filepath.Join(cleanDir, "pocs")) || dirExists(filepath.Join(cleanDir, "crack")) || dirExists(filepath.Join(cleanDir, "dirsearch")) {
+		if dirExists(filepath.Join(cleanDir, "pocs")) || dirExists(filepath.Join(cleanDir, "crack")) || dirExists(filepath.Join(cleanDir, "dirsearch")) || regularFileExists(filepath.Join(cleanDir, "finger.yaml")) {
 			return cleanDir
 		}
 		if dirExists(filepath.Join(cleanDir, "config")) {
@@ -499,4 +499,9 @@ func resolveResourceRootFromEnv() string {
 func dirExists(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()
+}
+
+func regularFileExists(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular()
 }

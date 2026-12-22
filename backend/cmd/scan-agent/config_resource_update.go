@@ -157,15 +157,30 @@ func applyAgentConfigResourceZip(zipPath, version string) error {
 	for _, name := range []string{"pocs", "crack", "dirsearch"} {
 		src := filepath.Join(payloadRoot, name)
 		dst := filepath.Join(targetRoot, name)
-		if err := os.RemoveAll(dst); err != nil {
+		info, err := os.Stat(src)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
 			return err
 		}
-		if info, err := os.Stat(src); err != nil || !info.IsDir() {
+		if !info.IsDir() {
 			continue
+		}
+		if err := os.RemoveAll(dst); err != nil {
+			return err
 		}
 		if err := copyAgentConfigResourceDir(src, dst); err != nil {
 			return err
 		}
+	}
+	fingerprintSrc := filepath.Join(payloadRoot, webscan.FingerprintFileName)
+	if info, err := os.Stat(fingerprintSrc); err == nil && info.Mode().IsRegular() {
+		if err := copyAgentConfigResourceFile(fingerprintSrc, filepath.Join(targetRoot, webscan.FingerprintFileName)); err != nil {
+			return err
+		}
+	} else if err != nil && !os.IsNotExist(err) {
+		return err
 	}
 
 	version = strings.TrimSpace(version)
@@ -267,7 +282,44 @@ func hasAgentConfigResourcePayload(root string) bool {
 			return true
 		}
 	}
+	if info, err := os.Stat(filepath.Join(root, webscan.FingerprintFileName)); err == nil && info.Mode().IsRegular() {
+		return true
+	}
 	return false
+}
+
+func copyAgentConfigResourceFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+
+	info, err := in.Stat()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	out, err := os.CreateTemp(filepath.Dir(dst), ".hephaestus-config-*")
+	if err != nil {
+		return err
+	}
+	tempPath := out.Name()
+	defer os.Remove(tempPath)
+	if _, err := io.Copy(out, in); err != nil {
+		_ = out.Close()
+		return err
+	}
+	if err := out.Chmod(info.Mode()); err != nil {
+		_ = out.Close()
+		return err
+	}
+	if err := out.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tempPath, dst)
 }
 
 func copyAgentConfigResourceDir(src, dst string) error {

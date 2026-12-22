@@ -474,7 +474,7 @@ AGENT_ROLES=ai,scan \
 
 登录后，按需完成以下配置：
 
-1. **扫描资源**：进入「系统设置 → 系统更新」，通过「配置文件更新」下载或更新 PoC、目录字典和弱口令字典。
+1. **扫描资源**：进入「系统设置 → 系统更新」，通过「配置文件更新」下载或更新 PoC、指纹库、目录字典和弱口令字典。指纹库默认位于 `~/.config/hephaestus/config/finger.yaml`，首次运行会从内置副本初始化，之后随配置包更新，无需升级程序。
 2. **空间引擎**：使用 FOFA、Hunter、Quake 等服务前，在「系统设置 → API密钥」填写对应 Key。
 3. **AI 工作台**：在「系统设置 → AI 配置」填写渠道、API 地址、Key 和模型，并测试连接。
 4. **远程节点**：使用 Agent 前，准备主服务与节点共用的 PostgreSQL，并按 [Agent 文档](docs/agent-installation.md) 部署节点。
@@ -490,6 +490,7 @@ AGENT_ROLES=ai,scan \
 | 本地开发前端 | `3000` |
 | 桌面端本地服务 | `38456` |
 | 配置文件（原生） | `~/.config/hephaestus/config.yaml` |
+| 外置指纹库（原生） | `~/.config/hephaestus/config/finger.yaml` |
 | 配置目录覆盖 | `HEPHAESTUS_CONFIG_DIR` |
 | Docker 数据目录 | `/var/lib/hephaestus` |
 | 健康检查 | `GET /healthz` |

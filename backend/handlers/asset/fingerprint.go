@@ -23,7 +23,7 @@ type Fingerprint struct {
 // GetFingerprintListHandler 获取指纹列表
 func GetFingerprintListHandler(c *gin.Context) {
 	// 只返回指纹名称，避免将匹配规则对外暴露
-	fingers, err := webscan.LoadBuiltinFingerprints()
+	fingers, err := webscan.LoadFingerprints()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "加载指纹库失败"})
 		return
@@ -228,7 +228,10 @@ func UpdateFingerprintHandler(c *gin.Context) {
 
 // readFingerprints 读取指纹文件
 func readFingerprints() (map[string][]Fingerprint, error) {
-	configPath := filepath.Join("config", "finger.yaml")
+	if _, err := webscan.EnsureFingerprintFile(); err != nil {
+		return nil, err
+	}
+	configPath := webscan.FingerprintFilePath()
 	data, err := os.ReadFile(configPath)
 	if err != nil && !os.IsNotExist(err) {
 		return nil, err
@@ -248,25 +251,37 @@ func readFingerprints() (map[string][]Fingerprint, error) {
 
 // writeFingerprints 写入指纹文件
 func writeFingerprints(fingerprints map[string][]Fingerprint) error {
-	configPath := filepath.Join("config", "finger.yaml")
+	configPath := webscan.FingerprintFilePath()
 
 	// 确保目录存在
 	if err := os.MkdirAll(filepath.Dir(configPath), 0755); err != nil {
 		return err
 	}
 
-	f, err := os.Create(configPath)
+	f, err := os.CreateTemp(filepath.Dir(configPath), ".finger.yaml-*")
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	tempPath := f.Name()
+	defer os.Remove(tempPath)
 
 	encoder := yaml.NewEncoder(f)
 	encoder.SetIndent(2)
 	if err := encoder.Encode(fingerprints); err != nil {
+		_ = f.Close()
 		return err
 	}
-	encoder.Close()
+	if err := encoder.Close(); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(tempPath, 0644); err != nil {
+		return err
+	}
 
-	return nil
+	// 原子替换，避免扫描过程中读到半截外置指纹文件。
+	return os.Rename(tempPath, configPath)
 }

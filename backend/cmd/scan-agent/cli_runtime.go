@@ -147,6 +147,9 @@ func hasCLIResourceSubdir(root string) bool {
 			return true
 		}
 	}
+	if info, err := os.Stat(filepath.Join(root, "finger.yaml")); err == nil && info.Mode().IsRegular() {
+		return true
+	}
 	return false
 }
 

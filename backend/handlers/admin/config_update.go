@@ -267,11 +267,10 @@ func applyConfigUpdate(zipPath, remoteVersion string) error {
 		srcPath := filepath.Join(payloadRoot, name)
 		dstPath := filepath.Join(targetRoot, name)
 
-		if err := os.RemoveAll(dstPath); err != nil {
-			return err
-		}
-
 		if entry.IsDir() {
+			if err := os.RemoveAll(dstPath); err != nil {
+				return err
+			}
 			if err := copyConfigDir(srcPath, dstPath); err != nil {
 				return err
 			}
@@ -353,6 +352,10 @@ func hasConfigPayload(root string) bool {
 		return true
 	}
 
+	if info, err := os.Stat(filepath.Join(root, webscan.FingerprintFileName)); err == nil && !info.IsDir() {
+		return true
+	}
+
 	// 允许仅包含单文件版本信息的包
 	if _, err := os.Stat(filepath.Join(root, cfg.ConfigUpdateVersionFileName)); err == nil {
 		return true
@@ -411,19 +414,29 @@ func copyConfigFile(src, dst string) error {
 		return err
 	}
 
-	dstFile, err := os.Create(dst)
+	srcInfo, err := srcFile.Stat()
 	if err != nil {
 		return err
 	}
-	defer dstFile.Close()
+
+	// 先写入同目录临时文件再替换，避免扫描在配置更新期间读到半截指纹文件。
+	dstFile, err := os.CreateTemp(filepath.Dir(dst), ".hephaestus-config-*")
+	if err != nil {
+		return err
+	}
+	tempPath := dstFile.Name()
+	defer os.Remove(tempPath)
 
 	if _, err := io.Copy(dstFile, srcFile); err != nil {
+		_ = dstFile.Close()
 		return err
 	}
-
-	srcInfo, err := os.Stat(src)
-	if err != nil {
+	if err := dstFile.Chmod(srcInfo.Mode()); err != nil {
+		_ = dstFile.Close()
 		return err
 	}
-	return os.Chmod(dst, srcInfo.Mode())
+	if err := dstFile.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tempPath, dst)
 }

@@ -145,6 +145,11 @@ func (a *App) Bootstrap() error {
 
 	scan.StartCombinationScheduler(scanRuntimeConfig.MaxConcurrentTasks)
 	scan.StartScheduledScanDispatcher()
+	if path, err := webscan.EnsureFingerprintFile(); err != nil {
+		logger.Warning("初始化外置指纹文件失败，将使用内置指纹回退: %v", err)
+	} else {
+		logger.Info("外置指纹文件: %s", path)
+	}
 	if err := webscan.RegisterCodeTemplateSignerForNuclei(); err != nil {
 		logger.Warning("Nuclei code 模板签名验证器初始化失败: %v", err)
 	}

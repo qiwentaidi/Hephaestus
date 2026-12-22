@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	cfg "hephaestus-backend/pkg/config"
+	"hephaestus-backend/pkg/webscan"
 
 	"github.com/gin-gonic/gin"
 )
@@ -55,9 +56,10 @@ func AgentConfigResourceDownloadHandler(c *gin.Context) {
 
 func buildAgentConfigResourceZip(version string) ([]byte, error) {
 	root := cfg.GetConfigResourceRoot()
+	_, _ = webscan.EnsureFingerprintFile()
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
-	for _, name := range []string{"pocs", "crack", "dirsearch"} {
+	for _, name := range []string{"pocs", "crack", "dirsearch", webscan.FingerprintFileName} {
 		src := filepath.Join(root, name)
 		if _, err := os.Stat(src); err != nil {
 			if os.IsNotExist(err) {

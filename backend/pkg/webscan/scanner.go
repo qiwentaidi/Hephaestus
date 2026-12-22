@@ -177,9 +177,13 @@ func ExecuteLocalScanWithContext(ctx context.Context, taskID string, targets []s
 	}
 	defer fingerLogWriter.FlushScreenshotFailures()
 	if len(options.Target) > 0 {
+		fingerprintOption, err := FingerprintOption()
+		if err != nil {
+			return fmt.Errorf("加载指纹库失败: %w", err)
+		}
 		sdkOptions := []fingerssdk.FingersSDKOptions{
 			fingerssdk.WithTargets(options.Target...),
-			BuiltinFingerprintOption(),
+			fingerprintOption,
 			fingerssdk.WithThread(options.Thread),
 			fingerssdk.WithCustomHeaders(options.CustomHeaders),
 			fingerssdk.WithHeaders(options.Headers...),

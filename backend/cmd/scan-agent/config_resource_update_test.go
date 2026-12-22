@@ -60,3 +60,73 @@ func TestResourceArchiveRemainsReadableByWorker(t *testing.T) {
 		}
 	}
 }
+
+func TestHasAgentConfigResourcePayloadAcceptsFingerprintFile(t *testing.T) {
+	root := t.TempDir()
+	if hasAgentConfigResourcePayload(root) {
+		t.Fatal("empty directory must not be treated as a config resource payload")
+	}
+	if err := os.WriteFile(filepath.Join(root, "finger.yaml"), []byte("custom: []\n"), 0o644); err != nil {
+		t.Fatalf("write fingerprint file: %v", err)
+	}
+	if !hasAgentConfigResourcePayload(root) {
+		t.Fatal("finger.yaml-only payload must be accepted")
+	}
+}
+
+func TestApplyAgentConfigResourceZipUpdatesFingerprint(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("HEPHAESTUS_RESOURCE_DIR", root)
+
+	pocPath := filepath.Join(root, "pocs", "existing.yaml")
+	if err := os.MkdirAll(filepath.Dir(pocPath), 0o755); err != nil {
+		t.Fatalf("create pocs directory: %v", err)
+	}
+	if err := os.WriteFile(pocPath, []byte("id: existing\n"), 0o644); err != nil {
+		t.Fatalf("write existing poc: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "finger.yaml"), []byte("old: []\n"), 0o644); err != nil {
+		t.Fatalf("write old fingerprint: %v", err)
+	}
+
+	zipPath := filepath.Join(t.TempDir(), "config.zip")
+	archive, err := os.Create(zipPath)
+	if err != nil {
+		t.Fatalf("create archive: %v", err)
+	}
+	writer := zip.NewWriter(archive)
+	entry, err := writer.Create("finger.yaml")
+	if err != nil {
+		t.Fatalf("create fingerprint entry: %v", err)
+	}
+	if _, err := entry.Write([]byte("custom:\n  - name: updated\n    rule:\n      - body=\"updated\"\n")); err != nil {
+		t.Fatalf("write fingerprint entry: %v", err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("close archive writer: %v", err)
+	}
+	if err := archive.Close(); err != nil {
+		t.Fatalf("close archive: %v", err)
+	}
+
+	if err := applyAgentConfigResourceZip(zipPath, "v1.2.3"); err != nil {
+		t.Fatalf("applyAgentConfigResourceZip() error = %v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(root, "finger.yaml"))
+	if err != nil {
+		t.Fatalf("read updated fingerprint: %v", err)
+	}
+	if string(got) != "custom:\n  - name: updated\n    rule:\n      - body=\"updated\"\n" {
+		t.Fatalf("updated fingerprint content = %q", got)
+	}
+	if _, err := os.Stat(pocPath); err != nil {
+		t.Fatalf("pocs missing from the archive must not delete local resources: %v", err)
+	}
+	version, err := os.ReadFile(filepath.Join(root, agentConfigVersionFileName))
+	if err != nil {
+		t.Fatalf("read config version: %v", err)
+	}
+	if string(version) != "v1.2.3\n" {
+		t.Fatalf("config version = %q, want %q", version, "v1.2.3\n")
+	}
+}
