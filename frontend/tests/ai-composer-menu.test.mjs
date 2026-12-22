@@ -37,6 +37,13 @@ test('desktop project strip uses a 40px single-line bar with 4px vertical paddin
   assert.match(composer, /data-slot="ai-workbench-project-trigger"[\s\S]{0,300}?className="h-8 [^"]*text-sm font-medium/)
 })
 
+test('SelectTrigger base styles no longer paint a focus-visible ring', () => {
+  const select = readFileSync(new URL('../components/ui/select.tsx', import.meta.url), 'utf8')
+  const baseClass = select.match(/function SelectTrigger[\s\S]*?className=\{cn\(\s*"([^"]+)"/)?.[1] ?? ''
+  assert.match(baseClass, /outline-none/)
+  assert.doesNotMatch(baseClass, /focus-visible:(?:border-ring|ring-ring|ring-\[3px\])/)
+})
+
 test('commands overlay the top project strip without moving the composer', () => {
   const composer = read('page.tsx')
   assert.match(composer, /bottom-full z-40 mb-1\.5" data-slot="composer-command-popup"/)

@@ -82,15 +82,12 @@ func orchestrationTaskDescription(targets, scope []string) string {
 }
 
 // orchestrationConversationTitle names the auto-created Controller and Planner
-// conversations after the run objective the operator asked for. The target list
-// is only one input to that objective, so the first target must not become the
-// session name.
-func orchestrationConversationTitle(role, objective, fallback string) string {
-	prefix := "Planner · "
-	if role == "controller" {
-		prefix = "主控 · "
-	}
-	return prefix + firstNonEmptyPentest(compactPentestProgressText(objective, 80), fallback)
+// conversations after the run objective the operator asked for. Their roles are
+// shown by the sidebar group, so the title does not repeat them as a prefix. The
+// target list is only one input to that objective, so the first target must not
+// become the session name.
+func orchestrationConversationTitle(objective, fallback string) string {
+	return firstNonEmptyPentest(compactPentestProgressText(objective, 80), fallback)
 }
 
 // parseOrchestrationSourceTaskIDs validates the operator's inherited-task picks:
@@ -468,7 +465,7 @@ func publishPreparedPlan(ctx context.Context, store *pentest.SQLStore, rt *taske
 		} else if !errors.Is(e, sql.ErrNoRows) {
 			return run, false, e
 		}
-		_, err := store.UpsertConversation(ctx, pentest.Conversation{ID: id, ProjectID: project.ID, Title: orchestrationConversationTitle(role, objective, project.Name), Target: firstOrEmpty(targets), ScopeJSON: run.ScopeJSON, Mode: pentest.SoloPentestMode, Status: "completed"})
+		_, err := store.UpsertConversation(ctx, pentest.Conversation{ID: id, ProjectID: project.ID, Title: orchestrationConversationTitle(objective, project.Name), Target: firstOrEmpty(targets), ScopeJSON: run.ScopeJSON, Mode: pentest.SoloPentestMode, Status: "completed"})
 		if err != nil {
 			return run, false, err
 		}
