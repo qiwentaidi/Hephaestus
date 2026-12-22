@@ -37,13 +37,22 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { Marker, MarkerContent, MarkerIcon } from '@/components/ui/marker'
 import { Spinner } from '@/components/ui/spinner'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceDescription,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from '@/components/ui/trace'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import {
@@ -757,17 +766,6 @@ function ProjectGroup({ project, projects, sessionPage, onLoadSessions, moving, 
   )
 }
 
-function toolResultBadge(activity: ThinkingActivity, l: WorkbenchMessages) {
-  const status = displayText(activity.status).toLowerCase()
-  // h-5 keeps every status tag on the same 20px line box as the title, so the
-  // leading icon stays centered on the text.
-  if (status === 'failed' || status === 'error') return <Badge variant="destructive" className="h-5 rounded-full px-2 text-xs">{l.executionFailed}</Badge>
-  if (status === 'blocked') return <Badge variant="outline" className="h-5 rounded-full border-amber-500/35 bg-amber-500/10 px-2 text-xs text-amber-700 dark:text-amber-300">{l.blocked}</Badge>
-  if (status === 'cancelled') return <Badge variant="outline" className="h-5 rounded-full px-2 text-xs text-muted-foreground">{l.interrupted}</Badge>
-  // A successful call needs no tag; the row itself already says it completed.
-  return null
-}
-
 function renderActivityStepIcon(activity: ThinkingActivity) {
   if (activity.eventType === 'reasoning') return <MessageSquare />
   if (activity.eventType === 'assistant_commentary') return <Text />
@@ -788,6 +786,12 @@ function renderActivityStepIcon(activity: ThinkingActivity) {
   if (/\b(exec|execute|command|commands|shell|terminal|bash|powershell|python|script|scripts|stdin)\b|命令|终端|脚本/.test(operation)) return <SquareTerminal />
   if (activity.type === 'tool' || activity.toolName || /工具/.test(activity.title)) return <Wrench />
   return <MessageSquare />
+}
+
+function activityTraceStatus(activity: ThinkingActivity, activeNode: boolean): 'running' | 'error' | undefined {
+  if (activeNode) return 'running'
+  const status = displayText(activity.status).toLowerCase()
+  return status === 'failed' || status === 'error' || status === 'timeout' ? 'error' : undefined
 }
 
 function redactBlockedText(value: string, language: 'zh' | 'en' = 'zh', max = 420) {
@@ -823,14 +827,16 @@ const ActivityStep = memo(function ActivityStep({ activity, activeNode }: { acti
   const status = displayText(activity.status).toLowerCase()
   const detail = status === 'failed' || status === 'blocked' ? localizeBackendText(activity.detail || '', language) : activity.detail || ''
   const isAnalysis = activity.eventType === 'reasoning' || activity.eventType === 'assistant_commentary'
-  const markerIcon = <MarkerIcon className="mt-0.5 text-foreground [&_svg]:stroke-[1.5]">
+  const traceStatus = activityTraceStatus(activity, activeNode)
+  const toneClass = !activeNode && status === 'blocked' ? 'text-amber-600 dark:text-amber-300' : undefined
+  const icon = <TraceIcon className="[&_svg]:stroke-[1.5]">
     <span key={activeNode ? 'active' : 'idle'} className="ai-status-enter inline-flex">
       {activeNode ? <Spinner aria-hidden="true" className="motion-reduce:animate-none" /> : renderActivityStepIcon(activity)}
     </span>
-  </MarkerIcon>
-  const markerTitle = <MarkerContent className="min-w-0 [overflow-wrap:anywhere]">
-    <span className={cn(activeNode && 'ai-thinking-shimmer')}>{localizeWorkbenchActivity(activity.title, l)}{activity.retry ? ` ${activity.retry.attempt}/${activity.retry.max}` : ''}</span>
-  </MarkerContent>
+  </TraceIcon>
+  const title = <TraceTitle className={cn('min-w-0 !whitespace-normal [overflow-wrap:anywhere]', activeNode && 'ai-thinking-shimmer')}>
+    {localizeWorkbenchActivity(activity.title, l)}{activity.retry ? ` ${activity.retry.attempt}/${activity.retry.max}` : ''}
+  </TraceTitle>
   // Planner round boundaries are navigation metadata, not transcript content:
   // the round number/name already lives on the conversation rail and in the
   // round index, so the body stays free of "第 N 轮规划" dividers.
@@ -838,66 +844,48 @@ const ActivityStep = memo(function ActivityStep({ activity, activeNode }: { acti
     return null
   }
   if (isAnalysis && detail.trim()) {
-    return <Collapsible open={analysisOpen} onOpenChange={setAnalysisOpen} className="min-w-0 max-w-full">
-      <CollapsibleTrigger asChild>
-        <Marker asChild className="items-start text-foreground">
-          <button type="button" className="w-full rounded-md py-1 text-left font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            {markerIcon}
-            {markerTitle}
-            {activeNode && <span className="shrink-0 text-xs font-normal leading-5 text-muted-foreground">{l.generating}</span>}
-            {(status === 'cancelled' || status === 'failed') && <span className="text-xs font-normal leading-5 text-muted-foreground">{l.interruptedRetained}</span>}
-            <ChevronDown aria-hidden="true" className={cn('ml-auto mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none', analysisOpen && 'rotate-180')} />
-          </button>
-        </Marker>
-      </CollapsibleTrigger>
-      <CollapsibleContent className="ai-process-content min-w-0 max-w-full"><div className="min-w-0 max-w-full pb-3 pl-6 pt-2 text-sm leading-7">{activeNode ? <div className="min-w-0 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]">{detail}</div> : <MarkdownMessage content={detail} />}</div></CollapsibleContent>
-    </Collapsible>
+    return <TraceCollapsible open={analysisOpen} onOpenChange={setAnalysisOpen} className="min-w-0 max-w-full">
+      <TraceCollapsibleTrigger className={cn('w-full', toneClass)}>
+        <TraceLine status={traceStatus} className={toneClass}>
+          {icon}
+          {title}
+          {activeNode ? <TraceDescription className="text-xs">{l.generating}</TraceDescription> : null}
+          {(status === 'cancelled' || status === 'failed') ? <TraceDescription className="text-xs">{l.interruptedRetained}</TraceDescription> : null}
+        </TraceLine>
+      </TraceCollapsibleTrigger>
+      <TraceCollapsibleContent className="max-w-full">
+        <div className="min-w-0 max-w-full text-sm leading-7">
+          {activeNode ? <div className="min-w-0 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]">{detail}</div> : <MarkdownMessage content={detail} />}
+        </div>
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
   }
   const terminalTool = activity.type === 'tool' && Boolean(status) && !activeStatuses.has(status)
   const expandableTool = terminalTool && (Boolean(activity.detail) || Boolean(activity.blockedMatch))
   const showInlineDetail = Boolean(activity.detail) && !terminalTool
-  // Expandable tool rows keep the tool icon at rest and swap it for a state arrow
-  // on hover/focus (right when collapsed, down when open) so the icon type is not
-  // lost and no separate button is needed.
-  const expandableIcon = <MarkerIcon className="relative mt-0.5 text-foreground [&_svg]:stroke-[1.5]">
-    <span className={cn('ai-status-enter flex items-center justify-center transition-opacity duration-150 motion-reduce:transition-none', detailsOpen ? 'opacity-0' : 'opacity-100 group-hover/tool-row:opacity-0 group-focus-visible/tool-row:opacity-0')}>
-      {activeNode ? <Spinner aria-hidden="true" className="motion-reduce:animate-none" /> : renderActivityStepIcon(activity)}
-    </span>
-    <span className={cn('pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-150 motion-reduce:transition-none', detailsOpen ? 'opacity-100' : 'opacity-0 group-hover/tool-row:opacity-100 group-focus-visible/tool-row:opacity-100')}>
-      <ChevronDown aria-hidden="true" className={cn('h-4 w-4 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none', !detailsOpen && '-rotate-90')} />
-    </span>
-  </MarkerIcon>
-  const markerBody = (
-    <>
-      {expandableTool ? expandableIcon : markerIcon}
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        {markerTitle}
-        {terminalTool ? toolResultBadge(activity, l) : null}
-      </div>
-    </>
-  )
-  return (
-    <div className="min-w-0">
-      {expandableTool ? (
-        // The whole row toggles the details (no separate button); hover tints the
-        // row so the interaction is discoverable.
-        <Marker asChild className="items-start py-1 text-foreground">
-          <button type="button" onClick={() => setDetailsOpen((open) => !open)} aria-expanded={detailsOpen} className="group/tool-row w-full cursor-pointer rounded-md py-1 text-left transition-colors duration-150 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            {markerBody}
-          </button>
-        </Marker>
-      ) : (
-        <Marker role={activeNode ? 'status' : undefined} className="items-start py-1 text-foreground">
-          {markerBody}
-        </Marker>
-      )}
-      {showInlineDetail ? <div className="mt-1 min-w-0 max-w-full pl-6 text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">{detail}</div> : null}
-      {expandableTool && detailsOpen ? (
-        <div className="ml-6 mt-2 max-h-80 space-y-2 overflow-auto rounded-md border border-border/70 bg-muted/25 px-3 py-2 text-xs leading-5 text-muted-foreground">
+  if (expandableTool) {
+    return <TraceCollapsible open={detailsOpen} onOpenChange={setDetailsOpen} className="min-w-0">
+      <TraceCollapsibleTrigger className={cn('w-full', toneClass)}>
+        <TraceLine status={traceStatus} className={toneClass}>
+          {icon}
+          {title}
+        </TraceLine>
+      </TraceCollapsibleTrigger>
+      <TraceCollapsibleContent className="max-w-full">
+        <div className="max-h-80 space-y-2 overflow-auto text-xs leading-5">
           {status === 'blocked' && activity.blockedMatch ? <BlockedRuleDetails match={activity.blockedMatch} phase={activity.blockedPhase} language={language} /> : null}
           {activity.detail ? <div className="min-w-0 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]">{status === 'blocked' ? redactBlockedText(activity.detail, language, 900) : activity.detail}</div> : null}
         </div>
-      ) : null}
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
+  }
+  return (
+    <div className="min-w-0">
+      <TraceLine role={activeNode ? 'status' : undefined} status={traceStatus} className={toneClass}>
+        {icon}
+        {title}
+      </TraceLine>
+      {showInlineDetail ? <div className="ml-[calc(--spacing(2)-1px)] mt-1 min-w-0 max-w-full border-l border-border pl-4 pr-1 text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere] whitespace-pre-wrap">{detail}</div> : null}
     </div>
   )
 }, (previous, next) => previous.activeNode === next.activeNode
@@ -935,32 +923,32 @@ function ThinkingDisclosure({ totalTokens, run, activities, fallbackActive = fal
   const label = completedGoal ? l.analysisCompleted : active ? activeLabel : status === 'cancelled' ? l.interrupted : status === 'blocked' ? l.incomplete : status === 'failed' ? l.executionFailed : l.analysisCompleted
   const visibleActivities: ThinkingActivity[] = activities.length ? activities.slice(-visibleCount) : [{ title: localizeWorkbenchActivity(fallbackLabel || '', l) || (active ? l.planning : l.turnCompleted), status: active ? 'running' : 'completed' }]
   return (
-    <Collapsible open={open} onOpenChange={(open) => setManualOpen({ phase: disclosurePhase, open })} className="py-1" data-slot="ai-execution-details">
+    <TraceCollapsible open={open} onOpenChange={(open) => setManualOpen({ phase: disclosurePhase, open })} className="min-w-0 py-1">
       {/* Announce phase changes, without announcing the elapsed timer every second. */}
       <span role="status" aria-atomic="true" className="sr-only">{label}</span>
-      <div className="flex flex-wrap items-center gap-x-3">
-        <CollapsibleTrigger asChild>
-          <button type="button" className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-md py-2 text-left text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none" aria-label={formatWorkbenchText(l.toggleProcess, { label })}>
-            <span>{label}</span>
-            {completedGoal ? <span className="text-xs font-normal">{l.viewExecutionDetails}</span> : <><span className="whitespace-nowrap text-xs font-normal tabular-nums text-muted-foreground">{l.elapsed}{' '}{formatDuration(duration, l)}</span><TokenUsage total={totalTokens} scope="turn" /></>}
-            <ChevronDown aria-hidden="true" className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none', open && 'rotate-180')} />
-          </button>
-        </CollapsibleTrigger>
-      </div>
-      <CollapsibleContent className="ai-process-content">
+      <TraceCollapsibleTrigger className="w-full" aria-label={formatWorkbenchText(l.toggleProcess, { label })}>
+        <TraceLine className="flex-wrap">
+          <TraceTitle className="font-medium !whitespace-normal">{label}</TraceTitle>
+          {completedGoal ? <TraceDescription className="text-xs">{l.viewExecutionDetails}</TraceDescription> : <>
+            <TraceDescription className="text-xs">{l.elapsed}{' '}{formatDuration(duration, l)}</TraceDescription>
+            <TokenUsage total={totalTokens} scope="turn" />
+          </>}
+        </TraceLine>
+      </TraceCollapsibleTrigger>
+      <TraceCollapsibleContent>
         <div className="py-3 pr-1">
           {completedGoal ? <div className="mb-4 space-y-3"><div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground"><span>{l.elapsed}{' '}{formatDuration(duration, l)}</span><TokenUsage total={totalTokens} scope="turn" /></div><GoalModeCard goal={completedGoal} /></div> : null}
           {activities.length > visibleCount && <Button variant="ghost" size="sm" className="mb-3 text-muted-foreground" onClick={() => setVisibleCount(count => count + 20)}>{formatWorkbenchText(l.earlierActivities, { count: activities.length - visibleCount })}</Button>}
-          <div className="space-y-4">
+          <Trace>
             {visibleActivities.map((activity, index) => {
               const activeNode = activities.length ? animationStates[Math.max(0, activities.length - visibleCount) + index] : active
               return <ActivityStep key={activity.id || `activity-${Math.max(0, activities.length - visibleCount) + index}`} activity={activity} activeNode={activeNode} />
             })}
-          </div>
+          </Trace>
           {stageMessages.length ? <div className="mt-6 space-y-6">{stageMessages.map((message) => <AssistantMessage key={message.id} content={message.content} createdAt={message.createdAt} onQuote={onQuote ? () => onQuote({ content: message.content, role: 'assistant' }) : undefined} />)}</div> : null}
         </div>
-      </CollapsibleContent>
-    </Collapsible>
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
   )
 }
 
