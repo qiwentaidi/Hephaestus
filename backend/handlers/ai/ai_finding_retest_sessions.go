@@ -193,7 +193,11 @@ func completeAIRetestSession(ctx context.Context, store *pentest.SQLStore, findi
 	if err := linkAIRetestSession(ctx, store, finding, conversationID); err != nil {
 		return err
 	}
-	return store.CompleteFindingRetestSession(ctx, aiRetestSessionFilter(finding), conversationID, retestID)
+	filter := aiRetestSessionFilter(finding)
+	if err := store.CompleteFindingRetestSession(ctx, filter, conversationID, retestID); err != nil {
+		return err
+	}
+	return completeOrchestrationRetestSessions(ctx, store, filter, conversationID, retestID)
 }
 
 func beginScanRetestSession(ctx context.Context, store *pentest.SQLStore, finding scanFindingRecord, conversationID, projectID string) error {
@@ -207,7 +211,48 @@ func completeScanRetestSession(ctx context.Context, store *pentest.SQLStore, fin
 	if err := linkScanFindingRetestSession(ctx, store, finding, conversationID, projectID); err != nil {
 		return err
 	}
-	return store.CompleteFindingRetestSession(ctx, scanRetestSessionFilter(finding), conversationID, retestID)
+	filter := scanRetestSessionFilter(finding)
+	if err := store.CompleteFindingRetestSession(ctx, filter, conversationID, retestID); err != nil {
+		return err
+	}
+	return completeOrchestrationRetestSessions(ctx, store, filter, conversationID, retestID)
+}
+
+// completeOrchestrationRetestSessions closes the other open links of the same
+// orchestration run. A main-controller-initiated retest spans the controller
+// conversation (which asks for the retest) and the Worker conversation (which
+// records the conclusion). Only the Worker's link was marked completed before,
+// so the finding detail kept showing the controller session as "ended without a
+// result" after a conclusion already existed. Retest attempts in other runs or
+// standalone conversations must stay untouched.
+func completeOrchestrationRetestSessions(ctx context.Context, store *pentest.SQLStore, filter pentest.FindingRetestSessionFilter, conversationID, retestID string) error {
+	role, err := store.GetAgentRole(ctx, conversationID)
+	if err != nil {
+		return err
+	}
+	if !pentest.IsOrchestrationRun(role.PlanRunID) {
+		return nil
+	}
+	links, err := store.ListFindingRetestSessions(ctx, filter)
+	if err != nil {
+		return err
+	}
+	for _, link := range links {
+		if strings.TrimSpace(link.RetestID) != "" || link.ConversationID == conversationID {
+			continue
+		}
+		linkRole, roleErr := store.GetAgentRole(ctx, link.ConversationID)
+		if roleErr != nil {
+			return roleErr
+		}
+		if linkRole.PlanRunID != role.PlanRunID {
+			continue
+		}
+		if err := store.CompleteFindingRetestSession(ctx, filter, link.ConversationID, retestID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func scanRetestSessionFilter(finding scanFindingRecord) pentest.FindingRetestSessionFilter {

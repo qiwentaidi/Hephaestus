@@ -60,6 +60,69 @@ func TestResolveRetestFindingReferenceStaysInProject(t *testing.T) {
 	}
 }
 
+func TestOrchestrationRetestResultAlsoCompletesControllerSession(t *testing.T) {
+	ctx := context.Background()
+	store := openAIPentestHandlerTestStore(t)
+	project, err := store.UpsertProject(ctx, pentest.Project{Name: "orchestrated retest"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := pentest.PlanRun{ID: "orchestration:71", ProjectID: project.ID, PlannerConversationID: "planner", Objective: "fixture"}
+	for _, entry := range []struct{ id, role, runID string }{
+		{id: "main", role: pentest.AgentRoleController, runID: run.ID},
+		{id: "worker", role: pentest.AgentRoleWorker, runID: run.ID},
+		{id: "other-worker", role: pentest.AgentRoleWorker, runID: "orchestration:72"},
+		{id: "standalone", role: "", runID: ""},
+	} {
+		if _, err = store.UpsertConversation(ctx, pentest.Conversation{ID: entry.id, ProjectID: project.ID, Mode: pentest.SoloPentestMode}); err != nil {
+			t.Fatal(err)
+		}
+		if entry.role != "" {
+			if err = store.SetAgentRole(ctx, entry.id, entry.role, "", entry.runID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err = store.CreatePlanRun(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	finding, err := store.RecordFinding(ctx, pentest.Finding{ProjectID: project.ID, Title: "密文信道", Status: pentest.FindingStatusOpen})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, conversationID := range []string{"main", "worker", "other-worker", "standalone"} {
+		if _, err = store.UpsertFindingRetestSession(ctx, pentest.FindingRetestSession{
+			Kind: pentest.FindingRetestSessionKindAI, ProjectID: project.ID, FindingID: finding.ID,
+			FindingTitle: finding.Title, ConversationID: conversationID,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result, err := store.RecordFindingRetest(ctx, pentest.FindingRetest{
+		FindingID: finding.ID, ConversationID: "worker", Result: "fixed", Summary: "verified fix",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = completeAIRetestSession(ctx, store, finding, "worker", result.ID); err != nil {
+		t.Fatal(err)
+	}
+	links, err := store.ListFindingRetestSessions(ctx, aiRetestSessionFilter(finding))
+	if err != nil {
+		t.Fatal(err)
+	}
+	completed := map[string]string{}
+	for _, link := range links {
+		completed[link.ConversationID] = link.RetestID
+	}
+	if completed["main"] != result.ID || completed["worker"] != result.ID {
+		t.Fatalf("orchestration retest did not complete the controller and worker sessions: %+v", completed)
+	}
+	if completed["other-worker"] != "" || completed["standalone"] != "" {
+		t.Fatalf("retest result leaked to another run or standalone session: %+v", completed)
+	}
+}
+
 func TestFindingDetailShowsRetestSessionBeforeOutcome(t *testing.T) {
 	ctx := context.Background()
 	store := openAIPentestHandlerTestStore(t)

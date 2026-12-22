@@ -42,6 +42,8 @@ test('retest request carries canonical provenance and delegates exactly the targ
   assert.equal(context.reproductionSteps, 'replay request')
   assert.match(prompt, /add_intent/)
   assert.match(prompt, /record_vulnerability_retest/)
+  assert.match(prompt, /add_intent 的 summary 必须原样写明/)
+  assert.match(prompt, /不得只派发而不写回/)
   assert.match(prompt, /不新增全局目标/)
   assert.match(prompt, /不覆盖原始证据/)
 })
