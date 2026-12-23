@@ -273,7 +273,10 @@ web_search 的描述口径本该走这条通道定制，现在走不通。
 | `prove_goal` 拒绝 inferred 证据 | `agent/tools.go` `proveGoal` | 已实现 |
 | web_search 契约对齐（queries 数组、MaxResults/MaxQueries/SummaryMaxChars、Count、SearchTimeoutMs） | norma v0.7.0（`go.mod` replace） | 已发布 |
 | WebFetch 上限可配（TimeoutMs / MaxOutputChars） | norma v0.7.0 | 已发布 |
-| `PinnedContext`（请求级 verbatim 常驻，compaction 抹不掉）+ `MaxTotalTokens`（硬 token 预算，`ReasonTokenBudgetExhausted`） | norma v0.9.0（`go.mod` replace）；宿主接线待 observation card 落地 | 已发布 |
+| `PinnedContext`（请求级 verbatim 常驻，compaction 抹不掉）+ `MaxTotalTokens`（硬 token 预算，`ReasonTokenBudgetExhausted`） | norma v0.9.0（`go.mod` replace）；`PinnedContext` 已接入 planner/worker（见下）；`MaxTotalTokens` 尚未接配置 | 已发布 |
+| fact 观察卡：observed/external 必填 conditions / observed / not_proven / evidence_quote；quote 必须命中本意图某条成功 `tool_result`（可带 evidence_tool_use_id），payload 记 evidence_activity_id/tool_use_id/tool | `agent/tools.go` `checkFactEvidence`、`db/evidence.go` `EvidenceToolResults` | 已实现 |
+| 观察卡进 `graph_overview`（conditions/observed/not_proven）与 compaction 输入 | `agent/tools.go` `graphOverviewData`、`agent/compaction.go` | 已实现 |
+| 关键观察卡经 Norma `PinnedContext` 逐请求重发（planner / worker） | `agent/pinned_context.go`、`agent/planner.go`、`agent/worker.go` | 已实现 |
 | 后端可选性 + auto 显示修正 | `taskengine/websearch_settings.go` | 已实现 |
 | 设置页后端枚举 | `frontend/.../AIWebSearchCard.tsx`、`lib/api/ai-web-search.ts` | 已实现 |
 | 效果测试（SQLite + PostgreSQL 双引擎） | `taskengine/evidence_contract_test.go`、`runtime_integration_test.go` | 通过 |
