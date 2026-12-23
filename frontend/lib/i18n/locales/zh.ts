@@ -238,6 +238,7 @@ export const zh = {
     waitingModel: "等待模型响应",
     analysisCompleted: "已完成分析",
     viewExecutionDetails: "查看执行详情",
+    rawToolResult: "原始结果",
     planning: "正在理解任务并规划下一步",
     turnCompleted: "已完成本轮分析",
     elapsed: "用时",

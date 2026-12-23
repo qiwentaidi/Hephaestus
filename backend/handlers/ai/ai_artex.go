@@ -935,9 +935,6 @@ func projectARTEXActivity(ctx context.Context, store *pentest.SQLStore, run pent
 		}
 		if o, ok := toolruntime.ParseOutcome(content); ok && a.Kind != "tool_use" && o.ToolName == a.Tool && o.ToolUseID == a.ToolUseID {
 			exec.Status, p.Status = o.Status, o.Status
-			if o.Status == "running" {
-				p.Label = "后台任务运行中：" + a.Tool
-			}
 			exec.EndTime = o.CompletedAt
 			exec.Error = o.Error
 			if o.CompletedAt != nil {
@@ -951,6 +948,9 @@ func projectARTEXActivity(ctx context.Context, store *pentest.SQLStore, run pent
 			return err
 		}
 		p.ExecutionID = execID
+	}
+	if p.Type == "tool_done" {
+		p.Label = pentestProgressLabelFromToolStatus(a.Tool, p.Status)
 	}
 	if role == "progress" {
 		b, _ := json.Marshal(p)

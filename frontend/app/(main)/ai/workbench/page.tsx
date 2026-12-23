@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { AIProcessMerger, scheduleProcessFrame, type AIProcessUpdate } from '@/lib/ai-process-stream'
 import { activityAnimationStates } from '@/lib/ai-activity-state'
 import { foldModelRetryActivities, modelRetryNotice, type ModelRetryNotice } from '@/lib/ai-retry-notice'
+import { displayNormaToolOutcome } from '@/lib/ai-tool-outcome'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -142,7 +143,7 @@ type ComposerSnapshot = {
   mcpTools: CallableMCPTool[]
 }
 type SessionSideChatMessage = AIWorkbenchSideChatMessage & { id: string }
-type ThinkingActivity = { id?: string; eventType?: string; toolName?: string; title: string; detail?: string; status?: string; type?: AIWorkbenchChatItem['type']; roundBoundary?: boolean; blockedMatch?: AIWorkbenchBlockedMatch | null; blockedPhase?: string; retry?: ModelRetryNotice }
+type ThinkingActivity = { id?: string; eventType?: string; toolName?: string; title: string; detail?: string; rawDetail?: string; status?: string; type?: AIWorkbenchChatItem['type']; roundBoundary?: boolean; blockedMatch?: AIWorkbenchBlockedMatch | null; blockedPhase?: string; retry?: ModelRetryNotice }
 
 function displayText(value?: string | null) { return (value || '').trim() }
 function compactText(value?: string | null, max = 96) {
@@ -234,12 +235,16 @@ function activityLabel(item: AIWorkbenchChatItem) {
     default: return compactText(item.label || item.description, 72)
   }
 }
-function activityDetail(item: AIWorkbenchChatItem) {
-  if (['reasoning', 'assistant_commentary'].includes(String(item.metadata?.eventType))) return item.description || item.marker?.description || ''
+function activityDetail(item: AIWorkbenchChatItem): { text: string; raw?: string } {
+  if (['reasoning', 'assistant_commentary'].includes(String(item.metadata?.eventType))) return { text: item.description || item.marker?.description || '' }
   const detail = item.tool?.errorMessage || item.tool?.outputSummary || item.tool?.inputSummary || item.marker?.description || item.description
+  if (item.type === 'tool') {
+    const outcome = displayNormaToolOutcome(detail)
+    if (outcome) return { text: outcome.text, raw: outcome.raw }
+  }
   const title = activityLabel(item)
   const text = compactText(detail, 520)
-  return text && text !== title ? text : ''
+  return { text: text && text !== title ? text : '' }
 }
 function activityStatus(item: AIWorkbenchChatItem) {
   return displayText(item.tool?.status || item.marker?.status || item.status).toLowerCase()
@@ -251,11 +256,11 @@ function activityEntry(item: AIWorkbenchChatItem): ThinkingActivity | null {
   if (eventType === 'iteration') return null
   const title = activityLabel(item)
   if (!title) return null
-  const detail = activityDetail(item)
+  const { text: detail, raw: rawDetail } = activityDetail(item)
   const retry = eventType === 'model_retry'
     ? modelRetryNotice(item.marker?.description || item.description || detail, item.metadata?.attempt, item.metadata?.maxRetries)
     : null
-  return { id: item.id, eventType, toolName: item.tool?.name, title, detail, status: activityStatus(item), type: item.type, roundBoundary: item.metadata?.roundBoundary === true, blockedMatch: item.tool?.blockedMatch || null, blockedPhase: item.tool?.blockedPhase, retry: retry || undefined }
+  return { id: item.id, eventType, toolName: item.tool?.name, title, detail, rawDetail, status: activityStatus(item), type: item.type, roundBoundary: item.metadata?.roundBoundary === true, blockedMatch: item.tool?.blockedMatch || null, blockedPhase: item.tool?.blockedPhase, retry: retry || undefined }
 }
 function getActivities(items?: AIWorkbenchChatItem[] | null) {
   const activities: ThinkingActivity[] = []
@@ -794,6 +799,8 @@ function activityTraceStatus(activity: ThinkingActivity, activeNode: boolean): '
   return status === 'failed' || status === 'error' || status === 'timeout' ? 'error' : undefined
 }
 
+const inlineTraceChevronClass = 'opacity-0 group-hover/trace-collapsible-trigger:opacity-100 group-focus-visible/trace-collapsible-trigger:opacity-100 [@media(hover:none)]:opacity-100'
+
 function redactBlockedText(value: string, language: 'zh' | 'en' = 'zh', max = 420) {
   const redaction = language === 'zh' ? '[已脱敏]' : '[redacted]'
   let text = value.replace(/(authorization|proxy-authorization|cookie|token|api[_-]?key|password)(\s*[:=]\s*)([^\s;,]+)/gi, `$1$2${redaction}`)
@@ -845,7 +852,7 @@ const ActivityStep = memo(function ActivityStep({ activity, activeNode }: { acti
   }
   if (isAnalysis && detail.trim()) {
     return <TraceCollapsible open={analysisOpen} onOpenChange={setAnalysisOpen} className="min-w-0 max-w-full">
-      <TraceCollapsibleTrigger className={cn('w-full', toneClass)}>
+      <TraceCollapsibleTrigger className={cn('w-full', toneClass)} chevronClassName={inlineTraceChevronClass}>
         <TraceLine status={traceStatus} className={toneClass}>
           {icon}
           {title}
@@ -861,11 +868,11 @@ const ActivityStep = memo(function ActivityStep({ activity, activeNode }: { acti
     </TraceCollapsible>
   }
   const terminalTool = activity.type === 'tool' && Boolean(status) && !activeStatuses.has(status)
-  const expandableTool = terminalTool && (Boolean(activity.detail) || Boolean(activity.blockedMatch))
+  const expandableTool = terminalTool && (Boolean(activity.detail) || Boolean(activity.rawDetail) || Boolean(activity.blockedMatch))
   const showInlineDetail = Boolean(activity.detail) && !terminalTool
   if (expandableTool) {
     return <TraceCollapsible open={detailsOpen} onOpenChange={setDetailsOpen} className="min-w-0">
-      <TraceCollapsibleTrigger className={cn('w-full', toneClass)}>
+      <TraceCollapsibleTrigger className={cn('w-full', toneClass)} chevronClassName={inlineTraceChevronClass}>
         <TraceLine status={traceStatus} className={toneClass}>
           {icon}
           {title}
@@ -875,6 +882,13 @@ const ActivityStep = memo(function ActivityStep({ activity, activeNode }: { acti
         <div className="max-h-80 space-y-2 overflow-auto text-xs leading-5">
           {status === 'blocked' && activity.blockedMatch ? <BlockedRuleDetails match={activity.blockedMatch} phase={activity.blockedPhase} language={language} /> : null}
           {activity.detail ? <div className="min-w-0 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]">{status === 'blocked' ? redactBlockedText(activity.detail, language, 900) : activity.detail}</div> : null}
+          {activity.rawDetail && status !== 'blocked' ? <details className="group/raw mt-2 border-t border-border/60 pt-2">
+            <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+              <ChevronRight aria-hidden="true" className="h-3 w-3 shrink-0 transition-transform group-open/raw:rotate-90" />
+              {l.rawToolResult}
+            </summary>
+            <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded-md border border-border/60 bg-muted/25 px-2.5 py-2 font-mono text-[11px] leading-5 text-muted-foreground">{activity.rawDetail}</pre>
+          </details> : null}
         </div>
       </TraceCollapsibleContent>
     </TraceCollapsible>
@@ -891,6 +905,7 @@ const ActivityStep = memo(function ActivityStep({ activity, activeNode }: { acti
 }, (previous, next) => previous.activeNode === next.activeNode
   && previous.activity.id === next.activity.id && previous.activity.status === next.activity.status
   && previous.activity.title === next.activity.title && previous.activity.detail === next.activity.detail
+  && previous.activity.rawDetail === next.activity.rawDetail
   && previous.activity.eventType === next.activity.eventType && previous.activity.type === next.activity.type
   && previous.activity.roundBoundary === next.activity.roundBoundary
   && previous.activity.toolName === next.activity.toolName
@@ -935,7 +950,7 @@ function ThinkingDisclosure({ totalTokens, run, activities, fallbackActive = fal
           </>}
         </TraceLine>
       </TraceCollapsibleTrigger>
-      <TraceCollapsibleContent>
+      <TraceCollapsibleContent className="ml-0 border-l-0 pl-0">
         <div className="py-3 pr-1">
           {completedGoal ? <div className="mb-4 space-y-3"><div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground"><span>{l.elapsed}{' '}{formatDuration(duration, l)}</span><TokenUsage total={totalTokens} scope="turn" /></div><GoalModeCard goal={completedGoal} /></div> : null}
           {activities.length > visibleCount && <Button variant="ghost" size="sm" className="mb-3 text-muted-foreground" onClick={() => setVisibleCount(count => count + 20)}>{formatWorkbenchText(l.earlierActivities, { count: activities.length - visibleCount })}</Button>}

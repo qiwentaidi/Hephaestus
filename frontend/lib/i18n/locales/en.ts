@@ -240,6 +240,7 @@ export const en: Locale = {
     waitingModel: "Waiting for model response",
     analysisCompleted: "Analysis complete",
     viewExecutionDetails: "View execution details",
+    rawToolResult: "Raw result",
     planning: "Understanding the task and planning next steps",
     turnCompleted: "Turn analysis complete",
     elapsed: "Elapsed",
