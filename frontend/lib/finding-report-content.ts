@@ -2,7 +2,26 @@ export type ReportBlock = { kind: 'markdown'; content: string } | { kind: 'code'
 
 const requestLine = /^(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE)\s+\S+/
 const jsonLine = /^\s*(?:\{(?=\s*(?:"|\}|$))|\[(?=\s*(?:["{\[\]0-9-]|true\b|false\b|null\b|$))|[\]}][,;]?\s*$|"[^"\n]+"\s*:)/
+// Pretty-printed arrays put primitive items on their own lines. They carry no
+// structural punctuation beyond an optional comma, so recognize them only while
+// a JSON expression is still open.
+const jsonScalarLine = /^\s*(?:"(?:[^"\\]|\\.)*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)\s*,?\s*$/
 const formLine = /^[\w.%-]+=[^\s]+(?:&[\w.%-]+=)/
+
+function jsonNesting(line: string, depth: number): number {
+  let quoted = false
+  let escaped = false
+  for (const char of line) {
+    if (quoted) {
+      if (escaped) escaped = false
+      else if (char === '\\') escaped = true
+      else if (char === '"') quoted = false
+    } else if (char === '"') quoted = true
+    else if (char === '{' || char === '[') depth++
+    else if (char === '}' || char === ']') depth = Math.max(0, depth - 1)
+  }
+  return depth
+}
 
 /** Presentation only: recognize explicit fences and unambiguous recorded snippets.
  * Never generate a request, infer missing content, or rewrite stored evidence.
@@ -52,7 +71,13 @@ export function findingReportBlocks(source: string): ReportBlock[] {
       const content = [line]
       if (language === 'json') {
         // Keep excerpts (including ellipses and masking) verbatim, not JSON.parse/stringify.
-        while (i + 1 < lines.length && jsonLine.test(lines[i + 1])) content.push(lines[++i])
+        let depth = jsonNesting(line, 0)
+        while (i + 1 < lines.length) {
+          const next = lines[i + 1]
+          if (!jsonLine.test(next) && !(depth > 0 && jsonScalarLine.test(next))) break
+          content.push(lines[++i])
+          depth = jsonNesting(next, depth)
+        }
       } else if (language === 'http') {
         while (i + 1 < lines.length && /^[A-Za-z][A-Za-z0-9-]*:\s*\S/.test(lines[i + 1])) content.push(lines[++i])
       }

@@ -44,3 +44,41 @@ test('Markdown links and bracketed prose stay prose', () => {
   assert.equal(blocks.length, 1)
   assert.equal(blocks[0].kind, 'markdown')
 })
+
+test('pretty-printed JSON keeps arrays of scalars in one recorded block', () => {
+  const json = JSON.stringify({
+    asset_ids: [2729, 2720, 2714],
+    native_state: 'done',
+    summary: 'based on fact1794: path /app/uploads/ "quoted" [bracket]',
+    enabled: true,
+    missing: null,
+    labels: ['a', 'b'],
+    nested: [{ item: 1 }, { item: 2 }],
+  }, null, 2)
+  const blocks = findingReportBlocks(`${json}\n接着说明`)
+  assert.equal(blocks.length, 2)
+  assert.equal(blocks[0].kind, 'code')
+  assert.equal(blocks[0].language, 'json')
+  assert.equal(blocks[0].recorded, true)
+  assert.equal(blocks[0].content, json)
+  assert.equal(blocks[1].kind, 'markdown')
+  assert.equal(blocks[1].content, '接着说明')
+})
+
+test('a completed JSON block does not swallow following prose', () => {
+  const json = JSON.stringify({ asset_ids: [1, 2], done: true }, null, 2)
+  const blocks = findingReportBlocks(`${json}\n后续结论`)
+  assert.equal(blocks.length, 2)
+  assert.equal(blocks[0].kind, 'code')
+  assert.equal(blocks[0].content, json)
+  assert.equal(blocks[1].kind, 'markdown')
+  assert.equal(blocks[1].content, '后续结论')
+})
+
+test('brackets and quotes inside JSON strings do not affect nesting', () => {
+  const json = '{\n  "url": "https://example.invalid/[x]/\\"q\\"",\n  "text": "} not a close",\n  "items": [\n    -1.5e3,\n    "two",\n    true,\n    null\n  ]\n}'
+  const blocks = findingReportBlocks(json)
+  assert.equal(blocks.length, 1)
+  assert.equal(blocks[0].kind, 'code')
+  assert.equal(blocks[0].content, json)
+})
