@@ -1119,7 +1119,8 @@ export default function MainLayout({
 			>
 				<div
 					className={cn(
-							"relative flex h-[58px] items-center",
+						"relative flex items-center overflow-hidden transition-[height] duration-300 ease-in-out",
+						desktopMode && isSidebarCompact ? "h-0" : "h-[58px]",
 						isSidebarCompact ? "justify-center px-0" : "px-3"
 					)}
 				>
