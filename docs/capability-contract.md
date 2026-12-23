@@ -277,6 +277,10 @@ web_search 的描述口径本该走这条通道定制，现在走不通。
 | fact 观察卡：observed/external 必填 conditions / observed / not_proven / evidence_quote；quote 必须命中本意图某条成功 `tool_result`（可带 evidence_tool_use_id），payload 记 evidence_activity_id/tool_use_id/tool | `agent/tools.go` `checkFactEvidence`、`db/evidence.go` `EvidenceToolResults` | 已实现 |
 | 观察卡进 `graph_overview`（conditions/observed/not_proven）与 compaction 输入 | `agent/tools.go` `graphOverviewData`、`agent/compaction.go` | 已实现 |
 | 关键观察卡经 Norma `PinnedContext` 逐请求重发（planner / worker） | `agent/pinned_context.go`、`agent/planner.go`、`agent/worker.go` | 已实现 |
+| `goal.objective = reach | coverage`；goal 拆解/ set_goals 分类并持久化 | `agent/tools.go` `goalItem`、`agent/goals.go`、`db/coverage.go` | 已实现 |
+| 覆盖单元账本 `exploration_coverage_units`（unresolved/in_progress/tested_clean/finding/not_applicable/waived）；`add_coverage_units` / `list_coverage_units` / `resolve_coverage_unit`；`add_intent.coverage_unit_ids` 认领 | `db/coverage.go`、`agent/coverage.go` | 已实现 |
+| 覆盖闸：coverage goal 无单元/有未关闭单元 → 拒绝 `prove_goal`；任务终局 `checkReviewedGoals` 再查 | `db/completion.go`、`db/coverage.go` `checkCoverageGoal`/`checkCoverageGate` | 已实现 |
+| `graph_overview.coverage_units` 盲区计数与列表、`goals[].objective` | `agent/tools.go` `graphOverviewData` | 已实现 |
 | 后端可选性 + auto 显示修正 | `taskengine/websearch_settings.go` | 已实现 |
 | 设置页后端枚举 | `frontend/.../AIWebSearchCard.tsx`、`lib/api/ai-web-search.ts` | 已实现 |
 | 效果测试（SQLite + PostgreSQL 双引擎） | `taskengine/evidence_contract_test.go`、`runtime_integration_test.go` | 通过 |
