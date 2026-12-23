@@ -6,6 +6,16 @@ Web and Desktop ship from one tag and one release; see [docs/release.md](docs/re
 
 - Keep `Version` and `DesktopVersion` in `backend/pkg/version/version.go` identical; the release tag must equal both constants or the `prepare` job fails.
 - Push release tags to the `release` remote (`github.com/qiwentaidi/Hephaestus`), which is where every artifact and GitHub Release is built.
+- To trigger a release, commit the version bump, push it to `release/developer`, then create an annotated `vX.Y.Z` tag on that release-side version commit (the tag message carries the release notes) and push it to the `release` remote:
+
+  ```bash
+  git tag -a release-vX.Y.Z <release-side version commit sha> -F /tmp/notes.md
+  git push release refs/tags/release-vX.Y.Z:refs/tags/vX.Y.Z
+  git tag -d release-vX.Y.Z
+  ```
+
+  That single tag push starts both `release` (Web/Desktop artifacts and GitHub Release) and `docker-release` (GHCR images). Actions must show the `vX.Y.Z` tag ref, not a branch.
+- `workflow_dispatch` only runs the selected workflow on a branch ref; dispatching `release` does not trigger `docker-release`, so use it only for compile-only validation or retrying a failed workflow. Do not use it to start a normal version release; if a manual run was created by mistake, cancel it before pushing the tag.
 - Build through `scripts/build.sh` and `scripts/build-desktop-release.sh` only. Do not duplicate build steps in workflow YAML; CI and local releases must stay byte-comparable and produce the same file names.
 - Build Linux artifacts inside the Docker images so the published binaries keep reproducible dependencies. The desktop Linux image is Ubuntu 24.04 because Wails v3's GTK4 backend needs GTK 4.10+; the resulting floor is GTK 4.10 + WebKitGTK 6.0 (Ubuntu 24.04 / Debian 13+), while the measured glibc symbol ceiling stays GLIBC_2.34. The Web Linux build stays on golang:1.26-alpine and is static.
 - Publish Web and Desktop assets into the same GitHub Release. Never reintroduce a separate desktop release repository.
