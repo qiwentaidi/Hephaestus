@@ -285,7 +285,7 @@ func TestScanWorkerPostgresExplicitLocalAssignmentBypassesRemotePriority(t *test
 	}
 }
 
-func TestScanWorkerPostgresJSScanAdmissionLeavesSlotsForOtherTypes(t *testing.T) {
+func TestScanWorkerPostgresClaimsMultipleJSScanItemsWhenCapacityAllows(t *testing.T) {
 	db, _, remote := postgresScanWorkerFixture(t)
 	if err := db.AutoMigrate(&database.ScanSchedule{}); err != nil {
 		t.Fatal(err)
@@ -301,54 +301,22 @@ func TestScanWorkerPostgresJSScanAdmissionLeavesSlotsForOtherTypes(t *testing.T)
 		ids[i] = pendingTypedScanFixture(t, db, "agent", "", scanType, base.Add(time.Duration(i)*time.Minute))
 	}
 	supported := scanexec.GetSupportedScanTypes()
-	claim := func() *TaskPayload {
-		t.Helper()
-		payload, err := claimNextAgentTaskWithDB(db, remote, supported, 30*time.Second)
-		if err != nil {
-			t.Fatalf("claim: %v", err)
-		}
-		return payload
-	}
-	complete := func(id string) {
-		t.Helper()
-		if err := db.Model(&database.VulnScanTaskItem{}).Where("task_id = ?", id).
-			Update("status", "completed").Error; err != nil {
-			t.Fatal(err)
+	for i := 0; i < 3; i++ {
+		claim, err := claimNextAgentTaskWithDB(db, remote, supported, 30*time.Second)
+		if err != nil || claim == nil || claim.ID != ids[i] || claim.ScanType != "jsscan" {
+			t.Fatalf("claim %d = %+v, err = %v; want jsscan %s", i+1, claim, err, ids[i])
 		}
 	}
-
-	first := claim()
-	if first == nil || first.ID != ids[0] || first.ScanType != "jsscan" {
-		t.Fatalf("first claim = %+v, want oldest jsscan %s", first, ids[0])
+	if fourth, err := claimNextAgentTaskWithDB(db, remote, supported, 30*time.Second); err != nil || fourth != nil {
+		t.Fatalf("claim above capacity = %+v, err = %v", fourth, err)
 	}
-	// The next two free slots must go to webscan/subdomain, not to the two
-	// older waiting jsscan items that would only block on the serialized gate.
-	second := claim()
-	if second == nil || second.ID != ids[3] || second.ScanType != "webscan" {
-		t.Fatalf("second claim = %+v, want webscan %s", second, ids[3])
+	if err := db.Model(&database.VulnScanTaskItem{}).Where("task_id = ?", ids[0]).
+		Update("status", "completed").Error; err != nil {
+		t.Fatal(err)
 	}
-	third := claim()
-	if third == nil || third.ID != ids[4] || third.ScanType != "subdomain" {
-		t.Fatalf("third claim = %+v, want subdomain %s", third, ids[4])
-	}
-	if fourth := claim(); fourth != nil {
-		t.Fatalf("claim above capacity = %+v", fourth)
-	}
-
-	complete(ids[0])
-	next := claim()
-	if next == nil || next.ID != ids[1] || next.ScanType != "jsscan" {
-		t.Fatalf("claim after jsscan completion = %+v, want next jsscan %s", next, ids[1])
-	}
-	// With its own slot now occupied, the third jsscan must wait even though
-	// the node still has capacity for other scan types.
-	complete(ids[3])
-	if blocked := claim(); blocked != nil {
-		t.Fatalf("second concurrent jsscan was claimed: %+v", blocked)
-	}
-	complete(ids[1])
-	if thirdJS := claim(); thirdJS == nil || thirdJS.ID != ids[2] {
-		t.Fatalf("third jsscan claim = %+v, want %s", thirdJS, ids[2])
+	next, err := claimNextAgentTaskWithDB(db, remote, supported, 30*time.Second)
+	if err != nil || next == nil || next.ID != ids[3] || next.ScanType != "webscan" {
+		t.Fatalf("claim after jsscan completion = %+v, err = %v; want webscan %s", next, err, ids[3])
 	}
 }
 
@@ -379,7 +347,7 @@ func pendingTypedScanFixture(t *testing.T, db *gorm.DB, mode, assigned, scanType
 	return task.ID
 }
 
-func TestScanWorkerPostgresManyTargetJSTaskOccupiesOneSlot(t *testing.T) {
+func TestScanWorkerPostgresManyTargetJSTaskCanFillAvailableSlots(t *testing.T) {
 	db, _, remote := postgresScanWorkerFixture(t)
 	if err := db.AutoMigrate(&database.ScanSchedule{}); err != nil {
 		t.Fatal(err)
@@ -389,9 +357,9 @@ func TestScanWorkerPostgresManyTargetJSTaskOccupiesOneSlot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// One visible task can own 2800 target items. Without the serialized-type
-	// admission rule, three workers claim three items from this same task; two
-	// of them just wait on the Trailblazer gate and block every other type.
+	// One task can own 2800 target items. Multiple items of that same JS task
+	// are eligible claims; each target item is an independent worker slot
+	// occupant just like any other scan type.
 	rawTargets := "[" + strings.TrimSuffix(strings.Repeat(`"https://example.test",`, 2800), ",") + "]"
 	jsTask := database.VulnScanTask{
 		ID:         uuid.NewString(),
@@ -418,29 +386,18 @@ func TestScanWorkerPostgresManyTargetJSTaskOccupiesOneSlot(t *testing.T) {
 	}
 
 	supported := scanexec.GetSupportedScanTypes()
-	first, err := claimNextAgentTaskWithDB(db, remote, supported, 30*time.Second)
-	if err != nil || first == nil || first.ID != jsTask.ID || first.ScanType != "jsscan" {
-		t.Fatalf("first claim = %+v, want one jsscan item from the many-target task: %v", first, err)
+	seenItems := map[uint]bool{}
+	for i := 0; i < 3; i++ {
+		claim, err := claimNextAgentTaskWithDB(db, remote, supported, 30*time.Second)
+		if err != nil || claim == nil || claim.ID != jsTask.ID || claim.ScanType != "jsscan" {
+			t.Fatalf("claim %d = %+v, err = %v; want one jsscan item from many-target task", i+1, claim, err)
+		}
+		if seenItems[claim.ItemID] {
+			t.Fatalf("claim %d repeated item %d", i+1, claim.ItemID)
+		}
+		seenItems[claim.ItemID] = true
 	}
-	// Two slots remain free, but another item from the same JS task must not
-	// take them because it could only wait behind the process-wide gate.
-	if second, err := claimNextAgentTaskWithDB(db, remote, supported, 30*time.Second); err != nil || second != nil {
-		t.Fatalf("second claim = %+v, want nil while the only JS item is already running: %v", second, err)
-	}
-
-	webID := pendingTypedScanFixture(t, db, "agent", "", "webscan", time.Now().Add(time.Minute))
-	web, err := claimNextAgentTaskWithDB(db, remote, supported, 30*time.Second)
-	if err != nil || web == nil || web.ID != webID || web.ScanType != "webscan" {
-		t.Fatalf("claim after JS occupies one slot = %+v, want webscan %s: %v", web, webID, err)
-	}
-
-	if err := db.Model(&database.VulnScanTaskItem{}).
-		Where("task_id = ? AND status = ?", jsTask.ID, "running").
-		Update("status", "completed").Error; err != nil {
-		t.Fatal(err)
-	}
-	next, err := claimNextAgentTaskWithDB(db, remote, supported, 30*time.Second)
-	if err != nil || next == nil || next.ID != jsTask.ID || next.ScanType != "jsscan" {
-		t.Fatalf("next JS claim after completion = %+v, want next item from %s: %v", next, jsTask.ID, err)
+	if fourth, err := claimNextAgentTaskWithDB(db, remote, supported, 30*time.Second); err != nil || fourth != nil {
+		t.Fatalf("claim above capacity = %+v, err = %v", fourth, err)
 	}
 }

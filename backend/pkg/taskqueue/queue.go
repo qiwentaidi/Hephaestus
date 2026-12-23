@@ -2,7 +2,6 @@ package taskqueue
 
 import (
 	"context"
-	"strings"
 	"sync"
 
 	"hephaestus-backend/pkg/logger"
@@ -41,29 +40,7 @@ var (
 	companyInfoQueueOnce  sync.Once
 	spaceExportQueueOnce  sync.Once
 	globalScanLimiterOnce sync.Once
-	jsScanQueue           *Queue
-	jsScanQueueOnce       sync.Once
 )
-
-// SerializedScanTypes lists the scan types whose handler serializes execution
-// with a process-wide gate (see pkg/jsscan). A worker that claims one of these
-// jobs while another is already waiting for that gate would occupy a shared
-// scan slot without making progress, starving every other scan type. Admission
-// for these types must therefore use its own lane instead of the shared pool.
-func SerializedScanTypes() []string {
-	return []string{"jsscan"}
-}
-
-// IsSerializedScanType reports whether scanType needs a dedicated single lane.
-func IsSerializedScanType(scanType string) bool {
-	scanType = strings.ToLower(strings.TrimSpace(scanType))
-	for _, candidate := range SerializedScanTypes() {
-		if scanType == candidate {
-			return true
-		}
-	}
-	return false
-}
 
 // ScanLimiter 平台扫描任务共享限流器
 type ScanLimiter struct {
@@ -171,67 +148,14 @@ func GetSpaceExportQueue() *Queue {
 	return spaceExportQueue
 }
 
-// GetJSScanQueue returns the dedicated single-worker lane for scan types whose
-// handlers are already serialized by a process-wide gate. Keeping their
-// waiting jobs out of the shared queue means they cannot hold the remaining
-// global scan permits while blocked on that gate.
-func GetJSScanQueue() *Queue {
-	jsScanQueueOnce.Do(func() {
-		jsScanQueue = NewNamedQueue("JS 扫描任务", 1)
-		jsScanQueue.useLimiter = true
-		jsScanQueue.Start()
-	})
-	return jsScanQueue
-}
-
-// QueueForScanType selects the local queue that must own a task of scanType.
-func QueueForScanType(scanType string) *Queue {
-	if IsSerializedScanType(scanType) {
-		return GetJSScanQueue()
-	}
-	return GetGlobalQueue()
-}
-
-// RunScanTask executes one scan handler synchronously using the same admission
-// rules as the local scan queues. Combination modules call it so a serialized
-// module never holds a shared scan permit while waiting for its own gate.
-func RunScanTask(ctx context.Context, scanType, taskID string, fn TaskFunc) error {
-	if !IsSerializedScanType(scanType) {
-		if err := GetGlobalScanLimiter().Acquire(ctx); err != nil {
-			return err
-		}
-		defer GetGlobalScanLimiter().Release()
-		return fn()
-	}
-
-	done := make(chan error, 1)
-	task := &Task{
-		ID:   taskID,
-		Name: scanType,
-		Fn: func() error {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			return fn()
-		},
-		DoneCh: done,
-	}
-	if err := GetJSScanQueue().Submit(task); err != nil {
+// RunScanTask executes one legacy local scan handler under the shared scan
+// limiter. Worker-backed scans no longer use this path.
+func RunScanTask(ctx context.Context, _ string, _ string, fn TaskFunc) error {
+	if err := GetGlobalScanLimiter().Acquire(ctx); err != nil {
 		return err
 	}
-	select {
-	case err := <-done:
-		return err
-	case <-ctx.Done():
-		// Prefer an already produced handler result so pause/error
-		// classification is not replaced by a scheduling race.
-		select {
-		case err := <-done:
-			return err
-		default:
-			return ctx.Err()
-		}
-	}
+	defer GetGlobalScanLimiter().Release()
+	return fn()
 }
 
 // NewQueue 创建新的任务队列

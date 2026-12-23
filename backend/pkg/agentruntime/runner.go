@@ -18,7 +18,6 @@ import (
 	"hephaestus-backend/pkg/notification"
 	"hephaestus-backend/pkg/portscan"
 	"hephaestus-backend/pkg/scanexec"
-	"hephaestus-backend/pkg/taskqueue"
 	"hephaestus-backend/pkg/taskstate"
 )
 
@@ -535,19 +534,6 @@ func claimNextAgentTaskWithDB(db *gorm.DB, node database.ScanAgentNode, supporte
 
 			if len(supportedTypes) > 0 {
 				query = query.Where("item.scan_type IN ?", supportedTypes)
-			}
-			// A process-wide serialized handler (currently jsscan) can only
-			// advance one claimed item at a time. Additional claimed items of
-			// that type stay "running" while blocked on its gate and occupy
-			// shared scan slots without making progress, starving webscan and
-			// other module types. Admit only one serialized item per node and
-			// leave the remaining slots for work that can actually run.
-			for _, serializedType := range taskqueue.SerializedScanTypes() {
-				query = query.Where(`item.scan_type <> ? OR NOT EXISTS (
-  SELECT 1 FROM vul_scan_task_item AS serialized
-  WHERE serialized.worker_agent_id = ? AND serialized.status = 'running'
-    AND serialized.scan_type = ? AND serialized.lease_expires_at IS NOT NULL
-    AND serialized.lease_expires_at > ?)`, serializedType, agentID, serializedType, now)
 			}
 			if tx.Dialector.Name() == "postgres" {
 				query = query.Where(`COALESCE(task.config::jsonb->>'networkZone','')='' OR jsonb_exists(COALESCE(?::jsonb,'[]'::jsonb), task.config::jsonb->>'networkZone')`, node.NetworkZones)

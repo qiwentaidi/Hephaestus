@@ -259,7 +259,6 @@ func (a *App) Shutdown(ctx context.Context) error {
 	stopDone := make(chan struct{})
 	go func() {
 		taskqueue.GetGlobalQueue().Stop()
-		taskqueue.GetJSScanQueue().Stop()
 		taskqueue.GetCompanyInfoQueue().Stop()
 		taskqueue.GetSpaceExportQueue().Stop()
 		close(stopDone)
