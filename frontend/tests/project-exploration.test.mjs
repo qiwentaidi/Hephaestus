@@ -46,3 +46,21 @@ test('source filtering keeps its goal proof and supporting evidence', () => {
   assert.deepEqual(result.exploration.goals.map(g => g.id), ['g'])
   assert.deepEqual(result.contextFacts.map(f => f.factKey), ['evidence'])
 })
+
+test('source filtering keeps executions through their owning intent when a worker runs them', () => {
+  const input = {
+    scope: 'project', facts: [], findings: [], edges: [], todoPlans: [],
+    sourceConversations: [{ id: 'planner' }, { id: 'other-planner' }, { id: 'worker' }],
+    exploration: {
+      intents: [{ id: 'intent-a', conversationId: 'planner' }, { id: 'intent-b', conversationId: 'other-planner' }],
+      relations: [],
+      executions: [
+        { id: 'exec-a', intentId: 'intent-a', conversationId: 'worker' },
+        { id: 'exec-b', intentId: 'intent-b', conversationId: 'worker' },
+      ],
+    },
+  }
+  const result = scopeProjectBoard(input, 'planner')
+  assert.deepEqual(result.exploration.intents.map(i => i.id), ['intent-a'])
+  assert.deepEqual(result.exploration.executions.map(e => e.id), ['exec-a'])
+})

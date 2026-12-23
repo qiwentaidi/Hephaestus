@@ -24,7 +24,9 @@ export function scopeProjectBoard(board: Blackboard, source: string): Blackboard
   const contextFindings = [...(board.contextFindings || []), ...board.findings].filter(f => !!f.id && findingRefs.has(f.id))
   for (const f of contextFindings) if (f.sourceFactKey) referenced.add(f.sourceFactKey)
   for (const e of edges) { referenced.add(e.sourceFactKey); referenced.add(e.targetFactKey) }
+  const intents = board.exploration?.intents.filter(i => i.conversationId === source) || []
+  const intentIDs = new Set(intents.map(i => i.id))
   return { ...board, facts, findings, edges,
     contextFindings,
-    exploration: board.exploration ? { ...board.exploration, digests: board.exploration.digests?.filter(d => d.conversationId === source), goals: board.exploration.goals?.filter(g => g.conversationId === source), intents: board.exploration.intents.filter(i => i.conversationId === source), relations, executions: board.exploration.executions?.filter(e => e.conversationId === source) } : undefined, contextFacts: [...(board.contextFacts || []), ...board.facts].filter(f => !own.has(f.factKey) && referenced.has(f.factKey)), sourceConversations: board.sourceConversations?.filter(s => s.id === source), todoPlans: board.todoPlans?.filter(p => p.conversationId === source) }
+    exploration: board.exploration ? { ...board.exploration, digests: board.exploration.digests?.filter(d => d.conversationId === source), goals: board.exploration.goals?.filter(g => g.conversationId === source), intents, relations, executions: board.exploration.executions?.filter(e => intentIDs.has(e.intentId)) } : undefined, contextFacts: [...(board.contextFacts || []), ...board.facts].filter(f => !own.has(f.factKey) && referenced.has(f.factKey)), sourceConversations: board.sourceConversations?.filter(s => s.id === source), todoPlans: board.todoPlans?.filter(p => p.conversationId === source) }
 }

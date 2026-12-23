@@ -136,7 +136,7 @@ export function ExecutionEvidenceList({ conversationId, executions, language }: 
     {executions.length > visibleCount && <Button variant="ghost" size="sm" className="w-full text-xs" onClick={() => setVisibleCount(previous => previous + 20)}>{zh ? `显示更多（已显示 ${visibleCount} / ${executions.length}）` : `Show more (${visibleCount} / ${executions.length})`}</Button>}
     {selected && <div className="min-w-0 space-y-2 border-t pt-3">
       <p className="text-[11px] text-muted-foreground">{zh ? `第 ${selectedIndex + 1} 条记录` : `Record ${selectedIndex + 1}`}</p>
-      <ExecutionEvidence key={`${selected.id}:${selected.status || ''}:${selected.completedAt || ''}`} conversationId={conversationId} executionId={selected.id} language={language} autoLoad tabbed initialData={selectedData} onLoaded={remember} />
+      <ExecutionEvidence key={`${selected.id}:${selected.status || ''}:${selected.completedAt || ''}`} conversationId={selected.conversationId || conversationId} executionId={selected.id} language={language} autoLoad tabbed initialData={selectedData} onLoaded={remember} />
     </div>}
   </section>
 }

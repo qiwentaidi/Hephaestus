@@ -214,6 +214,11 @@ test('intent execution indexes retain all ordered metadata without mixing intent
   assert.deepEqual(graph.nodes.find(n => n.id === 'intent:i2').executionIds, ['other'])
 })
 
+test('tool execution details use the conversation that actually owns each record', () => {
+  const evidence = readFileSync(new URL('../app/(main)/ai/workbench/components/ExecutionEvidence.tsx', import.meta.url), 'utf8')
+  assert.match(evidence, /conversationId=\{selected\.conversationId \|\| conversationId\}/)
+})
+
 test('only the recorded chain into an in-progress direction flows', () => {
  const graph = {
   nodes: [

@@ -181,6 +181,20 @@ func TestARTEXWorkerExecutionProjectionKeepsTaskOwnership(t *testing.T) {
 	if err != nil || len(graph.Intents) != 1 || len(graph.Executions) != 1 {
 		t.Fatalf("Planner graph: %+v %v", graph, err)
 	}
+	// The intent lives in the Planner, but its execution belongs to the Worker.
+	// The evidence reader must use that Worker conversation when opening it.
+	if graph.Executions[0].ConversationID != worker {
+		t.Fatalf("execution conversation must be the Worker that ran it: %+v", graph.Executions[0])
+	}
+	// This is the lookup the detail endpoint runs after the UI opens the
+	// record from the Worker conversation returned in the graph metadata.
+	detail, err := store.GetToolExecution(ctx, graph.Executions[0].ID)
+	if err != nil || detail.ConversationID != graph.Executions[0].ConversationID {
+		t.Fatalf("execution detail must resolve from its quoted conversation: %+v %v", detail, err)
+	}
+	if _, err = store.GetConversation(ctx, detail.ConversationID); err != nil {
+		t.Fatalf("execution conversation is missing: %v", err)
+	}
 	// Generic dialogue writes must retain strict same-conversation ownership.
 	execution.ID = "generic-cross-conversation"
 	if _, err = store.SaveToolExecution(ctx, execution); err == nil {
