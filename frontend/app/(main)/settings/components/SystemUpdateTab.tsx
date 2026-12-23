@@ -1274,23 +1274,25 @@ export function SystemUpdateTab() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{i18n.restartDialog.title}</AlertDialogTitle>
-            <AlertDialogDescription className="space-y-2">
-              <p>
-                {runningTasks && !runningTasks.known
-                  ? i18n.restartBlockedUnknown
-                  : runningTasks && runningTasks.total > 0
-                    ? i18n.restartBlocked.replace('{count}', String(runningTasks.total))
-                    : i18n.restartDialog.description}
-              </p>
-              {runningTasks?.known && runningTasks.groups.length > 0 && (
-                <p className="text-xs">
-                  {formatRunningUpdateTasks(
-                    runningTasks.groups,
-                    i18n.taskGroups as Record<string, string>
-                  )}
+            <AlertDialogDescription asChild className="space-y-2">
+              <div>
+                <p>
+                  {runningTasks && !runningTasks.known
+                    ? i18n.restartBlockedUnknown
+                    : runningTasks && runningTasks.total > 0
+                      ? i18n.restartBlocked.replace('{count}', String(runningTasks.total))
+                      : i18n.restartDialog.description}
                 </p>
-              )}
-              <p className="text-amber-500">{i18n.restartDialog.warning}</p>
+                {runningTasks?.known && runningTasks.groups.length > 0 && (
+                  <p className="text-xs">
+                    {formatRunningUpdateTasks(
+                      runningTasks.groups,
+                      i18n.taskGroups as Record<string, string>
+                    )}
+                  </p>
+                )}
+                <p className="text-amber-500">{i18n.restartDialog.warning}</p>
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -1,0 +1,173 @@
+:global(.auth-page-content):has(> .landscape) {
+  background: #eeeae2;
+  align-items: safe center;
+}
+
+:global(.auth-page-content):has(> .landscape[data-landscape='river']) {
+  background: #e3e9e1;
+}
+
+/* Both prints use a light paper surface, including the deep green theme. */
+.landscape {
+  --foreground: #383429;
+  --primary: #a84623;
+  --primary-foreground: white;
+  --muted-foreground: #776d5e;
+  --border: #ded7ca;
+  --destructive: #a42121;
+  --ring: var(--primary);
+  max-width: 1040px;
+  color-scheme: light;
+}
+
+.landscape[data-landscape='river'] {
+  --foreground: #223d36;
+  --primary: #235c4b;
+}
+
+.landscape [data-slot='card'] {
+  color: var(--foreground);
+  background: #fffdf9;
+  border: none;
+  border-radius: 22px;
+  padding: 14px;
+  box-shadow: 0 24px 70px #533a191c;
+}
+
+.landscape [data-slot='card-content'] {
+  grid-template-columns: 48% 52%;
+}
+
+.landscape form {
+  padding: 60px min(4vw, 56px);
+  margin-right: 4%;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 58px;
+  font: bold 25px Georgia, serif;
+  letter-spacing: -0.8px;
+}
+
+.brand img {
+  width: 44px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--foreground);
+}
+
+.landscape [data-slot='field-group'] {
+  gap: 22px;
+}
+
+.landscape [data-slot='field-group'] > div:first-child {
+  align-items: flex-start;
+  text-align: left;
+  font-size: 14px;
+  margin-bottom: 10px;
+}
+
+.landscape h1 {
+  font: 600 29px/1.35 'Songti SC', serif;
+  letter-spacing: 2px;
+}
+
+.landscape [data-slot='field'] {
+  position: relative;
+  gap: 9px;
+}
+
+.landscape input {
+  height: 48px;
+  padding-left: 30px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.landscape input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 1px var(--primary);
+}
+
+.landscape .icon {
+  position: absolute;
+  bottom: 15px;
+  left: 1px;
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.6;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+
+.landscape .forgot {
+  color: var(--primary);
+  font-size: 13px;
+}
+
+.landscape button[type='submit'] {
+  height: 48px;
+  margin-top: 8px;
+  border-radius: 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.art {
+  position: relative;
+  border-radius: 13px;
+  overflow: hidden;
+}
+
+.art img {
+  object-fit: cover;
+}
+
+@media (max-width: 800px) {
+  :global(.auth-page-content):has(> .landscape) {
+    background-image: url('/theme-backgrounds/login-pine.webp');
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: cover;
+  }
+
+  :global(.auth-page-content):has(> .landscape[data-landscape='river']) {
+    background-image: url('/theme-backgrounds/login-river.webp');
+  }
+
+  .landscape {
+    max-width: 460px;
+  }
+
+  .landscape [data-slot='card'] {
+    padding: 0;
+  }
+
+  .landscape [data-slot='card-content'] {
+    grid-template-columns: 1fr;
+  }
+
+  .landscape form {
+    margin-right: 0;
+    padding: 28px 7% 36px;
+  }
+
+  .brand {
+    margin-bottom: 22px;
+    font-size: 21px;
+  }
+
+  .landscape [data-slot='field-group'] {
+    gap: 16px;
+  }
+
+  .art {
+    display: none;
+  }
+}

@@ -2,6 +2,8 @@
 
 import { useState, useEffect } from 'react'
 import Image from 'next/image'
+import { useTheme } from 'next-themes'
+import styles from './login-form.module.css'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,7 +23,7 @@ import {
 } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { PasswordInput } from '@/components/ui/password-input'
-import { AlertCircle, CheckCircle2 } from 'lucide-react'
+import { AlertCircle, ArrowRight, CheckCircle2, LockKeyhole, UserRound } from 'lucide-react'
 import { isDesktopRuntime } from '@/lib/desktop'
 import { getApiBaseURL } from '@/lib/env'
 import { restoreDesktopToken, setToken, clearToken, persistDesktopConfigItems } from '@/lib/api'
@@ -38,6 +40,7 @@ export function LoginForm({
   ...props
 }: React.ComponentProps<'div'>) {
   const { t } = useI18n()
+  const { resolvedTheme } = useTheme()
   const authAsideClassName =
     'relative hidden h-full flex-col items-center justify-center gap-10 border-l p-10 md:flex ' +
     'border-slate-200/80 bg-[linear-gradient(180deg,rgba(255,255,255,0.88),rgba(238,244,255,0.84))] ' +
@@ -286,19 +289,33 @@ export function LoginForm({
   }
 
   if (mode === 'login') {
+    const landscape = resolvedTheme === 'qinglan-dark' ? 'river'
+      : resolvedTheme === 'paper-ink' ? 'pine' : null
+
     return (
-      <div className={cn('flex flex-col gap-6 w-full max-w-4xl', className)} {...props}>
+      <div
+        className={cn('flex flex-col gap-6 w-full max-w-4xl', landscape && styles.landscape, className)}
+        data-landscape={landscape}
+        {...props}
+      >
         <Card className="overflow-hidden border-white/70 bg-white/88 p-0 shadow-2xl shadow-slate-300/25 backdrop-blur dark:border-border/60 dark:bg-background/95 dark:shadow-black/20">
           <CardContent className="grid p-0 md:grid-cols-2">
             <form className="p-6 md:p-8" onSubmit={handleLoginSubmit}>
+              {landscape && (
+                <div className={styles.brand}>
+                  <Image src="/brand-mark.png" alt="" width={44} height={44} unoptimized />
+                  Hephaestus
+                </div>
+              )}
               <FieldGroup>
                 <div className="flex flex-col items-center gap-2 text-center">
-                  <h1 className="text-2xl font-bold">{t.auth.login.title}</h1>
+                  <h1 className="text-2xl font-bold">{landscape ? t.auth.login.welcomeBack : t.auth.login.title}</h1>
                   <p className="text-muted-foreground text-balance">
-                    {t.auth.login.description}
+                    {landscape ? t.auth.login.workspaceDescription : t.auth.login.description}
                   </p>
                 </div>
                 <Field>
+                  {landscape && <UserRound aria-hidden className={styles.icon} />}
                   <FieldLabel htmlFor="login-username">{t.auth.login.username}</FieldLabel>
                   <Input
                     id="login-username"
@@ -311,12 +328,13 @@ export function LoginForm({
                   />
                 </Field>
                 <Field>
+                  {landscape && <LockKeyhole aria-hidden className={styles.icon} />}
                   <div className="flex items-center">
                     <FieldLabel htmlFor="login-password">{t.auth.login.password}</FieldLabel>
                     <button
                       type="button"
                       onClick={handleForgotPassword}
-                      className="ml-auto text-sm underline-offset-2 hover:underline"
+                      className={cn('ml-auto text-sm underline-offset-2 hover:underline', landscape && styles.forgot)}
                     >
                       {t.auth.login.forgotPassword}
                     </button>
@@ -347,80 +365,91 @@ export function LoginForm({
                         {t.auth.login.loggingIn}
                       </span>
                     ) : (
-                      t.auth.login.submit
+                      <>
+                        {t.auth.login.submit}
+                        {landscape && <ArrowRight aria-hidden />}
+                      </>
                     )}
                   </Button>
                 </Field>
               </FieldGroup>
             </form>
-            <div className={authAsideClassName}>
-              <div className={authAsideOverlayClassName} aria-hidden="true">
-                <div className={authAsideOrbTopClassName} />
-                <div className={authAsideOrbBottomClassName} />
+            {landscape ? (
+              <div className={styles.art}>
+                <Image src={`/theme-backgrounds/login-${landscape}.webp`} alt="" fill unoptimized />
               </div>
-              <div className="relative z-10 flex flex-col items-center gap-4 text-center">
-                <div className={authAsideLogoClassName}>
-                  <Image src="/brand-mark.png" alt="Hephaestus" width={40} height={40} unoptimized className="h-10 w-10" />
+            ) : (
+              <div className={authAsideClassName}>
+                <div className={authAsideOverlayClassName} aria-hidden="true">
+                  <div className={authAsideOrbTopClassName} />
+                  <div className={authAsideOrbBottomClassName} />
                 </div>
-                <div>
-                  <h2 className={authAsideTitleClassName}>Hephaestus</h2>
+                <div className="relative z-10 flex flex-col items-center gap-4 text-center">
+                  <div className={authAsideLogoClassName}>
+                    <Image src="/brand-mark.png" alt="Hephaestus" width={40} height={40} unoptimized className="h-10 w-10" />
+                  </div>
+                  <div>
+                    <h2 className={authAsideTitleClassName}>Hephaestus</h2>
+                  </div>
+                </div>
+                <div className="relative z-10 w-full space-y-4">
+                  <div className={authAsideFeatureClassName}>
+                    <CheckCircle2 className="w-5 h-5 text-primary" />
+                    <span className={authAsideFeatureTextClassName}>
+                      {t.auth.aside.pentestFeature}
+                    </span>
+                  </div>
+                  <div className={authAsideFeatureClassName}>
+                    <CheckCircle2 className="w-5 h-5 text-primary" />
+                    <span className={authAsideFeatureTextClassName}>
+                      {t.auth.aside.assetFeature}
+                    </span>
+                  </div>
+                  <div className={authAsideFeatureClassName}>
+                    <CheckCircle2 className="w-5 h-5 text-primary" />
+                    <span className={authAsideFeatureTextClassName}>
+                      {t.auth.aside.scanFeature}
+                    </span>
+                  </div>
                 </div>
               </div>
-              <div className="relative z-10 w-full space-y-4">
-                <div className={authAsideFeatureClassName}>
-                  <CheckCircle2 className="w-5 h-5 text-primary" />
-                  <span className={authAsideFeatureTextClassName}>
-                    {t.auth.aside.pentestFeature}
-                  </span>
-                </div>
-                <div className={authAsideFeatureClassName}>
-                  <CheckCircle2 className="w-5 h-5 text-primary" />
-                  <span className={authAsideFeatureTextClassName}>
-                    {t.auth.aside.assetFeature}
-                  </span>
-                </div>
-                <div className={authAsideFeatureClassName}>
-                  <CheckCircle2 className="w-5 h-5 text-primary" />
-                  <span className={authAsideFeatureTextClassName}>
-                    {t.auth.aside.scanFeature}
-                  </span>
-                </div>
-              </div>
-            </div>
+            )}
           </CardContent>
         </Card>
         <AlertDialog open={forgotPasswordDialogOpen} onOpenChange={setForgotPasswordDialogOpen}>
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>{t.auth.messages.forgotPasswordTitle}</AlertDialogTitle>
-              <AlertDialogDescription className="space-y-3">
-                <p>
-                  {desktopMode
-                    ? t.auth.messages.forgotPasswordDescription
-                    : t.auth.messages.forgotPasswordWebDescription}
-                </p>
+              <AlertDialogDescription asChild className="space-y-3">
                 <div>
-                  <p className="font-medium text-foreground">
+                  <p>
                     {desktopMode
-                      ? t.auth.messages.forgotPasswordDirectoryLabel
-                      : t.auth.messages.forgotPasswordWebDatabaseLabel}
+                      ? t.auth.messages.forgotPasswordDescription
+                      : t.auth.messages.forgotPasswordWebDescription}
                   </p>
-                  <p className="break-all font-mono text-xs text-foreground/90">
-                    {desktopMode ? '~/.config/hephaestus/data' : t.auth.messages.forgotPasswordWebDatabaseValue}
-                  </p>
-                </div>
-                <div>
-                  <p>{t.auth.messages.forgotPasswordUserTableHint}</p>
-                </div>
-                <div>
-                  <p className="font-medium text-foreground">{t.auth.messages.forgotPasswordResetValueLabel}</p>
-                  <p className="break-all font-mono text-xs text-foreground/90">
-                    98d738abd01713fc6497c05c62c09f5bf487907d4f8b20124fba83a447cee033
-                  </p>
-                </div>
-                <div>
-                  <p className="font-medium text-foreground">{t.auth.messages.forgotPasswordPlaintextLabel}</p>
-                  <p className="break-all font-mono text-xs text-foreground/90">Aa123456.</p>
+                  <div>
+                    <p className="font-medium text-foreground">
+                      {desktopMode
+                        ? t.auth.messages.forgotPasswordDirectoryLabel
+                        : t.auth.messages.forgotPasswordWebDatabaseLabel}
+                    </p>
+                    <p className="break-all font-mono text-xs text-foreground/90">
+                      {desktopMode ? '~/.config/hephaestus/data' : t.auth.messages.forgotPasswordWebDatabaseValue}
+                    </p>
+                  </div>
+                  <div>
+                    <p>{t.auth.messages.forgotPasswordUserTableHint}</p>
+                  </div>
+                  <div>
+                    <p className="font-medium text-foreground">{t.auth.messages.forgotPasswordResetValueLabel}</p>
+                    <p className="break-all font-mono text-xs text-foreground/90">
+                      98d738abd01713fc6497c05c62c09f5bf487907d4f8b20124fba83a447cee033
+                    </p>
+                  </div>
+                  <div>
+                    <p className="font-medium text-foreground">{t.auth.messages.forgotPasswordPlaintextLabel}</p>
+                    <p className="break-all font-mono text-xs text-foreground/90">Aa123456.</p>
+                  </div>
                 </div>
               </AlertDialogDescription>
             </AlertDialogHeader>

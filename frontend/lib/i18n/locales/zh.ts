@@ -1220,6 +1220,8 @@ export const zh = {
     },
     login: {
       title: "欢迎使用",
+      welcomeBack: "欢迎回来",
+      workspaceDescription: "登录你的安全工作台",
       description: "登录你的账号以继续",
       username: "用户名",
       usernamePlaceholder: "请输入用户名",

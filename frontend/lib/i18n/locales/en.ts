@@ -1222,6 +1222,8 @@ export const en: Locale = {
     },
     login: {
       title: "Welcome",
+      welcomeBack: "Welcome back",
+      workspaceDescription: "Sign in to your security workspace",
       description: "Sign in to continue",
       username: "Username",
       usernamePlaceholder: "Enter username",
