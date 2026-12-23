@@ -1985,6 +1985,16 @@ html.graphite, .graphite {
     border-color: color-mix(in oklch, var(--primary) 48%, var(--border)) !important;
   }
 
+  /* 桌面 WebView 的默认底色跟随 color-scheme。系统浅色而应用使用深色
+     主题时，未声明的 color-scheme 会让透明的滚动条轨道透出白色底层。 */
+  html.heph-desktop:is(.dark, .shadcn-dark, .flame, .graphite, .qinglan-dark) {
+    color-scheme: dark;
+  }
+
+  html.heph-desktop:is(.light, .shadcn-light, .paper-ink, .glass) {
+    color-scheme: light;
+  }
+
   /* 滚动条样式 */
   * {
     scrollbar-width: thin;
