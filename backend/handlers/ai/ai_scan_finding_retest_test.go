@@ -188,7 +188,7 @@ func TestScanFindingRetestToolWritesScanResult(t *testing.T) {
 			"findingId":     "#" + web.ID,
 			"result":        "fixed",
 			"summary":       "原请求已返回 404",
-			"evidence":      "HTTP/1.1 404 Not Found",
+			"evidence":      "```http\nGET / HTTP/1.1\nHost: example.test\n\n```\n```http\nHTTP/1.1 404 Not Found\n\n```",
 			"executionRefs": []string{execution.ID},
 		},
 	}})

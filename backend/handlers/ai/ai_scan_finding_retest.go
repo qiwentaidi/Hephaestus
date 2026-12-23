@@ -18,6 +18,7 @@ import (
 	"hephaestus-backend/lib/pentest"
 	aipkg "hephaestus-backend/pkg/ai"
 	"hephaestus-backend/pkg/database"
+	"hephaestus-backend/pkg/findingevidence"
 	"hephaestus-backend/pkg/logger"
 )
 
@@ -570,6 +571,9 @@ func runScanFindingRetestTool(ctx context.Context, cfg pentest.AgentLoopConfig, 
 				return nil, true, fmt.Errorf("executionRef %q 不是当前会话已完成的执行", ref)
 			}
 			args.ExecutionRefs[i] = execution.ID
+		}
+		if err := findingevidence.Validate(finding.URL, "", args.Evidence, args.HTTPVerified); err != nil {
+			return nil, true, err
 		}
 		stored, err := recordScanFindingRetest(ctx, db, finding, cfg.Conversation.ID, args.Result, args.Summary, args.Evidence, args.ExecutionRefs)
 		if err != nil {

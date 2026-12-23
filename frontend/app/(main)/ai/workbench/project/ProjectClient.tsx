@@ -58,7 +58,7 @@ function ProjectPage({ id }: { id: string }) {
   const rawTab = params.get('tab') || 'overview'
   const tab = Object.prototype.hasOwnProperty.call(tabNames, rawTab) ? rawTab : 'overview'
   const rawFilter = params.get('filter') || ''
-  const filter = ['finding', 'fact', 'blocker'].includes(rawFilter) ? rawFilter : ''
+  const filter = ['finding', 'fact', 'blocker', 'draft'].includes(rawFilter) ? rawFilter : ''
   const source = params.get('source') || 'all', selected = params.get('node')
 
   // The header and overview only need aggregates; the heavy blackboard snapshot

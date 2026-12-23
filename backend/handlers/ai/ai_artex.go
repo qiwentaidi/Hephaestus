@@ -772,7 +772,15 @@ func syncARTEXRun(ctx context.Context, store *pentest.SQLStore, rt *taskengine.R
 		failoverReason = ""
 	}
 	if status != run.Status || ((status == "paused" || status == "pausing") && run.CompletedAt != nil) {
-		if err = store.SyncARTEXRunStatus(ctx, run.ID, status, run.Summary, failoverReason); err != nil {
+		summary := draftSummary(run.Summary, 0, 0)
+		if status == "completed" || status == "failed" || status == "cancelled" || dto.Status == "timeout" {
+			var drafts, confirmed int
+			if err = rt.DB.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM finding_drafts WHERE task_id=$1),(SELECT COUNT(*) FROM findings WHERE task_id=$2)`, t.ID, t.ID).Scan(&drafts, &confirmed); err != nil {
+				return err
+			}
+			summary = draftSummary(summary, confirmed, drafts)
+		}
+		if err = store.SyncARTEXRunStatus(ctx, run.ID, status, summary, failoverReason); err != nil {
 			return err
 		}
 	}

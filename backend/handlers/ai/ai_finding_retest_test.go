@@ -139,7 +139,7 @@ func TestIndependentFindingRetestStaysInProject(t *testing.T) {
 		}
 		cfg := pentest.AgentLoopConfig{Store: store, Project: p, Conversation: conv}
 		for _, name := range []string{"retest_vulnerability", "record_vulnerability_retest"} {
-			value, _, callErr := runPentestFindingRetestTool(ctx, cfg, pentest.AgentToolCall{Function: pentest.AgentFunctionCall{Name: name, Arguments: map[string]any{"findingId": finding.ID, "result": "inconclusive", "summary": "credentials unavailable"}}})
+			value, _, callErr := runPentestFindingRetestTool(ctx, cfg, pentest.AgentToolCall{Function: pentest.AgentFunctionCall{Name: name, Arguments: map[string]any{"findingId": finding.ID, "result": "inconclusive", "summary": "credentials unavailable", "evidence": "fixture: session expired"}}})
 			err = callErr
 			if (err != nil) != (p.ID != project.ID) {
 				t.Fatalf("project=%s tool=%s err=%v", p.ID, name, err)

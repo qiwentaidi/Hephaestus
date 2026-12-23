@@ -41,6 +41,7 @@ const KIND_FILTERS = [
   { key: 'finding', labels: ['发现', 'Findings'] },
   { key: 'fact', labels: ['事实', 'Facts'] },
   { key: 'blocker', labels: ['阻塞', 'Blockers'] },
+  { key: 'draft', labels: ['待补充', 'Missing evidence'] },
 ] as const
 
 function dayLabel(value: string | undefined, zh: boolean): string {
@@ -66,6 +67,7 @@ const kindLabel = (kind: string | undefined, zh: boolean) => {
   if (kind === 'finding') return zh ? '发现' : 'Finding'
   if (kind === 'blocker') return zh ? '阻塞' : 'Blocker'
   if (kind === 'fact') return zh ? '事实' : 'Fact'
+  if (kind === 'draft') return zh ? '待补充' : 'Missing evidence'
   return zh ? '记录' : 'Record'
 }
 
@@ -155,7 +157,8 @@ export function EvidenceWorkspace({ projectId, source, kind, onKindChange, revis
 
   const active = selected ? items.find(item => item.id === selected) ?? (detail?.id === selected ? detail : null) : items[0]
   const detailPending = Boolean(selected && !active && !detailMissing && !loading)
-  const activeInGraph = Boolean(active && graph.nodes.some(node => node.id === active.id))
+  const isDraft = active?.kind === 'draft'
+  const activeInGraph = Boolean(active && !isDraft && graph.nodes.some(node => node.id === active.id))
   const relations: ExplorationEdge[] = active && activeInGraph
     ? graph.edges.filter(edge => !edge.provenance && (edge.source === active.id || edge.target === active.id))
     : []
@@ -178,6 +181,7 @@ export function EvidenceWorkspace({ projectId, source, kind, onKindChange, revis
     if (key === 'finding') return counts.findings
     if (key === 'blocker') return counts.blockers
     if (key === 'fact') return Math.max(0, counts.facts - counts.blockers)
+    if (key === 'draft') return counts.drafts
     return counts.facts + counts.findings
   }
 
@@ -233,6 +237,9 @@ export function EvidenceWorkspace({ projectId, source, kind, onKindChange, revis
                 </span>
                 <span className={doc.rowMeta}>
                   {kindLabel(item.kind, zh)}
+                  {item.kind === 'draft' && item.attempts
+                    ? ` · ${zh ? `校验失败 ${item.attempts} 次` : `${item.attempts} failed checks`}`
+                    : ''}
                   {item.sourceTitle ? ` · ${item.sourceTitle}` : ''}
                   {` · ${clock(item.updatedAt || item.createdAt, zh) || '—'}`}
                 </span>
@@ -241,7 +248,7 @@ export function EvidenceWorkspace({ projectId, source, kind, onKindChange, revis
           </div>
         ))}
         {loading && !items.length ? <p className="flex items-center gap-2 px-3 py-4 text-sm text-muted-foreground"><Spinner />{zh ? '加载证据记录…' : 'Loading evidence…'}</p> : null}
-        {!loading && !items.length && !error ? <p className={styles.empty}>{search || kind ? (zh ? '没有匹配记录' : 'No matches') : (zh ? '暂无记录' : 'No records')}</p> : null}
+        {!loading && !items.length && !error ? <p className={styles.empty}>{search || kind ? (kind === 'draft' && !search ? (zh ? '暂无待补充记录' : 'No pending records') : (zh ? '没有匹配记录' : 'No matches')) : (zh ? '暂无记录' : 'No records')}</p> : null}
         {total > PAGE_SIZE ? (
           <div className={doc.pager}>
             <PaginationPro
@@ -271,6 +278,9 @@ export function EvidenceWorkspace({ projectId, source, kind, onKindChange, revis
             <div className={doc.meta}>
               <span>{zh ? '记录于 ' : 'Recorded '}<b>{clock(active.updatedAt || active.createdAt, zh) || '—'}</b></span>
               <span>{zh ? '来源 ' : 'Source '}<b>{sourceName || (zh ? '未记录来源会话' : 'No source conversation')}</b></span>
+              {isDraft && active.taskTitle ? <span>{zh ? '任务 ' : 'Task '}<b>{active.taskTitle}</b></span> : null}
+              {isDraft && active.target ? <span>{zh ? '目标 ' : 'Target '}<b>{active.target}</b></span> : null}
+              {isDraft && active.class ? <span>{zh ? '类型 ' : 'Class '}<b>{active.class}</b></span> : null}
               {active.category ? <span>{zh ? '分类 ' : 'Category '}<b>{active.category}</b></span> : null}
               {active.conversationId ? (
                 <>
@@ -279,20 +289,41 @@ export function EvidenceWorkspace({ projectId, source, kind, onKindChange, revis
                 </>
               ) : null}
             </div>
-            {active.kind === 'finding' ? (
+            {isDraft ? (
+              <div role="alert" className="mt-4 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-200">
+                <div className="flex flex-wrap items-center gap-2 font-medium">
+                  {zh ? '证据校验未通过' : 'Evidence validation failed'}
+                  <span className="text-xs font-normal opacity-80">{zh ? `已失败 ${active.attempts || 1} 次` : `${active.attempts || 1} failed checks`}</span>
+                </div>
+                {active.reason ? <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{active.reason}</p> : null}
+                <p className="mt-1 text-xs opacity-80">{active.pending
+                  ? (zh ? '任务已结束，这条记录仍需补充证据。' : 'The task ended; this record still needs evidence.')
+                  : (zh ? '补齐证据后 Agent 可以重新提交。' : 'The agent can resubmit after the evidence is completed.')}</p>
+              </div>
+            ) : null}
+            {isDraft ? (
+              <>
+                {section(zh ? '摘要' : 'Summary', active.summary)}
+                {section(zh ? '前置条件' : 'Preconditions', active.preconditions)}
+                {section(zh ? '验证步骤' : 'Reproduction', active.reproductionSteps)}
+                {section(zh ? '原始证据' : 'Evidence', active.evidence)}
+                {section(zh ? '影响' : 'Impact', active.impact)}
+                {section(zh ? '修复建议' : 'Remediation', active.recommendation)}
+              </>
+            ) : active.kind === 'finding' ? (
               <>
                 {section(zh ? '影响与结论' : 'Impact and conclusion', active.impact)}
                 {section(zh ? '验证步骤' : 'Reproduction', active.reproductionSteps)}
                 {section(zh ? '原始证据' : 'Evidence', active.evidence)}
               </>
             ) : section(zh ? '事实与证据' : 'Fact and evidence', active.body)}
-            {active.executionId && active.conversationId ? (
+            {!isDraft && active.executionId && active.conversationId ? (
               <section>
                 <h3>{zh ? '原始工具执行' : 'Original execution'}</h3>
                 <ExecutionEvidence conversationId={active.conversationId} executionId={active.executionId} language={language} />
               </section>
             ) : null}
-            <section>
+            {!isDraft ? <section>
               <h3>{zh ? '关联依据与结论' : 'Related evidence and conclusions'}</h3>
               {!activeInGraph ? (
                 <p className="text-sm text-muted-foreground">{zh ? '该记录超出图谱快照，关联关系请在会话探索链路中查看。' : 'This record is outside the graph snapshot; open the session exploration for its relationships.'}</p>
@@ -306,7 +337,7 @@ export function EvidenceWorkspace({ projectId, source, kind, onKindChange, revis
                   </button>
                 )
               }) : <p className="text-sm text-muted-foreground">{zh ? '尚未记录关联关系' : 'No relationships recorded'}</p>}
-            </section>
+            </section> : null}
           </article>
         ) : detailPending ? (
           <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner />{zh ? '加载记录…' : 'Loading record…'}</p>
@@ -314,7 +345,7 @@ export function EvidenceWorkspace({ projectId, source, kind, onKindChange, revis
           <p className={styles.empty}>
             {selected
               ? (detailMissing ? (zh ? '该记录不在证据范围，或已被移除。' : 'This record is not available in evidence, or it was removed.') : (zh ? '该记录不在当前范围，请切换来源会话或重新选择。' : 'This record is outside the current scope.'))
-              : (zh ? '暂无可展示的证据' : 'No evidence recorded')}
+              : (kind === 'draft' ? (zh ? '暂无待补充记录' : 'No pending records') : (zh ? '暂无可展示的证据' : 'No evidence recorded'))}
           </p>
         )}
       </div>

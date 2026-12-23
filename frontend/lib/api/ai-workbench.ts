@@ -2799,6 +2799,8 @@ export interface AIWorkbenchEvidenceCounts {
   findings: number
   confirmedFindings: number
   candidateFindings: number
+  /** Rejected finding drafts, kept separate from every evidence total. */
+  drafts: number
 }
 
 /** One conclusion or supporting fact from the project evidence stream. */
@@ -2822,6 +2824,18 @@ export interface AIWorkbenchProjectEvidenceItem {
   reproductionSteps?: string
   evidence?: string
   executionId?: string
+  /** Finding-draft fields: rejected evidence waiting for a correction. */
+  class?: string
+  target?: string
+  summary?: string
+  preconditions?: string
+  recommendation?: string
+  reason?: string
+  attempts?: number
+  pending?: boolean
+  taskId?: string
+  taskTitle?: string
+  runId?: string
 }
 
 export interface AIWorkbenchProjectEvidencePage {
@@ -2857,7 +2871,7 @@ export async function getAIWorkbenchProjectStats(
   const data = await parseAPIResponse<AIWorkbenchProjectStats>(response)
   return {
     project: data.project || { id: projectId, name: '', description: '', status: '', scope: [] },
-    counts: data.counts || { facts: 0, blockers: 0, findings: 0, confirmedFindings: 0, candidateFindings: 0 },
+    counts: data.counts || { facts: 0, blockers: 0, findings: 0, confirmedFindings: 0, candidateFindings: 0, drafts: 0 },
     severity: data.severity || {},
     assets: Array.isArray(data.assets) ? data.assets : [],
     pending: Array.isArray(data.pending) ? data.pending : [],
@@ -2887,7 +2901,7 @@ export async function listAIWorkbenchProjectEvidence(
     page: typeof data.page === 'number' && data.page > 0 ? data.page : params.page || 1,
     pageSize: typeof data.pageSize === 'number' && data.pageSize > 0 ? data.pageSize : params.pageSize || 20,
     hasMore: Boolean(data.hasMore),
-    counts: data.counts || { facts: 0, blockers: 0, findings: 0, confirmedFindings: 0, candidateFindings: 0 },
+    counts: data.counts || { facts: 0, blockers: 0, findings: 0, confirmedFindings: 0, candidateFindings: 0, drafts: 0 },
   }
 }
 

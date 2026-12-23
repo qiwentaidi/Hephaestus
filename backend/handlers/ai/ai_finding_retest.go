@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"hephaestus-backend/lib/pentest"
 	aipkg "hephaestus-backend/pkg/ai"
+	"hephaestus-backend/pkg/findingevidence"
 	"hephaestus-backend/pkg/logger"
 )
 
@@ -35,9 +36,10 @@ func pentestFindingRetestToolSchemas() []pentest.AgentToolSchema {
 					"findingId":     map[string]any{"type": "string", "description": "被复测的漏洞 ID，可带 # 前缀。扫描任务漏洞（web/js）同样适用。"},
 					"result":        map[string]any{"type": "string", "enum": []string{"still_vulnerable", "fixed", "inconclusive"}, "description": "复测结论。"},
 					"summary":       map[string]any{"type": "string", "description": "简明复测结论，说明实际观察和边界。"},
-					"evidence":      map[string]any{"type": "string", "description": "复测请求/响应、命令输出或其他原始证据；缺少证据时明确说明。"},
+					"http_verified": map[string]any{"type": "boolean", "description": findingevidence.HTTPField},
+					"evidence":      map[string]any{"type": "string", "description": "只放本次复测记录，差异和结论写入 summary。" + findingevidence.Guidance},
 					"executionRefs": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "支撑本次复测的真实工具执行 ID 列表；只能引用当前会话 status=completed 的执行。编排 Worker 也可传本次工具调用的 tool_use_id，系统会解析为当前会话的执行 ID。Bash 即使产生了有用输出，只要最终退出码非 0 也不能引用，请重新运行一个退出码为 0 的证据命令。"},
-				}, "findingId", "result", "summary"),
+				}, "findingId", "result", "summary", "evidence"),
 			},
 		},
 	}
@@ -176,6 +178,7 @@ func DownloadAIPentestReportHandler(c *gin.Context) {
 var syncFindingRetestConversation = syncARTEXConversation
 
 type findingRetestToolArgs struct {
+	HTTPVerified  bool     `json:"http_verified"`
 	FindingID     string   `json:"findingId"`
 	Result        string   `json:"result"`
 	Summary       string   `json:"summary"`
@@ -300,6 +303,9 @@ func runPentestFindingRetestTool(ctx context.Context, cfg pentest.AgentLoopConfi
 				return nil, true, fmt.Errorf("executionRef %q 不是当前会话已完成的执行（%s）；请重新运行一个退出码为 0 的证据命令后再引用", ref, strings.Join(detail, "; "))
 			}
 			args.ExecutionRefs[i] = execution.ID
+		}
+		if err := findingevidence.Validate(finding.Target, "", args.Evidence, args.HTTPVerified); err != nil {
+			return nil, true, err
 		}
 		stored, err := cfg.Store.RecordFindingRetest(ctx, pentest.FindingRetest{
 			FindingID: args.FindingID, ConversationID: cfg.Conversation.ID, Result: args.Result,
