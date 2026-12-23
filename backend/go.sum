@@ -875,6 +875,8 @@ github.com/prometheus/procfs v0.8.0/go.mod h1:z7EfXMXOkbkqb9IINtpCn86r/to3BnA0ua
 github.com/prometheus/procfs v0.9.0/go.mod h1:+pB4zwohETzFnmlpe6yd2lSc+0/46IYZRB/chUwxUZY=
 github.com/qiwentaidi/Norma v0.8.0 h1:3wCnKYQf4M6ZA70L+sljUUMsScR7lk9aIHQ+m3E7XEc=
 github.com/qiwentaidi/Norma v0.8.0/go.mod h1:BudWrf7iHl96FgHqFr/HwN3mKYmGjJDt+xL2ZHXfFZw=
+github.com/qiwentaidi/Norma v0.9.0 h1:cuXJmrma0okgtvXzM7esBxer+XQ72gNwOZ6BFKjGonQ=
+github.com/qiwentaidi/Norma v0.9.0/go.mod h1:BudWrf7iHl96FgHqFr/HwN3mKYmGjJDt+xL2ZHXfFZw=
 github.com/qiwentaidi/clients v0.0.7 h1:mYawy0QGEikPxyzGiEqCfOkYRlV7Wu1oBn2M+NvxpXw=
 github.com/qiwentaidi/clients v0.0.7/go.mod h1:SW/Qn8/jtuMvifNju8BhRSCHkzqsYmrDNrf2f0VoaXA=
 github.com/qiwentaidi/fingers v0.3.1 h1:NLp/T8QCty25CDKJSi28jTkJieohM6aLeCs4WDquqrM=

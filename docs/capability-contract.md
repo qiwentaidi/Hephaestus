@@ -273,6 +273,7 @@ web_search 的描述口径本该走这条通道定制，现在走不通。
 | `prove_goal` 拒绝 inferred 证据 | `agent/tools.go` `proveGoal` | 已实现 |
 | web_search 契约对齐（queries 数组、MaxResults/MaxQueries/SummaryMaxChars、Count、SearchTimeoutMs） | norma v0.7.0（`go.mod` replace） | 已发布 |
 | WebFetch 上限可配（TimeoutMs / MaxOutputChars） | norma v0.7.0 | 已发布 |
+| `PinnedContext`（请求级 verbatim 常驻，compaction 抹不掉）+ `MaxTotalTokens`（硬 token 预算，`ReasonTokenBudgetExhausted`） | norma v0.9.0（`go.mod` replace）；宿主接线待 observation card 落地 | 已发布 |
 | 后端可选性 + auto 显示修正 | `taskengine/websearch_settings.go` | 已实现 |
 | 设置页后端枚举 | `frontend/.../AIWebSearchCard.tsx`、`lib/api/ai-web-search.ts` | 已实现 |
 | 效果测试（SQLite + PostgreSQL 双引擎） | `taskengine/evidence_contract_test.go`、`runtime_integration_test.go` | 通过 |
