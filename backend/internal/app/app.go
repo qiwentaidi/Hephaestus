@@ -48,7 +48,7 @@ func (a *App) Bootstrap() error {
 	} else if err := execution.LoadStored(raw); err != nil {
 		logger.Warning("解析执行环境配置失败，继续使用自动模式: %v", err)
 	}
-	if err := ai.PrepareUnifiedLocalAgent(context.Background(), scan.LoadScanRuntimeConfig().MaxConcurrentTasks); err != nil {
+	if err := ai.PrepareUnifiedLocalAgent(context.Background(), scan.DefaultScanConcurrency); err != nil {
 		return fmt.Errorf("prepare unified local Agent: %w", err)
 	}
 
@@ -139,11 +139,11 @@ func (a *App) Bootstrap() error {
 	scanRuntimeConfig := scan.LoadScanRuntimeConfig()
 	scan.ApplyScanRuntimeConfig(scanRuntimeConfig)
 
-	taskqueue.InitGlobalQueue(scanRuntimeConfig.MaxConcurrentTasks)
+	taskqueue.InitGlobalQueue(scan.DefaultScanConcurrency)
 	taskqueue.InitCompanyInfoQueue()
 	taskqueue.InitSpaceExportQueue()
 
-	scan.StartCombinationScheduler(scanRuntimeConfig.MaxConcurrentTasks)
+	scan.StartCombinationScheduler(scan.DefaultScanConcurrency)
 	scan.StartScheduledScanDispatcher()
 	if path, err := webscan.EnsureFingerprintFile(); err != nil {
 		logger.Warning("初始化外置指纹文件失败，将使用内置指纹回退: %v", err)
@@ -157,7 +157,7 @@ func (a *App) Bootstrap() error {
 	webscan.StartPOCTemplateCacheWarmup()
 	// IP 归属地库同样后台预热：资产接口不能被外网下载阻塞。
 	asset.StartIPMetadataWarmup()
-	if err := ai.StartUnifiedLocalAgent(context.Background(), scanRuntimeConfig.MaxConcurrentTasks); err != nil {
+	if err := ai.StartUnifiedLocalAgent(context.Background(), scan.DefaultScanConcurrency); err != nil {
 		return fmt.Errorf("start unified local Agent: %w", err)
 	}
 	scan.RecoverInterruptedLocalTasks()
@@ -259,6 +259,7 @@ func (a *App) Shutdown(ctx context.Context) error {
 	stopDone := make(chan struct{})
 	go func() {
 		taskqueue.GetGlobalQueue().Stop()
+		taskqueue.GetJSScanQueue().Stop()
 		taskqueue.GetCompanyInfoQueue().Stop()
 		taskqueue.GetSpaceExportQueue().Stop()
 		close(stopDone)

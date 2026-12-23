@@ -14,9 +14,7 @@ import (
 	"hephaestus-backend/lib/pentest"
 	"hephaestus-backend/pkg/database"
 	"hephaestus-backend/pkg/mcptools"
-	"hephaestus-backend/pkg/scanexec"
 	"hephaestus-backend/pkg/scantask"
-	"hephaestus-backend/pkg/taskqueue"
 	"hephaestus-backend/pkg/taskstate"
 )
 
@@ -99,22 +97,8 @@ func TestPentestJSScanCreateDispatchRejectsInvalidInput(t *testing.T) {
 	}
 }
 
-func TestPentestJSScanCreateQueuesTaskAndCancelsOwnedWorker(t *testing.T) {
+func TestPentestJSScanCreateQueuesWorkerItemAndCancelsOwnedTask(t *testing.T) {
 	db := testfixture.SQLiteDB(t)
-	if err := db.AutoMigrate(&database.VulnScanTaskItem{}, &database.ScanAgentCommand{}); err != nil {
-		t.Fatal(err)
-	}
-	// Exercise the real task creator, queue and cancellation lifecycle without
-	// making network probes. Only the scanner body is replaced with a worker.
-	started, exited := make(chan struct{}), make(chan struct{})
-	original := scanexec.Handlers["jsscan"]
-	scanexec.Handlers["jsscan"] = func(ctx context.Context, _ string, _ []string, _ map[string]interface{}) error {
-		close(started)
-		defer close(exited)
-		<-ctx.Done()
-		return ctx.Err()
-	}
-	t.Cleanup(func() { scanexec.Handlers["jsscan"] = original })
 	args := pentestNativeJsscanArgs{Targets: []string{"https://example.test/app"}}
 	normalizePentestJSCollectionConfig(&args)
 	result, handled, err := createOrReuseJSScanWithDB(context.Background(), db, "js-dialogue", nil, args, scantask.CreateAIScanTaskWithDB)
@@ -122,14 +106,7 @@ func TestPentestJSScanCreateQueuesTaskAndCancelsOwnedWorker(t *testing.T) {
 		t.Fatalf("create: handled=%v err=%v", handled, err)
 	}
 	execution := materialExecution(t, time.Now(), "create-js", "attack_surface_create_jsscan_task", nil, result)
-	t.Cleanup(func() {
-		_, _ = cancelPentestOwnedScanTasks(db, []pentest.ToolExecution{execution})
-		deadline := time.Now().Add(5 * time.Second)
-		for taskqueue.GetGlobalQueue().GetRunningCount() > 0 && time.Now().Before(deadline) {
-			time.Sleep(10 * time.Millisecond)
-		}
-	})
-	awaitBatchSignal(t, started)
+	t.Cleanup(func() { _, _ = cancelPentestOwnedScanTasks(db, []pentest.ToolExecution{execution}) })
 	if result["reused"] != false || result["status"] != "created" || !strings.Contains(result["nextAction"].(string), "attack_surface_get_jsscan_overview") {
 		t.Fatalf("unexpected async result: %v", result)
 	}
@@ -141,8 +118,15 @@ func TestPentestJSScanCreateQueuesTaskAndCancelsOwnedWorker(t *testing.T) {
 	if err := json.Unmarshal([]byte(task.Config), &config); err != nil {
 		t.Fatal(err)
 	}
-	if task.ScanType != "jsscan" || task.Status != taskstate.StatusRunning || !task.CreatedByAI || config["aiEgressRequired"] != nil || config["vulnDetection"].(map[string]any)["enabled"] != false {
+	if task.ScanType != "jsscan" || task.Status != taskstate.StatusPending || !task.CreatedByAI || config["aiEgressRequired"] != nil || config["vulnDetection"].(map[string]any)["enabled"] != false {
 		t.Fatalf("unexpected task: %+v", task)
+	}
+	var item database.VulnScanTaskItem
+	if err := db.Where("task_id = ? AND version = ?", task.ID, task.Version).First(&item).Error; err != nil {
+		t.Fatalf("JSScan task has no worker item: %v", err)
+	}
+	if item.Status != taskstate.StatusPending || item.ScanType != "jsscan" {
+		t.Fatalf("unexpected JSScan worker item: %+v", item)
 	}
 	if err := validatePentestTaskReadType("attack_surface_get_jsscan_overview", task); err != nil {
 		t.Fatalf("created task cannot be read: %v", err)
@@ -155,11 +139,17 @@ func TestPentestJSScanCreateQueuesTaskAndCancelsOwnedWorker(t *testing.T) {
 	if err != nil || len(cancellation.Cancelled) != 1 || cancellation.Cancelled[0] != task.ID {
 		t.Fatalf("cancellation=%v err=%v", cancellation, err)
 	}
-	awaitBatchSignal(t, exited)
 	if err := db.First(&task, "id = ?", task.ID).Error; err != nil {
 		t.Fatal(err)
 	}
 	if task.Status != taskstate.StatusCancelled {
 		t.Fatalf("JSScan was not cancelled: %s", task.Status)
+	}
+	item.Status = ""
+	if err := db.Where("task_id = ? AND version = ?", task.ID, task.Version).First(&item).Error; err != nil {
+		t.Fatal(err)
+	}
+	if item.Status != taskstate.StatusCancelled {
+		t.Fatalf("JSScan worker item was not cancelled: %s", item.Status)
 	}
 }

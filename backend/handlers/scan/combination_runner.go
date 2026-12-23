@@ -193,20 +193,9 @@ func runCombinationModule(
 		return finalizeCombinationProgress(db, combo, parentTask, allNodes, node, ctxState, finishTime)
 	}
 
-	limiter := taskqueue.GetGlobalScanLimiter()
-	if err := limiter.Acquire(ctx); err != nil {
-		finishTime := time.Now()
-		delete(ctxState.Running, node.ModuleID)
-		if errors.Is(err, context.Canceled) {
-			ctxState.markStepFinished(node.ModuleID, taskstate.StatusPaused, nil, finishTime)
-			return finalizeCombinationPause(db, combo, parentTask, node, ctxState, finishTime)
-		}
-		ctxState.markStepFinished(node.ModuleID, "failed", err, finishTime)
-		return err
-	}
-	defer limiter.Release()
-
-	err := handler(ctx, taskID, targets, config)
+	err := taskqueue.RunScanTask(ctx, node.ModuleID, fmt.Sprintf("combination-%s-%d", taskID, nodeIndex), func() error {
+		return handler(ctx, taskID, targets, config)
+	})
 	finishTime := time.Now()
 	delete(ctxState.Running, node.ModuleID)
 

@@ -18,7 +18,6 @@ import (
 	"hephaestus-backend/pkg/logger"
 	"hephaestus-backend/pkg/notification"
 	"hephaestus-backend/pkg/scanexec"
-	"hephaestus-backend/pkg/taskqueue"
 	"hephaestus-backend/pkg/taskstate"
 	"hephaestus-backend/pkg/webscan"
 )
@@ -42,23 +41,7 @@ func EnqueueLocalTaskWithDB(db *gorm.DB, taskID string) error {
 		return fmt.Errorf("获取任务信息失败: %w", err)
 	}
 
-	if UsePersistentWorkers(db, task.ScanMode) {
-		return agentruntime.EnsureAgentTaskItems(db, &task)
-	}
-	return taskqueue.GetGlobalQueue().Submit(newLocalScanQueueTask(db, task.ID, task.TaskName))
-}
-
-func newLocalScanQueueTask(db *gorm.DB, taskID, taskName string) *taskqueue.Task {
-	// The caller may bind db to an HTTP/AI turn context. The queued scan must
-	// keep using the same database, but its lifetime is independent of that turn.
-	workerDB := db.Session(&gorm.Session{NewDB: true, Context: context.Background()})
-	return &taskqueue.Task{
-		ID:   taskID,
-		Name: taskName,
-		Fn: func() error {
-			return RunLocalTaskWithDB(workerDB, taskID)
-		},
-	}
+	return agentruntime.EnsureAgentTaskItems(db, &task)
 }
 
 func RunLocalTask(taskID string) error {
@@ -77,20 +60,20 @@ func RunLocalTaskWithDB(db *gorm.DB, taskID string) error {
 	if err := db.Where("id = ?", taskID).Order("version DESC").First(&latestTask).Error; err != nil {
 		return fmt.Errorf("获取任务信息失败: %w", err)
 	}
-	if UsePersistentWorkers(db, latestTask.ScanMode) {
-		if latestTask.PauseRequested {
-			return RequestPause(db, latestTask.ID)
-		}
-		return agentruntime.EnsureAgentTaskItems(db, &latestTask)
-	}
-
-	if latestTask.Status != taskstate.StatusRunning && latestTask.Status != taskstate.StatusRecovering {
-		logger.Info("跳过非运行态任务执行: id=%s status=%s", latestTask.ID, latestTask.Status)
-		return nil
-	}
-
 	if latestTask.PauseRequested {
-		return FinalizePausedLocalTask(db, &latestTask)
+		switch latestTask.Status {
+		case taskstate.StatusPending, taskstate.StatusRunning, taskstate.StatusRecovering, "pausing":
+			return FinalizePausedLocalTask(db, &latestTask)
+		}
+	}
+
+	// Local queue entries are only admission hints. The task row is the source
+	// of truth: a queued task stays pending until one worker atomically claims
+	// it, matching the PostgreSQL/Agent worker semantics and preventing a stale
+	// queue entry from running the same task twice.
+	if latestTask.Status != taskstate.StatusPending && latestTask.Status != taskstate.StatusRecovering {
+		logger.Info("跳过非待执行任务执行: id=%s status=%s", latestTask.ID, latestTask.Status)
+		return nil
 	}
 
 	if ShouldFinalizeRecoveredTask(&latestTask) {
@@ -111,17 +94,13 @@ func RunLocalTaskWithDB(db *gorm.DB, taskID string) error {
 		return fmt.Errorf("解析任务目标失败: %w", err)
 	}
 
-	taskCtrl := control.GetTaskController()
-	ctx, cancel := taskCtrl.CreateTaskContext(taskID)
-	defer cancel()
-
 	stage := latestTask.CurrentStage
 	if stage == "" {
 		stage = "prepare"
 	}
 	now := time.Now()
 	markRunningResult := db.Model(&database.VulnScanTask{}).
-		Where("id = ? AND version = ? AND pause_requested = ? AND status IN ?", latestTask.ID, latestTask.Version, false, []string{taskstate.StatusRunning, taskstate.StatusRecovering}).
+		Where("id = ? AND version = ? AND pause_requested = ? AND status IN ?", latestTask.ID, latestTask.Version, false, []string{taskstate.StatusPending, taskstate.StatusRecovering}).
 		Updates(map[string]interface{}{
 			"status":        taskstate.StatusRunning,
 			"current_stage": stage,
@@ -141,6 +120,23 @@ func RunLocalTaskWithDB(db *gorm.DB, taskID string) error {
 			logger.Info("跳过已变更状态的恢复任务执行: id=%s version=%d status=%s", latestTask.ID, latestTask.Version, current.Status)
 		}
 		return nil
+	}
+
+	taskCtrl := control.GetTaskController()
+	ctx, cancel := taskCtrl.CreateTaskContext(taskID)
+	defer cancel()
+	// A pause request can arrive between the claim above and context
+	// registration. It could not cancel a context that did not exist yet, so
+	// re-check the persisted intent now that the context is registered.
+	var controlState struct {
+		PauseRequested bool
+	}
+	if err := db.Model(&database.VulnScanTask{}).
+		Select("pause_requested").
+		Where("id = ? AND version = ?", latestTask.ID, latestTask.Version).
+		Scan(&controlState).Error; err == nil && controlState.PauseRequested {
+		cancel()
+		return FinalizePausedLocalTask(db, &latestTask)
 	}
 	heartbeatStop := taskstate.StartHeartbeat(ctx, db, latestTask.ID, latestTask.Version)
 	defer heartbeatStop()

@@ -501,7 +501,7 @@ func stopAIBatchModules(db *gorm.DB, item aibatch.Item, restart bool) error {
 		case "completed", "failed", "cancelled", "paused":
 			continue
 		}
-		if scantask.UsePersistentWorkers(db, task.ScanMode) && db.Dialector.Name() == "postgres" {
+		if scantask.UsePersistentWorkers(db, task.ScanMode) {
 			if err = scantask.RequestPause(db, task.ID); err != nil {
 				return err
 			}
@@ -525,7 +525,7 @@ func stopAIBatchModules(db *gorm.DB, item aibatch.Item, restart bool) error {
 			}
 		}
 	}
-	if restart && db.Dialector.Name() != "postgres" {
+	if restart && !scantask.UsePersistentWorkers(db, "local") {
 		return nil
 	}
 	deadline := time.Now().Add(15 * time.Second)

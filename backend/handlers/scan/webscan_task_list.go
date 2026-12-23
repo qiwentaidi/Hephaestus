@@ -568,7 +568,7 @@ func startScanTaskByIDWithDB(db *gorm.DB, taskID string) (string, error) {
 		return "组合任务已开始", nil
 	}
 
-	if db.Dialector.Name() == "postgres" && scantask.UsePersistentWorkers(db, task.ScanMode) && (task.Status == taskstate.StatusPaused || task.Status == taskstate.StatusRecovering) {
+	if scantask.UsePersistentWorkers(db, task.ScanMode) && (task.Status == taskstate.StatusPaused || task.Status == taskstate.StatusRecovering) {
 		if err := scantask.ResetForResume(db, &task); err != nil {
 			return "", err
 		}
@@ -662,6 +662,14 @@ func startScanTaskByIDWithDB(db *gorm.DB, taskID string) (string, error) {
 		}
 
 		newVersion := maxVersion + 1
+		newVersionStatus := taskstate.StatusPending
+		if scantask.UsePersistentWorkers(db, task.ScanMode) {
+			// The worker claim only accepts a pending task when it has no
+			// schedule (or after a trigger marks it running). A terminal
+			// restart keeps the schedule row, so mark this queued worker task
+			// running, matching PostgreSQL's local-agent behavior.
+			newVersionStatus = taskstate.StatusRunning
+		}
 
 		// 创建新版本记录（相同的 task_id，version 递增）
 		newTask := &database.VulnScanTask{
@@ -674,7 +682,7 @@ func startScanTaskByIDWithDB(db *gorm.DB, taskID string) (string, error) {
 			WorkerAgentID:   "",
 			LeaseExpiresAt:  nil,
 			Targets:         task.Targets,
-			Status:          taskstate.StatusRunning,
+			Status:          newVersionStatus,
 			Progress:        0,
 			TotalCount:      task.TotalCount,
 			Version:         newVersion,

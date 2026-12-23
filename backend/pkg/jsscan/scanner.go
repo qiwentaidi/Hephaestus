@@ -28,6 +28,9 @@ import (
 	"gorm.io/gorm"
 )
 
+// The schedulers reserve one dedicated JS scan lane per node in
+// taskqueue.SerializedScanTypes so tasks waiting on this gate never occupy the
+// shared worker slots other scan types need. Keep those definitions in sync.
 var trailblazerScanGate = make(chan struct{}, 1)
 var trailblazerCrawlAPIAssets = sdk.CrawlAPIAssets
 var trailblazerDetectOperationVulns = sdk.DetectOperationVulns

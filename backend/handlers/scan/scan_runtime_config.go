@@ -13,14 +13,15 @@ import (
 )
 
 const (
-	defaultMaxConcurrentScanTasks = 3
-	maxAllowedConcurrentScanTasks = 32
-	defaultMemoryLimitMB          = 0
+	// DefaultScanConcurrency is only the fallback when the embedded local
+	// Agent has no explicit scan concurrency configured. Actual scan worker
+	// concurrency is owned by the Agent node's ScanConcurrency setting.
+	DefaultScanConcurrency = 3
+	defaultMemoryLimitMB   = 0
 )
 
 type ScanRuntimeConfig struct {
-	MaxConcurrentTasks int `json:"maxConcurrentTasks"`
-	MemoryLimitMB      int `json:"memoryLimitMB"`
+	MemoryLimitMB int `json:"memoryLimitMB"`
 }
 
 func getMaxMemoryLimitMB() int {
@@ -33,34 +34,6 @@ func getMaxMemoryLimitMB() int {
 		return 8192
 	}
 	return totalMB
-}
-
-func normalizeMaxConcurrentTasks(value int) int {
-	if value <= 0 {
-		return defaultMaxConcurrentScanTasks
-	}
-	if value > maxAllowedConcurrentScanTasks {
-		return maxAllowedConcurrentScanTasks
-	}
-	return value
-}
-
-func parseMaxConcurrentTasks(raw interface{}) int {
-	switch value := raw.(type) {
-	case float64:
-		return normalizeMaxConcurrentTasks(int(value))
-	case float32:
-		return normalizeMaxConcurrentTasks(int(value))
-	case int:
-		return normalizeMaxConcurrentTasks(value)
-	case int64:
-		return normalizeMaxConcurrentTasks(int(value))
-	case string:
-		if parsed, err := strconv.Atoi(value); err == nil {
-			return normalizeMaxConcurrentTasks(parsed)
-		}
-	}
-	return defaultMaxConcurrentScanTasks
 }
 
 func normalizeMemoryLimitMB(value int, maxLimitMB int) int {
@@ -94,8 +67,7 @@ func parseMemoryLimitMB(raw interface{}, maxLimitMB int) int {
 func LoadScanRuntimeConfig() ScanRuntimeConfig {
 	maxMemoryLimitMB := getMaxMemoryLimitMB()
 	cfg := ScanRuntimeConfig{
-		MaxConcurrentTasks: defaultMaxConcurrentScanTasks,
-		MemoryLimitMB:      defaultMemoryLimitMB,
+		MemoryLimitMB: defaultMemoryLimitMB,
 	}
 	raw, err := database.GetSetting(database.SettingKeyScanRuntime)
 	if err != nil || raw == nil {
@@ -103,9 +75,6 @@ func LoadScanRuntimeConfig() ScanRuntimeConfig {
 	}
 
 	if settings, ok := raw.(map[string]interface{}); ok {
-		if value, exists := settings["maxConcurrentTasks"]; exists {
-			cfg.MaxConcurrentTasks = parseMaxConcurrentTasks(value)
-		}
 		if value, exists := settings["memoryLimitMB"]; exists {
 			cfg.MemoryLimitMB = parseMemoryLimitMB(value, maxMemoryLimitMB)
 		}
@@ -132,9 +101,8 @@ func GetScanRuntimeConfigHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"data": gin.H{
-			"maxConcurrentTasks": config.MaxConcurrentTasks,
-			"memoryLimitMB":      config.MemoryLimitMB,
-			"maxMemoryLimitMB":   maxMemoryLimitMB,
+			"memoryLimitMB":    config.MemoryLimitMB,
+			"maxMemoryLimitMB": maxMemoryLimitMB,
 		},
 	})
 }
@@ -149,7 +117,6 @@ func UpdateScanRuntimeConfigHandler(c *gin.Context) {
 		return
 	}
 
-	req.MaxConcurrentTasks = normalizeMaxConcurrentTasks(req.MaxConcurrentTasks)
 	maxMemoryLimitMB := getMaxMemoryLimitMB()
 	req.MemoryLimitMB = normalizeMemoryLimitMB(req.MemoryLimitMB, maxMemoryLimitMB)
 	if err := database.SetSetting(database.SettingKeyScanRuntime, req); err != nil {

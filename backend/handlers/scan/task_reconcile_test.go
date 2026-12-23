@@ -18,7 +18,7 @@ func TestReconcilePausedTasksAfterRestartDoesNotRequeuePauseRequests(t *testing.
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
-	if err := db.AutoMigrate(&database.VulnScanTask{}, &database.CombinationTask{}); err != nil {
+	if err := db.AutoMigrate(&database.VulnScanTask{}, &database.VulnScanTaskItem{}, &database.CombinationTask{}); err != nil {
 		t.Fatalf("migrate models: %v", err)
 	}
 
@@ -72,7 +72,7 @@ func TestReconcilePausedTasksAfterRestartDoesNotRequeuePauseRequests(t *testing.
 	if err := db.Where("id = ? AND version = ?", localTask.ID, localTask.Version).First(&gotLocal).Error; err != nil {
 		t.Fatalf("load local task: %v", err)
 	}
-	if gotLocal.Status != taskstate.StatusPaused || gotLocal.PauseRequested {
+	if gotLocal.Status != taskstate.StatusPaused || !gotLocal.PauseRequested {
 		t.Fatalf("expected local task to remain paused, got status=%q pauseRequested=%t", gotLocal.Status, gotLocal.PauseRequested)
 	}
 

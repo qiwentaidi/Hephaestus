@@ -45,10 +45,10 @@ func testDiscoveryPause(t *testing.T, subnet bool) {
 		return db
 	}
 	db := open()
-	if err := db.AutoMigrate(&database.VulnScanTask{}); err != nil {
+	if err := db.AutoMigrate(&database.VulnScanTask{}, &database.VulnScanTaskItem{}); err != nil {
 		t.Fatal(err)
 	}
-	task := database.VulnScanTask{ID: "heuristic-pause", Version: 1, ScanMode: "local", ScanType: "portscan", Status: taskstate.StatusRunning, Targets: `["remote.invalid"]`, Config: `{"tcpHeuristicEnabled":true,"aliveDetection":false}`}
+	task := database.VulnScanTask{ID: "heuristic-pause", Version: 1, ScanMode: "local", ScanType: "portscan", Status: taskstate.StatusPending, Targets: `["remote.invalid"]`, Config: `{"tcpHeuristicEnabled":true,"aliveDetection":false}`}
 	if err := db.Create(&task).Error; err != nil {
 		t.Fatal(err)
 	}

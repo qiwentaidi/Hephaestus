@@ -34,10 +34,10 @@ func TestSYNCheckpointPauseAcknowledgementAndRestart(t *testing.T) {
 		return db
 	}
 	db := open()
-	if err := db.AutoMigrate(&database.VulnScanTask{}); err != nil {
+	if err := db.AutoMigrate(&database.VulnScanTask{}, &database.VulnScanTaskItem{}); err != nil {
 		t.Fatal(err)
 	}
-	task := database.VulnScanTask{ID: "syn-checkpoint-pause", Version: 1, ScanMode: "local", ScanType: "portscan", Status: taskstate.StatusRunning, Targets: `["192.0.2.1"]`, Config: `{"portScanMode":"syn"}`}
+	task := database.VulnScanTask{ID: "syn-checkpoint-pause", Version: 1, ScanMode: "local", ScanType: "portscan", Status: taskstate.StatusPending, Targets: `["192.0.2.1"]`, Config: `{"portScanMode":"syn"}`}
 	if err := db.Create(&task).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestSYNCheckpointPauseAcknowledgementAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	got = read(restarted)
-	if got.Status != taskstate.StatusPaused || got.PauseRequested || taskstate.ParseCheckpoint(got.CheckpointJSON).Meta["completed"] != float64(0) {
+	if got.Status != taskstate.StatusPaused || !got.PauseRequested || taskstate.ParseCheckpoint(got.CheckpointJSON).Meta["completed"] != float64(0) {
 		t.Fatal("restart lost pause intent or safe cursor")
 	}
 }

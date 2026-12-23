@@ -88,7 +88,7 @@ func dispatchCombinationModuleToAgent(
 	for {
 		select {
 		case <-ctx.Done():
-			if db.Dialector.Name() == "postgres" {
+			if scantask.UsePersistentWorkers(db, parentTask.ScanMode) {
 				pause := shouldFinalizeCombinationPauseOnCancel(db, parentTask.ParentCombinationID, parentTask.ID, parentTask.Version)
 				if pause {
 					if err := scantask.RequestPause(db, parentTask.ID); err != nil {

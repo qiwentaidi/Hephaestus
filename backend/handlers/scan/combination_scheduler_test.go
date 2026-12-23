@@ -116,7 +116,7 @@ func TestCombinationResultTaskIDsIncludesParentAndChildren(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
-	if err := db.AutoMigrate(&database.VulnScanTask{}); err != nil {
+	if err := db.AutoMigrate(&database.VulnScanTask{}, &database.VulnScanTaskItem{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 
@@ -153,7 +153,7 @@ func TestPauseCombinationTaskCancelsRunningSubtasks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
-	if err := db.AutoMigrate(&database.VulnScanTask{}, &database.CombinationTask{}); err != nil {
+	if err := db.AutoMigrate(&database.VulnScanTask{}, &database.VulnScanTaskItem{}, &database.CombinationTask{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 
@@ -200,99 +200,12 @@ func TestPauseCombinationTaskCancelsRunningSubtasks(t *testing.T) {
 	}
 }
 
-func TestPauseCombinationTaskFinalizesAfterRunningModuleAcknowledgesCancellation(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	if err := db.AutoMigrate(&database.VulnScanTask{}, &database.CombinationTask{}); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-
-	now := time.Now()
-	combo := database.CombinationTask{
-		ID:        "combo-pause-e2e",
-		Name:      "combo",
-		Targets:   `["https://example.com"]`,
-		Nodes:     `[{"id":"node-1","moduleId":"webscan","stageIndex":0}]`,
-		Status:    taskstate.StatusRunning,
-		StartedAt: &now,
-	}
-	if err := db.Create(&combo).Error; err != nil {
-		t.Fatalf("create combo: %v", err)
-	}
-	parentTask := database.VulnScanTask{
-		ID:                  "task-pause-e2e",
-		Version:             1,
-		TaskName:            "combo parent",
-		ScanMode:            "local",
-		ScanType:            "combination",
-		ParentCombinationID: combo.ID,
-		Status:              taskstate.StatusRunning,
-		Targets:             `["https://example.com"]`,
-		StartedAt:           &now,
-	}
-	if err := db.Create(&parentTask).Error; err != nil {
-		t.Fatalf("create parent task: %v", err)
-	}
-
-	started := make(chan struct{})
-	originalHandler := scanTypeHandlers["webscan"]
-	scanTypeHandlers["webscan"] = func(ctx context.Context, taskID string, targets []string, config map[string]interface{}) error {
-		close(started)
-		<-ctx.Done()
-		return ctx.Err()
-	}
-	defer func() {
-		scanTypeHandlers["webscan"] = originalHandler
-	}()
-
-	ctxState := newCombinationContext([]string{"https://example.com"})
-	nodes := []combinationPipelineNode{{ID: "node-1", ModuleID: "webscan", StageIndex: 0}}
-	done := make(chan error, 1)
-	go func() {
-		done <- runCombinationModule(db, &combo, &parentTask, nodes, nodes[0], 0, []string{"https://example.com"}, ctxState)
-	}()
-
-	select {
-	case <-started:
-	case <-time.After(time.Second):
-		t.Fatal("combination module did not start")
-	}
-	if err := pauseCombinationTask(db, &parentTask); err != nil {
-		t.Fatalf("pause combination task: %v", err)
-	}
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatalf("run combination module: %v", err)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("combination module did not acknowledge pause cancellation")
-	}
-
-	var gotCombo database.CombinationTask
-	if err := db.Where("id = ?", combo.ID).First(&gotCombo).Error; err != nil {
-		t.Fatalf("load combo: %v", err)
-	}
-	if gotCombo.Status != taskstate.StatusPaused || gotCombo.PauseRequested {
-		t.Fatalf("expected finalized combo pause, got status=%q pauseRequested=%t", gotCombo.Status, gotCombo.PauseRequested)
-	}
-	var gotParent database.VulnScanTask
-	if err := db.Where("id = ? AND version = ?", parentTask.ID, parentTask.Version).First(&gotParent).Error; err != nil {
-		t.Fatalf("load parent task: %v", err)
-	}
-	if gotParent.Status != taskstate.StatusPaused || gotParent.PauseRequested {
-		t.Fatalf("expected finalized parent pause, got status=%q pauseRequested=%t", gotParent.Status, gotParent.PauseRequested)
-	}
-}
-
 func TestRunCombinationModuleFinalizesQueuedPauseBeforeExecution(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
-	if err := db.AutoMigrate(&database.VulnScanTask{}, &database.CombinationTask{}); err != nil {
+	if err := db.AutoMigrate(&database.VulnScanTask{}, &database.VulnScanTaskItem{}, &database.CombinationTask{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 

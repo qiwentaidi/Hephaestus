@@ -7,6 +7,7 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
+	"hephaestus-backend/pkg/config"
 	"hephaestus-backend/pkg/database"
 )
 
@@ -38,11 +39,41 @@ func TestUsePersistentWorkers(t *testing.T) {
 	if !UsePersistentWorkers(sqliteDB, "agent") {
 		t.Fatal("agent mode always uses persistent workers")
 	}
-	if UsePersistentWorkers(sqliteDB, "local") {
-		t.Fatal("sqlite local mode must not use persistent workers")
+	if !UsePersistentWorkers(sqliteDB, "local") || !UsePersistentWorkers(sqliteDB, "auto") {
+		t.Fatal("sqlite scans must use the embedded Agent worker queue")
 	}
-	if UsePersistentWorkers(sqliteDB, "auto") {
-		t.Fatal("sqlite auto mode must not use persistent workers")
+}
+
+func TestDesktopSQLiteCreateSeedsWorkerItems(t *testing.T) {
+	config.SetRuntimeMode(config.RuntimeModeDesktop)
+	t.Cleanup(func() { config.SetRuntimeMode(config.RuntimeModeServer) })
+	db := openSQLite(t, t.TempDir()+"/desktop-worker.db")
+	if err := db.AutoMigrate(&database.VulnScanTask{}, &database.VulnScanTaskItem{}); err != nil {
+		t.Fatal(err)
+	}
+	targets := []string{"https://a.example.test", "https://b.example.test"}
+	id, err := CreateAndEnqueueWithDB(db, "webscan", "desktop-worker", "local", "", targets, map[string]interface{}{}, ScheduleConfig{}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var task database.VulnScanTask
+	if err := db.Where("id = ?", id).First(&task).Error; err != nil {
+		t.Fatal(err)
+	}
+	if task.Status != "pending" || task.ScanMode != "local" {
+		t.Fatalf("desktop task = status %s mode %s, want pending local", task.Status, task.ScanMode)
+	}
+	var items []database.VulnScanTaskItem
+	if err := db.Where("task_id = ? AND version = ?", id, task.Version).Find(&items).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != len(targets) {
+		t.Fatalf("desktop worker items = %d, want %d", len(items), len(targets))
+	}
+	for _, item := range items {
+		if item.Status != "pending" || item.ScanType != "webscan" {
+			t.Fatalf("unexpected desktop worker item: %+v", item)
+		}
 	}
 }
 

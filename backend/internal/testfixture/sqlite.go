@@ -18,7 +18,12 @@ func SQLiteDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&database.VulnScanTask{}, &database.CombinationTask{}); err != nil {
+	if err := db.AutoMigrate(
+		&database.VulnScanTask{},
+		&database.VulnScanTaskItem{},
+		&database.CombinationTask{},
+		&database.ScanSchedule{},
+	); err != nil {
 		t.Fatal(err)
 	}
 	return db

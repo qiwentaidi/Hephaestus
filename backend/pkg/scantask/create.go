@@ -14,7 +14,6 @@ import (
 	"hephaestus-backend/pkg/database"
 	"hephaestus-backend/pkg/scanexec"
 	"hephaestus-backend/pkg/subdomain"
-	"hephaestus-backend/pkg/taskstate"
 )
 
 func CreateAndEnqueue(scanType, taskName, scanMode, assignedAgentID string, targets []string, config map[string]interface{}, schedule ScheduleConfig) (string, error) {
@@ -152,17 +151,9 @@ func CreateAndEnqueueWithDB(db *gorm.DB, scanType, taskName, scanMode, assignedA
 		return taskID, nil
 	}
 
-	if err := db.Model(&database.VulnScanTask{}).
-		Where("id = ? AND version = ?", task.ID, task.Version).
-		Updates(map[string]interface{}{
-			"status":       taskstate.StatusRunning,
-			"updated_at":   time.Now(),
-			"started_at":   time.Now(),
-			"heartbeat_at": time.Now(),
-		}).Error; err != nil {
-		return "", fmt.Errorf("更新任务状态失败: %w", err)
-	}
-
+	// The task stays pending while it waits in the local queue. A queue worker
+	// atomically claims it to running when execution actually starts, matching
+	// the PostgreSQL/Agent worker lifecycle.
 	if err := EnqueueLocalTaskWithDB(db, taskID); err != nil {
 		return "", fmt.Errorf("提交任务到队列失败: %w", err)
 	}

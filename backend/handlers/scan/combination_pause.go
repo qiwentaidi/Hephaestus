@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"hephaestus-backend/pkg/database"
 	"hephaestus-backend/pkg/notification"
+	"hephaestus-backend/pkg/scantask"
 	"hephaestus-backend/pkg/taskstate"
 	"time"
 
@@ -291,7 +292,7 @@ func finalizeRestartPausedCombinationTask(db *gorm.DB, combo *database.Combinati
 		if !latestCombo.PauseRequested {
 			return nil
 		}
-		if tx.Dialector.Name() == "postgres" {
+		if scantask.UsePersistentWorkers(tx, "local") {
 			parent, err := getCombinationParentTask(tx, latestCombo.ID)
 			if err != nil {
 				return err

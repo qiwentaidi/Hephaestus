@@ -302,6 +302,89 @@ func localSQLiteWorkerAICapacity(agent config.AgentConfig, scanCapacity int) int
 	return workers.AIConcurrency
 }
 
+func localSQLiteWorkerConfig(agent config.AgentConfig, scanCapacity int) config.AgentWorkerConfig {
+	workers, err := config.ResolveAgentWorkers(agent, true, scanCapacity)
+	if err != nil {
+		logger.Warning("[ai-worker] 解析本机 Worker 并发失败，使用默认并发: %v", err)
+		return config.AgentWorkerConfig{
+			AIEnabled: true, ScanEnabled: true,
+			AIConcurrency: config.DefaultAIConcurrency, ScanConcurrency: 3,
+		}
+	}
+	return workers
+}
+
+func startLocalSQLiteScanWorkers(ctx context.Context, workers config.AgentWorkerConfig) *sync.WaitGroup {
+	wg := &sync.WaitGroup{}
+	if !workers.ScanEnabled || workers.ScanConcurrency <= 0 {
+		logger.Warning("[scan-worker] 本机 SQLite Scan Worker 未启动（并发为 0 或 scan 角色未启用），扫描任务将保持排队")
+		return wg
+	}
+	const nodeID = "local-worker"
+	host, _ := os.Hostname()
+	opt := agentruntime.NodeUpsertOption{
+		DisplayName:     host,
+		AgentVersion:    version.Version,
+		AIWorker:        workers.AIEnabled,
+		ScanWorker:      &workers.ScanEnabled,
+		LocalWorker:     true,
+		AIConcurrency:   workers.AIConcurrency,
+		ScanConcurrency: workers.ScanConcurrency,
+		LastSeenHost:    host,
+	}
+	if err := agentruntime.UpsertAgentNode(nodeID, scanexec.GetSupportedScanTypes(), opt); err != nil {
+		logger.Warning("[scan-worker] 注册本机 SQLite Scan Worker 失败: %v", err)
+		return wg
+	}
+	if stopped, err := agentruntime.AcknowledgeInterruptedLocalScanStops(nodeID); err != nil {
+		logger.Warning("[scan-worker] 确认本机 SQLite 暂停任务退出失败: %v", err)
+	} else if stopped > 0 {
+		logger.Info("[scan-worker] 已确认本机 SQLite 中断暂停项 %d 个", stopped)
+	}
+	logger.Info("[scan-worker] 启动本机 SQLite Scan Worker: node=%s 并发=%d", nodeID, workers.ScanConcurrency)
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		ticker := time.NewTicker(5 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if err := agentruntime.HeartbeatAgent(nodeID, scanexec.GetSupportedScanTypes(), aiWorkerLeaseTTL, opt); err != nil {
+					logger.Warning("[scan-worker] 本机 SQLite Scan Worker 心跳失败: %v", err)
+				}
+			}
+		}
+	}()
+	for i := 0; i < workers.ScanConcurrency; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for ctx.Err() == nil {
+				task, err := agentruntime.ClaimNextAgentTask(nodeID, scanexec.GetSupportedScanTypes(), aiWorkerLeaseTTL)
+				if err != nil {
+					logger.Warning("[scan-worker] 本机 SQLite 领取任务失败: %v", err)
+				}
+				if task != nil {
+					if err = agentruntime.ExecuteAgentTaskWithContext(ctx, task); err != nil {
+						logger.Warning("[scan-worker] 本机 SQLite 执行任务失败: %v", err)
+					}
+					continue
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(time.Second):
+				}
+			}
+		}()
+	}
+	return wg
+}
+
 func startLocalSQLiteWorker(ctx context.Context, store *pentest.SQLStore, scanCapacity int) {
 	localWorkerStart.Do(func() {
 		if !store.LocalWorkerEnabled() {
@@ -313,16 +396,22 @@ func startLocalSQLiteWorker(ctx context.Context, store *pentest.SQLStore, scanCa
 		} else if cfg != nil {
 			agentCfg = cfg.Agent
 		}
-		capacity := localSQLiteWorkerAICapacity(agentCfg, scanCapacity)
+		workers := localSQLiteWorkerConfig(agentCfg, scanCapacity)
+		capacity := workers.AIConcurrency
+		if !workers.AIEnabled {
+			capacity = 0
+		}
 		workerCtx, cancel := context.WithCancel(ctx)
 		localWorkerCancel = cancel
 		localWorkerDone = make(chan struct{})
 		logger.Info("[ai-worker] 启动本机 SQLite AI Worker: node=local-worker 并发=%d（含独立 Planner 槽位）", capacity)
 		wg := StartAIWorkers(workerCtx, "local-worker", capacity, true, "", nil)
+		scanWG := startLocalSQLiteScanWorkers(workerCtx, workers)
 		go reconcileWorkerStops(workerCtx, store)
 		go func() {
 			<-workerCtx.Done()
 			wg.Wait()
+			scanWG.Wait()
 			close(localWorkerDone)
 		}()
 	})

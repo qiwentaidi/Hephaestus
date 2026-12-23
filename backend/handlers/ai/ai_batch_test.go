@@ -53,7 +53,7 @@ func TestAIBatchPauseCancelsNativeModuleAndWaitsForAcknowledgement(t *testing.T)
 	workerErrors := make(chan error, 2)
 	manager, err := aibatch.New(db, func(ctx context.Context, q aibatch.Queue, item aibatch.Item, save aibatch.Checkpoint) (string, error) {
 		config, _ := json.Marshal(map[string]any{"aiBatchItemId": batchItemGeneration(item)})
-		native := database.VulnScanTask{ID: "batch-native-pause", Version: 1, TaskName: "module", ScanType: "webscan", ScanMode: "local", Status: "running", Config: string(config)}
+		native := database.VulnScanTask{ID: "batch-native-pause", Version: 1, TaskName: "module", ScanType: "webscan", ScanMode: "", Status: "running", Config: string(config)}
 		if err := db.Create(&native).Error; err != nil {
 			return "", err
 		}

@@ -18,6 +18,7 @@ import (
 	"hephaestus-backend/pkg/notification"
 	"hephaestus-backend/pkg/portscan"
 	"hephaestus-backend/pkg/scanexec"
+	"hephaestus-backend/pkg/taskqueue"
 	"hephaestus-backend/pkg/taskstate"
 )
 
@@ -231,7 +232,7 @@ func HeartbeatAgent(agentID string, supportedTypes []string, leaseTTL time.Durat
 	} // Each running item renews its own generation.
 	leaseUntil := time.Now().Add(leaseTTL)
 	if err := db.Model(&database.VulnScanTask{}).
-		Where("scan_mode = ? AND status = ? AND worker_agent_id = ?", "agent", "running", agentID).
+		Where("status = ? AND worker_agent_id = ?", "running", agentID).
 		Updates(map[string]interface{}{
 			"lease_expires_at": &leaseUntil,
 			"updated_at":       time.Now(),
@@ -489,20 +490,34 @@ func claimNextAgentTaskWithDB(db *gorm.DB, node database.ScanAgentNode, supporte
 					return err
 				}
 				leaseUntil = now.Add(leaseTTL)
-				var current database.ScanAgentNode
+			}
+			var current database.ScanAgentNode
+			if tx.Dialector.Name() == "postgres" {
 				if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("agent_id=?", agentID).First(&current).Error; err != nil {
 					return err
 				}
-				if !current.Enabled || current.UpdatePending || !current.ScanWorker || current.Status != "online" || current.LastHeartbeat.Before(now.Add(-30*time.Second)) {
-					return errWorkerCapacityFull
-				}
-				var count int64
-				if err := tx.Model(&database.VulnScanTaskItem{}).Where("worker_agent_id=? AND status='running' AND lease_expires_at>CURRENT_TIMESTAMP", agentID).Count(&count).Error; err != nil {
-					return err
-				}
-				if count >= int64(current.ScanConcurrency) {
-					return errWorkerCapacityFull
-				}
+			} else if err := tx.Where("agent_id=?", agentID).First(&current).Error; err != nil {
+				return err
+			}
+			if !current.Enabled || current.UpdatePending || !current.ScanWorker || current.Status != "online" || current.LastHeartbeat.Before(now.Add(-30*time.Second)) {
+				return errWorkerCapacityFull
+			}
+			var count int64
+			var countErr error
+			if tx.Dialector.Name() == "postgres" {
+				countErr = tx.Model(&database.VulnScanTaskItem{}).
+					Where("worker_agent_id=? AND status='running' AND lease_expires_at>CURRENT_TIMESTAMP", agentID).
+					Count(&count).Error
+			} else {
+				countErr = tx.Model(&database.VulnScanTaskItem{}).
+					Where("worker_agent_id=? AND status='running' AND lease_expires_at IS NOT NULL AND lease_expires_at > ?", agentID, now).
+					Count(&count).Error
+			}
+			if countErr != nil {
+				return countErr
+			}
+			if count >= int64(current.ScanConcurrency) {
+				return errWorkerCapacityFull
 			}
 			query := tx.Table("vul_scan_task_item AS item").
 				Select("item.id AS item_id, task.id AS task_id, task.version, task.task_name, item.scan_type, item.target, item.targets, task.config, item.worker_generation AS generation").
@@ -520,6 +535,19 @@ func claimNextAgentTaskWithDB(db *gorm.DB, node database.ScanAgentNode, supporte
 
 			if len(supportedTypes) > 0 {
 				query = query.Where("item.scan_type IN ?", supportedTypes)
+			}
+			// A process-wide serialized handler (currently jsscan) can only
+			// advance one claimed item at a time. Additional claimed items of
+			// that type stay "running" while blocked on its gate and occupy
+			// shared scan slots without making progress, starving webscan and
+			// other module types. Admit only one serialized item per node and
+			// leave the remaining slots for work that can actually run.
+			for _, serializedType := range taskqueue.SerializedScanTypes() {
+				query = query.Where(`item.scan_type <> ? OR NOT EXISTS (
+  SELECT 1 FROM vul_scan_task_item AS serialized
+  WHERE serialized.worker_agent_id = ? AND serialized.status = 'running'
+    AND serialized.scan_type = ? AND serialized.lease_expires_at IS NOT NULL
+    AND serialized.lease_expires_at > ?)`, serializedType, agentID, serializedType, now)
 			}
 			if tx.Dialector.Name() == "postgres" {
 				query = query.Where(`COALESCE(task.config::jsonb->>'networkZone','')='' OR jsonb_exists(COALESCE(?::jsonb,'[]'::jsonb), task.config::jsonb->>'networkZone')`, node.NetworkZones)
@@ -930,7 +958,7 @@ func executeAgentTaskWithDB(ctx context.Context, db *gorm.DB, payload *TaskPaylo
 		return fmt.Errorf("scanType 不支持: %s", payload.ScanType)
 	}
 
-	if payload.ItemID > 0 && db.Dialector.Name() == "postgres" {
+	if payload.ItemID > 0 {
 		runCtx, cancel := context.WithCancel(ctx)
 		done := make(chan struct{})
 		go func() {
@@ -951,11 +979,19 @@ func executeAgentTaskWithDB(ctx context.Context, db *gorm.DB, payload *TaskPaylo
 						cancel()
 						return
 					}
-					result := pollDB.Model(&database.VulnScanTaskItem{}).Where("id=? AND worker_agent_id=? AND worker_generation=? AND status='running' AND lease_expires_at>CURRENT_TIMESTAMP", payload.ItemID, payload.AgentID, payload.Generation).Updates(map[string]any{"lease_expires_at": gorm.Expr("CURRENT_TIMESTAMP + INTERVAL '30 seconds'"), "updated_at": gorm.Expr("CURRENT_TIMESTAMP")})
-					stopPoll()
-					if result.Error != nil || result.RowsAffected != 1 {
-						cancel()
-						return
+					if pollDB.Dialector.Name() == "postgres" {
+						result := pollDB.Model(&database.VulnScanTaskItem{}).Where("id=? AND worker_agent_id=? AND worker_generation=? AND status='running' AND lease_expires_at>CURRENT_TIMESTAMP", payload.ItemID, payload.AgentID, payload.Generation).Updates(map[string]any{"lease_expires_at": gorm.Expr("CURRENT_TIMESTAMP + INTERVAL '30 seconds'"), "updated_at": gorm.Expr("CURRENT_TIMESTAMP")})
+						stopPoll()
+						if result.Error != nil || result.RowsAffected != 1 {
+							cancel()
+							return
+						}
+					} else {
+						// SQLite leases are renewed by the embedded worker
+						// heartbeat (HeartbeatAgent) every few seconds. Keep
+						// this loop read-only so pause/cancel detection does
+						// not add per-second write contention to SQLite.
+						stopPoll()
 					}
 				}
 			}
@@ -1004,8 +1040,7 @@ func executeAgentTaskWithDB(ctx context.Context, db *gorm.DB, payload *TaskPaylo
 		now := time.Now()
 		if execErr != nil {
 			if errors.Is(execErr, context.Canceled) || ctx.Err() == context.Canceled {
-				result := db.Model(&database.VulnScanTaskItem{}).
-					Where("id = ? AND worker_agent_id = ? AND worker_generation = ? AND lease_expires_at>CURRENT_TIMESTAMP", payload.ItemID, payload.AgentID, payload.Generation).
+				result := liveItemLeaseQuery(db, payload.ItemID, payload.AgentID, payload.Generation).
 					Updates(map[string]interface{}{
 						"status":           cancelledItemStatus(db, payload.ID, payload.Version),
 						"error_msg":        "任务已取消",
@@ -1033,8 +1068,7 @@ func executeAgentTaskWithDB(ctx context.Context, db *gorm.DB, payload *TaskPaylo
 				updates["status"] = "failed"
 				updates["completed_at"] = &now
 			}
-			result := db.Model(&database.VulnScanTaskItem{}).
-				Where("id = ? AND worker_agent_id = ? AND worker_generation = ? AND lease_expires_at>CURRENT_TIMESTAMP", payload.ItemID, payload.AgentID, payload.Generation).
+			result := liveItemLeaseQuery(db, payload.ItemID, payload.AgentID, payload.Generation).
 				Updates(updates)
 			if result.Error == nil && result.RowsAffected > 0 {
 				_ = AggregateAgentTaskProgress(db, payload.ID, payload.Version)
@@ -1044,8 +1078,7 @@ func executeAgentTaskWithDB(ctx context.Context, db *gorm.DB, payload *TaskPaylo
 
 		var current database.VulnScanTask
 		if err := db.Select("status").Where("id = ? AND version = ?", payload.ID, payload.Version).First(&current).Error; err == nil && current.Status == "cancelled" {
-			result := db.Model(&database.VulnScanTaskItem{}).
-				Where("id = ? AND worker_agent_id = ? AND worker_generation = ? AND lease_expires_at>CURRENT_TIMESTAMP", payload.ItemID, payload.AgentID, payload.Generation).
+			result := liveItemLeaseQuery(db, payload.ItemID, payload.AgentID, payload.Generation).
 				Updates(map[string]interface{}{
 					"status":           "cancelled",
 					"lease_expires_at": nil,
@@ -1068,8 +1101,7 @@ func executeAgentTaskWithDB(ctx context.Context, db *gorm.DB, payload *TaskPaylo
 		if payload.ScanType == "portscan" {
 			updates["port_scan_no_hosts"] = portScanNoHosts
 		}
-		result := db.Model(&database.VulnScanTaskItem{}).
-			Where("id = ? AND worker_agent_id = ? AND worker_generation = ? AND lease_expires_at>CURRENT_TIMESTAMP", payload.ItemID, payload.AgentID, payload.Generation).
+		result := liveItemLeaseQuery(db, payload.ItemID, payload.AgentID, payload.Generation).
 			Updates(updates)
 		if result.Error != nil {
 			return result.Error
@@ -1211,11 +1243,12 @@ func RequeueRunningAgentTasks(reason string) (int64, error) {
 }
 
 // AcknowledgeInterruptedLocalScanStops finalizes scan items that were already
-// asked to stop when the embedded worker process was interrupted. Acquiring
-// the host-scoped NodeSession is the proof that the previous local worker has
-// exited, so its paused items can be acknowledged safely. Running items from
-// ordinary scans are deliberately left alone and remain eligible for lease
-// based recovery.
+// asked to stop when the embedded worker process was interrupted. For
+// PostgreSQL, acquiring the host-scoped NodeSession proves the previous local
+// worker has exited; desktop SQLite is a single-process embedded worker and
+// acknowledges these items before starting its scan claim loops. Running items
+// from ordinary scans are deliberately left alone and remain eligible for
+// lease-based recovery.
 func AcknowledgeInterruptedLocalScanStops(agentID string) (int64, error) {
 	agentID = strings.TrimSpace(agentID)
 	if agentID == "" {
@@ -1225,7 +1258,7 @@ func AcknowledgeInterruptedLocalScanStops(agentID string) (int64, error) {
 	if err != nil {
 		return 0, fmt.Errorf("获取数据库连接失败: %w", err)
 	}
-	if db.Dialector.Name() != "postgres" {
+	if !usesWorkerScanQueue(db, "local") {
 		return 0, nil
 	}
 
@@ -1256,14 +1289,34 @@ func AcknowledgeInterruptedLocalScanStops(agentID string) (int64, error) {
 
 var errWorkerCapacityFull = errors.New("worker capacity full")
 
+func liveItemLeaseQuery(db *gorm.DB, itemID uint, agentID string, generation int64) *gorm.DB {
+	query := db.Model(&database.VulnScanTaskItem{}).
+		Where("id = ? AND worker_agent_id = ? AND worker_generation = ?", itemID, agentID, generation)
+	if db.Dialector.Name() == "postgres" {
+		return query.Where("lease_expires_at>CURRENT_TIMESTAMP")
+	}
+	return query.Where("lease_expires_at IS NOT NULL AND lease_expires_at > ?", time.Now())
+}
+
 func usesWorkerScanQueue(db *gorm.DB, mode string) bool {
-	return mode == "agent" || (db.Dialector.Name() == "postgres" && (mode == "auto" || mode == "local"))
+	if mode == "agent" {
+		return true
+	}
+	if mode != "auto" && mode != "local" {
+		return false
+	}
+	if db.Dialector.Name() == "postgres" || db.Dialector.Name() == "sqlite" {
+		// Every supported SQLite runtime starts the embedded local Agent scan
+		// worker too, so it uses the same durable item queue as PostgreSQL.
+		return true
+	}
+	return false
 }
 func workerScanModes(db *gorm.DB, nodeID string) []string {
-	if db.Dialector.Name() != "postgres" {
-		return []string{"agent"}
+	modes := []string{"agent"}
+	if db.Dialector.Name() == "postgres" {
+		modes = append(modes, "auto")
 	}
-	modes := []string{"agent", "auto"}
 	var local bool
 	if db.Model(&database.ScanAgentNode{}).Select("local_worker").Where("agent_id=?", nodeID).Scan(&local).Error == nil && local {
 		modes = append(modes, "local")

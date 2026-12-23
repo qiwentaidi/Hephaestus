@@ -10,7 +10,6 @@ import { Switch } from '@/components/ui/switch'
 import { PasswordInput } from '@/components/ui/password-input'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
-import { Badge } from '@/components/ui/badge'
 import { Save, RefreshCw, Network, Globe, Shield, Cpu, Zap, Server } from 'lucide-react'
 import { fetchWithAuth } from '@/lib/api'
 import { persistDesktopConfigItems } from '@/lib/api'
@@ -32,7 +31,6 @@ interface ProxyConfig {
 }
 
 interface ScanRuntimeConfig {
-  maxConcurrentTasks: number
   memoryLimitMB: number
   maxMemoryLimitMB?: number
 }
@@ -117,7 +115,7 @@ export function ScanConfigTab({ variant = 'settings' }: ScanConfigTabProps = {})
   const [gomax, setGomax] = useState<number>(0)
   const [requestedCores, setRequestedCores] = useState<number>(0)
   const [cpuLoading, setCpuLoading] = useState(false)
-  const [scanRuntimeConfig, setScanRuntimeConfig] = useState<ScanRuntimeConfig>({ maxConcurrentTasks: 3, memoryLimitMB: 0, maxMemoryLimitMB: 8192 })
+  const [scanRuntimeConfig, setScanRuntimeConfig] = useState<ScanRuntimeConfig>({ memoryLimitMB: 0, maxMemoryLimitMB: 8192 })
   const [scanRuntimeLoading, setScanRuntimeLoading] = useState(false)
   const [proxyConfigLoaded, setProxyConfigLoaded] = useState(false)
   const clampRequestedCores = (value: number) => {
@@ -243,7 +241,6 @@ export function ScanConfigTab({ variant = 'settings' }: ScanConfigTabProps = {})
       if (data.data) {
         const maxMemoryLimitMB = Math.max(0, Number(data.data.maxMemoryLimitMB) || 0)
         setScanRuntimeConfig({
-          maxConcurrentTasks: Number(data.data.maxConcurrentTasks) || 3,
           memoryLimitMB: Math.max(0, Math.min(maxMemoryLimitMB, Number(data.data.memoryLimitMB) || 0)),
           maxMemoryLimitMB,
         })
@@ -322,16 +319,13 @@ export function ScanConfigTab({ variant = 'settings' }: ScanConfigTabProps = {})
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          maxConcurrentTasks: Math.max(1, Math.min(32, scanRuntimeConfig.maxConcurrentTasks || 3)),
           memoryLimitMB: clampMemoryLimitMB(scanRuntimeConfig.memoryLimitMB),
         }),
       })
       if (!response.ok) throw new Error()
       const data = await response.json()
-      const applied = Number(data?.data?.config?.maxConcurrentTasks) || scanRuntimeConfig.maxConcurrentTasks
       const maxMemoryLimitMB = Math.max(0, Number(data?.data?.maxMemoryLimitMB) || scanRuntimeConfig.maxMemoryLimitMB || 0)
       setScanRuntimeConfig({
-        maxConcurrentTasks: applied,
         memoryLimitMB: Math.max(0, Math.min(maxMemoryLimitMB, Number(data?.data?.config?.memoryLimitMB) || 0)),
         maxMemoryLimitMB,
       })
@@ -397,35 +391,6 @@ export function ScanConfigTab({ variant = 'settings' }: ScanConfigTabProps = {})
           icon={<Cpu className="h-5 w-5" />}
           title={t.scanConfig.cpu.performanceTitle || t.scanConfig.cpu.title}
         >
-          <SettingsRow
-            label={t.scanConfig.runtime.countLabel}
-          >
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <NumberInput
-                min={1}
-                max={32}
-                value={scanRuntimeConfig.maxConcurrentTasks}
-                onValueChange={(nextValue) =>
-                  setScanRuntimeConfig(prev => ({
-                    ...prev,
-                    maxConcurrentTasks: Math.max(1, Math.min(32, nextValue || 1)),
-                  }))
-                }
-                className="sm:flex-1"
-                inputClassName="font-mono"
-              />
-              <Button
-                variant="secondary"
-                type="button"
-                onClick={saveScanRuntimeConfig}
-                disabled={scanRuntimeLoading}
-              >
-                {scanRuntimeLoading ? <RefreshCw className="mr-2 h-3 w-3 animate-spin" /> : null}
-                {t.scanConfig.runtime.apply}
-              </Button>
-            </div>
-          </SettingsRow>
-
           <SettingsRow
             label={t.scanConfig.cpu.requestedLabel}
           >
@@ -727,59 +692,6 @@ export function ScanConfigTab({ variant = 'settings' }: ScanConfigTabProps = {})
 
         {/* 右侧列：代理配置 */}
         <div className="space-y-6">
-          <Card>
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Server className="w-5 h-5 text-primary" />
-                  <CardTitle className="text-base">{t.scanConfig.runtime.title}</CardTitle>
-                </div>
-                <Badge variant="secondary" className="font-mono px-2 py-1 text-xs">
-                  {scanRuntimeConfig.maxConcurrentTasks}
-                </Badge>
-              </div>
-              <CardDescription>{t.scanConfig.runtime.description}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                <div className="space-y-3">
-                  <Label className="text-muted-foreground">
-                    {t.scanConfig.runtime.countLabel}
-                  </Label>
-                  <div className="flex flex-col sm:flex-row gap-3">
-                    <NumberInput
-                      min={1}
-                      max={32}
-                      value={scanRuntimeConfig.maxConcurrentTasks}
-                      onValueChange={(nextValue) =>
-                        setScanRuntimeConfig(prev => ({
-                          ...prev,
-                          maxConcurrentTasks: Math.max(1, Math.min(32, nextValue || 1)),
-                        }))
-                      }
-                      className="sm:flex-1"
-                      inputClassName="font-mono"
-                    />
-                    <Button
-                      variant="secondary"
-                      type="button"
-                      onClick={saveScanRuntimeConfig}
-                      disabled={scanRuntimeLoading}
-                    >
-                      {scanRuntimeLoading ? <RefreshCw className="w-3 h-3 mr-2 animate-spin" /> : null}
-                      {t.scanConfig.runtime.apply}
-                    </Button>
-                  </div>
-                </div>
-
-                <div className="bg-muted/50 rounded-md p-3 text-xs text-muted-foreground flex gap-2 items-start">
-                  <Zap className="w-4 h-4 mt-0.5 text-yellow-500/80 shrink-0" />
-                  <p>{t.scanConfig.runtime.description}</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
           <Card className={`border-l-4 ${proxyConfig.enabled ? 'border-l-primary' : 'border-l-transparent'}`}>
             <CardHeader>
               <div className="flex items-center justify-between">

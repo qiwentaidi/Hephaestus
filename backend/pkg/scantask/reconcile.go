@@ -14,7 +14,7 @@ func ReconcilePausedTasksAfterRestart(db *gorm.DB, reconcileCombinations func(*g
 	if db == nil {
 		return nil
 	}
-	if db.Dialector.Name() == "postgres" {
+	if UsePersistentWorkers(db, "local") {
 		var tasks []database.VulnScanTask
 		if err := db.Where("pause_requested=true AND status IN ?", []string{"running", "recovering", "pausing"}).Find(&tasks).Error; err != nil {
 			return err

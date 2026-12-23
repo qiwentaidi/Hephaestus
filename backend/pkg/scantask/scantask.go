@@ -30,7 +30,7 @@ func CancelTaskWithDB(db *gorm.DB, taskID string) error {
 	if taskID == "" {
 		return ErrNotCancelable
 	}
-	if db.Dialector.Name() == "postgres" {
+	if UsePersistentWorkers(db, "local") {
 		return db.Transaction(func(tx *gorm.DB) error {
 			var task database.VulnScanTask
 			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id=?", taskID).Order("version DESC").First(&task).Error; err != nil {
@@ -164,7 +164,7 @@ func CancelTaskWithDB(db *gorm.DB, taskID string) error {
 }
 
 func ResetForResume(tx *gorm.DB, task *database.VulnScanTask) error {
-	if tx.Dialector.Name() == "postgres" && UsePersistentWorkers(tx, task.ScanMode) {
+	if UsePersistentWorkers(tx, task.ScanMode) {
 		var running int64
 		if err := tx.Model(&database.VulnScanTaskItem{}).Where("task_id=? AND version=? AND status='running'", task.ID, task.Version).Count(&running).Error; err != nil {
 			return err
@@ -177,8 +177,16 @@ func ResetForResume(tx *gorm.DB, task *database.VulnScanTask) error {
 		}
 	}
 
+	status := taskstate.StatusRunning
+	localQueued := !UsePersistentWorkers(tx, task.ScanMode) && task.ScanType != "combination"
+	if localQueued {
+		// A resumed local scan has only been admitted back to the in-memory
+		// queue. Keep it pending until a queue worker atomically claims it so
+		// the UI does not report queued tasks as running.
+		status = taskstate.StatusPending
+	}
 	updates := map[string]interface{}{
-		"status":           taskstate.StatusRunning,
+		"status":           status,
 		"pause_requested":  false,
 		"error_msg":        "",
 		"worker_agent_id":  "",
@@ -186,9 +194,21 @@ func ResetForResume(tx *gorm.DB, task *database.VulnScanTask) error {
 		"heartbeat_at":     time.Now(),
 		"updated_at":       time.Now(),
 	}
-	return tx.Model(&database.VulnScanTask{}).
-		Where("id = ? AND version = ?", task.ID, task.Version).
-		Updates(updates).Error
+	query := tx.Model(&database.VulnScanTask{}).
+		Where("id = ? AND version = ?", task.ID, task.Version)
+	if localQueued {
+		// Never let a duplicate resume/start request overwrite a worker's
+		// atomic pending -> running claim.
+		query = query.Where("status IN ?", []string{taskstate.StatusPending, taskstate.StatusPaused, taskstate.StatusRecovering})
+	}
+	result := query.Updates(updates)
+	if result.Error != nil {
+		return result.Error
+	}
+	if localQueued && result.RowsAffected == 0 {
+		return fmt.Errorf("任务状态已变化，无法继续")
+	}
+	return nil
 }
 
 func NormalizeMode(scanMode string) (string, error) {
@@ -211,7 +231,15 @@ func NormalizeModeForDB(db *gorm.DB, mode string) (string, error) {
 }
 
 func UsePersistentWorkers(db *gorm.DB, mode string) bool {
-	return mode == "agent" || (db.Dialector.Name() == "postgres" && (mode == "auto" || mode == "local"))
+	if mode == "agent" {
+		return true
+	}
+	if mode != "auto" && mode != "local" {
+		return false
+	}
+	// Every supported SQLite runtime starts the embedded local Agent scan
+	// worker too, so scans use the same durable item queue as PostgreSQL.
+	return db.Dialector.Name() == "sqlite"
 }
 
 func AgentRunningCount(db *gorm.DB, id string) int64 {
