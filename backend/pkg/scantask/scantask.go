@@ -252,7 +252,17 @@ func AgentRunningCount(db *gorm.DB, id string) int64 {
 }
 
 func ScanRunningCount(db *gorm.DB, id string) int64 {
+	query := db.Model(&database.VulnScanTaskItem{}).
+		Where("worker_agent_id=? AND status='running'", id)
+	if db.Dialector.Name() == "postgres" {
+		query = query.Where("lease_expires_at>CURRENT_TIMESTAMP")
+	} else {
+		// SQLite stores time.Time as text and CURRENT_TIMESTAMP as a UTC
+		// datetime string; the two formats are not comparable. Use the same
+		// application-time comparison as the claim path instead.
+		query = query.Where("lease_expires_at IS NOT NULL AND lease_expires_at > ?", time.Now())
+	}
 	var count int64
-	_ = db.Model(&database.VulnScanTaskItem{}).Where("worker_agent_id=? AND status='running' AND lease_expires_at>CURRENT_TIMESTAMP", id).Count(&count).Error
+	_ = query.Count(&count).Error
 	return count
 }

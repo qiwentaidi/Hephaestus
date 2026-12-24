@@ -15,10 +15,9 @@ import (
 
 func saveWorkerPortScanStage(ctx context.Context, db *gorm.DB, payload *TaskPayload, stage, label string) error {
 	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		lease := tx.Model(&database.VulnScanTaskItem{}).Select("1").
-			Where("id = ? AND task_id = ? AND version = ?", payload.ItemID, payload.ID, payload.Version).
-			Where("worker_agent_id = ? AND worker_generation = ?", payload.AgentID, payload.Generation).
-			Where("status = 'running' AND lease_expires_at > CURRENT_TIMESTAMP")
+		lease := liveItemLeaseQuery(tx, payload.ItemID, payload.AgentID, payload.Generation).
+			Select("1").
+			Where("task_id = ? AND version = ? AND status = ?", payload.ID, payload.Version, "running")
 		var task database.VulnScanTask
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("id = ? AND version = ? AND status = ? AND pause_requested = ?", payload.ID, payload.Version, taskstate.StatusRunning, false).

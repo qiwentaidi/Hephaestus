@@ -310,6 +310,19 @@ SELECT COUNT(*) FROM combined`, latestTasksCTE, unionSubquery)
 	return listSQL, listArgs, countSQL, countArgs
 }
 
+// isTaskVersionConflict reports whether creating the next task version lost a
+// race against another request. PostgreSQL reports SQLSTATE 23505 while SQLite
+// reports "UNIQUE constraint failed"; both must reach the version retry path.
+func isTaskVersionConflict(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "duplicate key") ||
+		strings.Contains(msg, "23505") ||
+		strings.Contains(msg, "unique constraint")
+}
+
 func buildTaskSearchClause() string {
 	db, err := database.GetDB()
 	if err == nil && db != nil && db.Dialector != nil && db.Dialector.Name() == "postgres" {
@@ -693,7 +706,7 @@ func startScanTaskByIDWithDB(db *gorm.DB, taskID string) (string, error) {
 
 		if err := db.Create(newTask).Error; err != nil {
 			// 如果是主键冲突错误，可能是并发问题，再次尝试获取最大版本号
-			if strings.Contains(err.Error(), "duplicate key") || strings.Contains(err.Error(), "23505") {
+			if isTaskVersionConflict(err) {
 				// 重新获取最大版本号
 				if err2 := db.Raw(`
 					SELECT COALESCE(MAX(version), 0) 

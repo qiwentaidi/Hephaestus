@@ -3,6 +3,7 @@ package scantask
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -41,6 +42,26 @@ func TestUsePersistentWorkers(t *testing.T) {
 	}
 	if !UsePersistentWorkers(sqliteDB, "local") || !UsePersistentWorkers(sqliteDB, "auto") {
 		t.Fatal("sqlite scans must use the embedded Agent worker queue")
+	}
+}
+
+func TestScanRunningCountIgnoresExpiredSQLiteLease(t *testing.T) {
+	db := openSQLite(t, t.TempDir()+"/running-count.db")
+	if err := db.AutoMigrate(&database.VulnScanTaskItem{}); err != nil {
+		t.Fatal(err)
+	}
+
+	expired := time.Now().Add(-time.Minute)
+	live := time.Now().Add(time.Minute)
+	items := []database.VulnScanTaskItem{
+		{TaskID: "running-count", Version: 1, ScanType: "webscan", Target: "expired", Status: "running", WorkerAgentID: "node-1", LeaseExpiresAt: &expired},
+		{TaskID: "running-count", Version: 1, ScanType: "webscan", Target: "live", Status: "running", WorkerAgentID: "node-1", LeaseExpiresAt: &live},
+	}
+	if err := db.Create(&items).Error; err != nil {
+		t.Fatal(err)
+	}
+	if got := ScanRunningCount(db, "node-1"); got != 1 {
+		t.Fatalf("ScanRunningCount=%d, want 1: an expired SQLite lease must not count as running", got)
 	}
 }
 
