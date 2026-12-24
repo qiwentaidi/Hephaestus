@@ -11,8 +11,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { Badge } from '@/components/ui/badge'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { AlertTriangle, Calendar, Check, Download, FileCode, Loader2, Package, Sparkles } from 'lucide-react'
 import { getApiBaseURL, getToken } from '@/lib/api'
 import { isDesktopRuntime } from '@/lib/desktop'
@@ -76,6 +76,7 @@ export function UpdateDialog({
   const { t } = useI18n()
   const i18n = t.settings.systemUpdate
   const [activeTarget, setActiveTarget] = useState<UpdateTarget | null>(null)
+  const [selectedTarget, setSelectedTarget] = useState<UpdateTarget>('client')
   const [downloadedVersions, setDownloadedVersions] = useState<Partial<Record<UpdateTarget, string>>>({})
   const [downloadProgress, setDownloadProgress] = useState(0)
   const [downloadedSize, setDownloadedSize] = useState(0)
@@ -115,6 +116,8 @@ export function UpdateDialog({
     clientUpdateInfo && downloadedVersions.client === clientUpdateInfo.version
   )
   const preventDismiss = Boolean(activeTarget || clientDownloadReady)
+  const visibleSection =
+    sections.find((section) => section.target === selectedTarget) ?? sections[0]
 
   useEffect(() => {
     downloadedVersionsRef.current = downloadedVersions
@@ -170,6 +173,39 @@ export function UpdateDialog({
     const secs = seconds % 60
     return `${minutes}${i18n.progress.minute}${secs}${i18n.progress.second}`
   }
+
+  const visibleDownloaded = Boolean(
+    visibleSection && downloadedVersions[visibleSection.target] === visibleSection.updateInfo.version
+  )
+  const restartWarning = i18n.restartDialog.warning.replace(/^\s*⚠️\s*/, '')
+  const dialogHeaderTitle = clientDownloadReady
+    ? i18n.restartDialog.title
+    : sections.length > 1
+      ? i18n.dialogTitleMultiple.replace('{count}', String(sections.length))
+      : i18n.dialogTitleWithVersion.replace(
+          '{version}',
+          ensureVersionPrefix(visibleSection?.updateInfo.version || '')
+        )
+  const dialogHeaderDescription = clientDownloadReady
+    ? restarting
+      ? i18n.autoRestarting
+      : runningTasks && !runningTasks.known
+        ? i18n.restartBlockedUnknown
+        : runningTasks && runningTasks.total > 0
+          ? i18n.restartBlocked.replace('{count}', String(runningTasks.total))
+          : i18n.restartDialog.description
+    : sections.length > 1
+      ? i18n.dialogDescriptionMultiple
+      : [
+          visibleSection?.title,
+          i18n.dialogDescriptionSingle.replace(
+            '{current}',
+            ensureVersionPrefix(visibleSection?.currentVersion || '')
+          ),
+          visibleSection?.updateInfo.delivery === 'docker' ? 'Docker' : null,
+        ]
+          .filter(Boolean)
+          .join(' · ')
 
   const isDMGDownloadURL = (value: string) => {
     const url = value.trim()
@@ -312,17 +348,21 @@ export function UpdateDialog({
   }
 
   const markdownClassName =
-    '[&_h1]:mb-3 [&_h1]:text-xl [&_h1]:font-semibold [&_h1]:text-foreground ' +
-    '[&_h2]:mb-2 [&_h2]:mt-4 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-foreground first:[&_h2]:mt-0 ' +
-    '[&_h3]:mb-2 [&_h3]:mt-3 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:text-foreground first:[&_h3]:mt-0 ' +
-    '[&_p]:mb-2 [&_p]:leading-6 last:[&_p]:mb-0 ' +
-    '[&_ul]:mb-2 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5 last:[&_ul]:mb-0 ' +
-    '[&_ol]:mb-2 [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-5 last:[&_ol]:mb-0 ' +
-    '[&_li]:leading-6 [&_strong]:font-semibold [&_strong]:text-foreground ' +
+    'min-w-0 text-sm text-foreground/85 [overflow-wrap:anywhere] ' +
+    '[&_h1]:mb-2 [&_h1]:text-lg [&_h1]:font-semibold [&_h1]:text-foreground ' +
+    '[&_h2]:mb-1.5 [&_h2]:mt-4 [&_h2]:text-[15px] [&_h2]:font-semibold [&_h2]:text-foreground ' +
+    '[&_h3]:mb-1.5 [&_h3]:mt-5 [&_h3]:border-l-[3px] [&_h3]:border-primary [&_h3]:pl-2 [&_h3]:text-[13px] [&_h3]:font-semibold [&_h3]:text-primary ' +
+    '[&>*:first-child]:mt-0 ' +
+    '[&_p]:mb-2 [&_p]:leading-[1.7] last:[&_p]:mb-0 ' +
+    '[&_ul]:m-0 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5 ' +
+    '[&_ol]:m-0 [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-5 ' +
+    '[&_li]:leading-[1.7] marker:text-muted-foreground ' +
+    '[&_strong]:font-semibold [&_strong]:text-foreground ' +
     '[&_code]:rounded [&_code]:bg-muted [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] [&_code]:text-foreground ' +
     '[&_pre]:mb-2 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:border [&_pre]:border-border [&_pre]:bg-muted/40 [&_pre]:p-3 [&_pre]:text-sm [&_pre]:text-foreground ' +
     '[&_pre_code]:bg-transparent [&_pre_code]:p-0 ' +
-    '[&_a]:text-primary [&_a]:underline [&_a]:underline-offset-4 '
+    '[&_a]:text-primary [&_a]:underline [&_a]:underline-offset-4 ' +
+    '[&_img]:max-w-full [&_img]:rounded '
 
   const resetProgress = () => {
     setDownloadProgress(0)
@@ -561,10 +601,77 @@ export function UpdateDialog({
     onOpenChange(false)
   }
 
+  if (!visibleSection) return null
+
+  const renderChangelog = (section: UpdateSection) => {
+    const isActive = activeTarget === section.target
+    const releaseDate = section.updateInfo.releaseDate?.trim()
+
+    return (
+      <div className="min-w-0 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-foreground">{i18n.changelogTitle}</h2>
+          {releaseDate && (
+            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Calendar className="size-3.5" />
+              {i18n.releasedOn.replace('{date}', releaseDate)}
+            </span>
+          )}
+        </div>
+
+        {section.updateInfo.changelog ? (
+          <div className="max-h-[min(318px,45vh)] overflow-y-auto pr-2">
+            <div
+              className={markdownClassName}
+              dangerouslySetInnerHTML={{
+                __html: renderMarkdownHTML(section.updateInfo.changelog),
+              }}
+            />
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">{i18n.noChangelog}</p>
+        )}
+
+        {isActive && (
+          <div className="space-y-2 rounded-lg border border-primary/25 bg-primary/5 p-3">
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <span className="text-muted-foreground">
+                {section.target === 'config' ? i18n.progress.applying : i18n.progress.downloading}
+              </span>
+              {section.updateInfo.delivery !== 'docker' && (
+                <span className="font-semibold tabular-nums text-primary">{downloadProgress}%</span>
+              )}
+            </div>
+            {totalSize > 0 && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                <span>
+                  {i18n.progress.sizeLabel}: {formatFileSize(downloadedSize)} / {formatFileSize(totalSize)}
+                </span>
+                {estimatedTimeLeft > 0 && (
+                  <span>
+                    {i18n.progress.remainingLabel}: {formatTime(estimatedTimeLeft)}
+                  </span>
+                )}
+              </div>
+            )}
+            <div className="h-2 w-full rounded-full bg-secondary">
+              <div
+                className={section.updateInfo.delivery === 'docker'
+                  ? 'h-2 w-full animate-pulse rounded-full bg-primary/40'
+                  : 'h-2 rounded-full bg-primary transition-all duration-300'}
+                style={section.updateInfo.delivery === 'docker' ? undefined : { width: `${downloadProgress}%` }}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+    )
+  }
+
   return (
     <Dialog open={open} onOpenChange={handleDialogOpenChange}>
       <DialogContent
-        className="max-w-3xl"
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-3xl"
         showCloseButton={!preventDismiss}
         onPointerDownOutside={(event) => event.preventDefault()}
         onInteractOutside={(event) => event.preventDefault()}
@@ -575,156 +682,167 @@ export function UpdateDialog({
         }}
       >
         <DialogHeader>
-          <div className="flex items-center gap-2">
-            <Sparkles className="size-5 text-primary" />
-            <DialogTitle>{clientDownloadReady ? i18n.restartDialog.title : i18n.dialogTitle}</DialogTitle>
+          <div className="flex items-start gap-3 pr-8">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary">
+              {clientDownloadReady ? <Check className="size-5" /> : <Sparkles className="size-5" />}
+            </div>
+            <div className="min-w-0 flex-1">
+              <DialogTitle className="text-xl leading-tight">{dialogHeaderTitle}</DialogTitle>
+              <DialogDescription className="mt-1">{dialogHeaderDescription}</DialogDescription>
+            </div>
           </div>
-          <DialogDescription>
-            {clientDownloadReady
-              ? restarting
-                ? i18n.autoRestarting
-                : runningTasks && !runningTasks.known
-                  ? i18n.restartBlockedUnknown
-                  : runningTasks && runningTasks.total > 0
-                    ? i18n.restartBlocked.replace('{count}', String(runningTasks.total))
-                    : i18n.restartDialog.description
-              : sections.length > 1
-                ? i18n.dialogDescriptionMultiple
-                : i18n.dialogDescriptionSingle}
-          </DialogDescription>
         </DialogHeader>
 
-        {clientDownloadReady && runningTasks && (!runningTasks.known || runningTasks.total > 0) && (
-          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-600">
-            <div className="flex items-center gap-2 font-medium">
-              <AlertTriangle className="size-3.5" />
-              <span>{i18n.restartDialog.warning}</span>
-            </div>
-            {runningTasks.known && runningTasks.groups.length > 0 && (
-              <p className="mt-1 pl-5">
-                {formatRunningUpdateTasks(
-                  runningTasks.groups,
-                  i18n.taskGroups as Record<string, string>
-                )}
-              </p>
-            )}
-          </div>
-        )}
-
-        <div className="space-y-4">
-          {sections.map((section) => {
-            const isActive = activeTarget === section.target
-            const isDone = downloadedVersions[section.target] === section.updateInfo.version
-            const icon = section.target === 'client'
-              ? <Package className="size-4 text-primary" />
-              : <FileCode className="size-4 text-primary" />
-
-            return (
-              <div key={section.target} className="rounded-xl border border-border bg-card p-4">
-                <div className="mb-3 flex items-start justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      {icon}
-                      <div className="font-medium text-foreground">{section.title}</div>
-                      {isDone && <Badge variant="outline">{i18n.downloaded}</Badge>}
-                    </div>
-                    <div className="text-sm text-muted-foreground">
-                      {section.updateInfo.delivery === 'docker' && (
-                        <Badge variant="secondary" className="mr-2">Docker</Badge>
-                      )}
-                      {ensureVersionPrefix(section.currentVersion)} →{' '}
-                      <span className="font-medium text-primary">{ensureVersionPrefix(section.updateInfo.version)}</span>
-                    </div>
-                    {section.updateInfo.releaseDate && (
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <Calendar className="size-3.5" />
-                        <span>{section.updateInfo.releaseDate}</span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {section.target === 'client' && !isDone && (
-                      <Button variant="ghost" onClick={() => handleIgnore(section.updateInfo.version)} disabled={isActive}>
-                        {i18n.ignoreVersion}
-                      </Button>
-                    )}
-                    <Button
-                      variant={isDone ? 'secondary' : 'default'}
-                      onClick={() => {
-                        if (isDone) return
-                        void handleUpdate(section)
-                      }}
-                      disabled={Boolean(activeTarget) || isDone}
-                    >
-                      {isDone ? (
-                        <Check className="mr-2 size-4" />
-                      ) : (
-                        <Download className="mr-2 size-4" />
-                      )}
-                      {isActive ? i18n.actions.downloading : isDone ? i18n.downloaded : i18n.actions.update}
-                    </Button>
-                  </div>
+        {clientDownloadReady ? (
+          <div className="space-y-3">
+            <div className="flex items-start gap-3 rounded-xl border border-border bg-card p-4">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <Package className="size-4" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium text-foreground">{i18n.clientName}</span>
+                  <Badge variant="outline">{i18n.downloaded}</Badge>
+                  {clientUpdateInfo?.delivery === 'docker' && (
+                    <Badge variant="secondary">Docker</Badge>
+                  )}
                 </div>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+                  <span>{ensureVersionPrefix(clientCurrentVersion || '')}</span>
+                  <span aria-hidden="true">→</span>
+                  <span className="font-medium text-primary">
+                    {ensureVersionPrefix(clientUpdateInfo?.version || '')}
+                  </span>
+                  {clientUpdateInfo?.releaseDate && (
+                    <span>· {clientUpdateInfo.releaseDate}</span>
+                  )}
+                </div>
+              </div>
+            </div>
 
-                {(section.updateInfo.delivery !== 'docker' || section.updateInfo.changelog) && (
-                  <ScrollArea className="h-[160px] rounded-md border p-3">
-                    <div
-                      className={`${markdownClassName} text-sm text-muted-foreground`}
-                      dangerouslySetInnerHTML={{
-                        __html: renderMarkdownHTML(section.updateInfo.changelog),
-                      }}
-                    />
-                  </ScrollArea>
-                )}
-
-                {isActive && (
-                  <div className="mt-3 space-y-2 border-t pt-3">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-muted-foreground">
-                        {section.target === 'config' ? i18n.progress.applying : i18n.progress.downloading}
-                      </span>
-                      {section.updateInfo.delivery !== 'docker' && (
-                        <span className="font-semibold text-primary">{downloadProgress}%</span>
-                      )}
-                    </div>
-                    {totalSize > 0 && (
-                      <div className="text-xs text-muted-foreground space-y-1">
-                        <div>{i18n.progress.sizeLabel}: {formatFileSize(downloadedSize)} / {formatFileSize(totalSize)}</div>
-                        {estimatedTimeLeft > 0 && <div>{i18n.progress.remainingLabel}: {formatTime(estimatedTimeLeft)}</div>}
-                      </div>
+            {runningTasks && (!runningTasks.known || runningTasks.total > 0) && (
+              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-600">
+                <div className="flex items-center gap-2 font-medium">
+                  <AlertTriangle className="size-3.5" />
+                  <span>{restartWarning}</span>
+                </div>
+                {runningTasks.known && runningTasks.groups.length > 0 && (
+                  <p className="mt-1 pl-5">
+                    {formatRunningUpdateTasks(
+                      runningTasks.groups,
+                      i18n.taskGroups as Record<string, string>
                     )}
-                    <div className="h-2 w-full rounded-full bg-secondary">
-                      <div
-                        className={section.updateInfo.delivery === 'docker'
-                          ? 'h-2 w-full animate-pulse rounded-full bg-primary/40'
-                          : 'h-2 rounded-full bg-primary transition-all duration-300'}
-                        style={section.updateInfo.delivery === 'docker' ? undefined : { width: `${downloadProgress}%` }}
-                      />
-                    </div>
-                  </div>
+                  </p>
                 )}
               </div>
-            )
-          })}
-        </div>
+            )}
+          </div>
+        ) : sections.length === 1 ? (
+          renderChangelog(sections[0])
+        ) : (
+          <Tabs
+            value={visibleSection.target}
+            onValueChange={(value) => setSelectedTarget(value as UpdateTarget)}
+            className="gap-4"
+          >
+            <TabsList className="grid h-auto w-full grid-cols-1 gap-2 rounded-xl border-0 bg-transparent p-0 sm:grid-cols-2">
+              {sections.map((section) => (
+                <TabsTrigger
+                  key={section.target}
+                  value={section.target}
+                  disabled={Boolean(activeTarget)}
+                  className="group h-auto min-h-0 min-w-0 flex-1 justify-start gap-2.5 whitespace-normal rounded-xl border border-border bg-transparent px-3 py-2.5 text-left text-muted-foreground hover:bg-accent hover:text-foreground data-[state=active]:border-primary/50 data-[state=active]:bg-primary/10 data-[state=active]:text-foreground data-[state=active]:shadow-none"
+                >
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-foreground/5 text-muted-foreground transition-colors group-data-[state=active]:bg-primary/15 group-data-[state=active]:text-primary">
+                    {section.target === 'client' ? (
+                      <Package className="size-4" />
+                    ) : (
+                      <FileCode className="size-4" />
+                    )}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="flex flex-wrap items-center gap-1.5 text-[13px] font-semibold leading-5">
+                      {section.title}
+                      {section.updateInfo.delivery === 'docker' && (
+                        <Badge variant="secondary" className="h-4 px-1.5 py-0 text-[10px] font-medium">
+                          Docker
+                        </Badge>
+                      )}
+                    </span>
+                    <span className="mt-0.5 flex flex-wrap items-center gap-1 text-xs leading-4 tabular-nums">
+                      <span className="text-muted-foreground">
+                        {ensureVersionPrefix(section.currentVersion)}
+                      </span>
+                      <span aria-hidden="true" className="text-muted-foreground">→</span>
+                      <span className="font-semibold text-primary">
+                        {ensureVersionPrefix(section.updateInfo.version)}
+                      </span>
+                    </span>
+                  </span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
 
-        <DialogFooter className="flex-row justify-end gap-2">
-          <Button variant="outline" onClick={handleClose} disabled={preventDismiss}>
-            {t.common.close}
-          </Button>
-          {clientDownloadReady && (
-            <Button variant="outline" onClick={handlePostponeRestart} disabled={restarting}>
-              {i18n.restartDialog.later}
-            </Button>
-          )}
-          {clientDownloadReady && (
-            <Button
-              onClick={() => void executeRestart(restartAction ?? 'restart')}
-              disabled={restarting}
-            >
-              {restarting && <Loader2 className="mr-2 size-4 animate-spin" />}
-              {restarting ? i18n.restarting : i18n.restartDialog.now}
-            </Button>
+            {sections.map((section) => (
+              <TabsContent key={section.target} value={section.target} className="mt-0">
+                {renderChangelog(section)}
+              </TabsContent>
+            ))}
+          </Tabs>
+        )}
+
+        <DialogFooter className="flex-row flex-wrap items-center justify-between gap-2 border-t border-border pt-4 sm:justify-between">
+          {clientDownloadReady ? (
+            <div className="ml-auto flex items-center gap-2">
+              <Button variant="outline" onClick={handlePostponeRestart} disabled={restarting}>
+                {i18n.restartDialog.later}
+              </Button>
+              <Button
+                onClick={() => void executeRestart(restartAction ?? 'restart')}
+                disabled={restarting}
+              >
+                {restarting && <Loader2 className="mr-2 size-4 animate-spin" />}
+                {restarting ? i18n.restarting : i18n.restartDialog.now}
+              </Button>
+            </div>
+          ) : (
+            <>
+              {visibleSection.target === 'client' && (
+                <Button
+                  variant="ghost"
+                  className="px-2 text-muted-foreground hover:text-foreground"
+                  onClick={() => handleIgnore(visibleSection.updateInfo.version)}
+                  disabled={Boolean(activeTarget) || restarting}
+                >
+                  {i18n.ignoreVersion}
+                </Button>
+              )}
+              <div className="ml-auto flex items-center gap-2">
+                <Button variant="outline" onClick={handleClose} disabled={preventDismiss}>
+                  {i18n.dialogLater}
+                </Button>
+                <Button
+                  onClick={() => {
+                    if (visibleDownloaded) return
+                    void handleUpdate(visibleSection)
+                  }}
+                  disabled={Boolean(activeTarget) || visibleDownloaded || restarting}
+                >
+                  {activeTarget ? (
+                    <Loader2 className="mr-2 size-4 animate-spin" />
+                  ) : visibleDownloaded ? (
+                    <Check className="mr-2 size-4" />
+                  ) : (
+                    <Download className="mr-2 size-4" />
+                  )}
+                  {activeTarget
+                    ? i18n.actions.downloading
+                    : visibleDownloaded
+                      ? i18n.downloaded
+                      : i18n.updateNow}
+                </Button>
+              </div>
+            </>
           )}
         </DialogFooter>
       </DialogContent>
