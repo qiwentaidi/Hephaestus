@@ -549,10 +549,24 @@ func claimNextAgentTaskWithDB(db *gorm.DB, node database.ScanAgentNode, supporte
 				}
 			}
 
+			// A task's target items all share the node's worker slots. Ordering
+			// solely by item age lets a large or slow task occupy every slot on
+			// every node while newer tasks wait. Claim from the eligible task with
+			// the fewest live running items instead: tasks share slots evenly,
+			// a newly runnable task wins the first slot that frees up, and the
+			// last task left still uses all idle capacity. Count only leases that
+			// still occupy a slot, matching the capacity check above.
+			fairShareOrder := clause.OrderBy{Expression: clause.Expr{
+				SQL: `(SELECT COUNT(*) FROM vul_scan_task_item AS busy_item
+ WHERE busy_item.task_id = item.task_id AND busy_item.version = item.version
+ AND busy_item.status = ? AND busy_item.lease_expires_at IS NOT NULL
+ AND busy_item.lease_expires_at > ?) ASC,
+ CASE WHEN item.status = ? THEN 0 ELSE 1 END ASC,
+ item.created_at ASC, item.id ASC`,
+				Vars: []interface{}{"running", now, "pending"},
+			}}
 			if err := query.
-				Order("CASE WHEN item.status = 'pending' THEN 0 ELSE 1 END").
-				Order("item.created_at ASC").
-				Order("item.id ASC").
+				Order(fairShareOrder).
 				Limit(1).
 				Scan(&claimed).Error; err != nil {
 				return err

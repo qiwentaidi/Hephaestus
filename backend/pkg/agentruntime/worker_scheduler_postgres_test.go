@@ -3,6 +3,8 @@ package agentruntime
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -318,6 +320,84 @@ func TestScanWorkerPostgresClaimsMultipleJSScanItemsWhenCapacityAllows(t *testin
 	if err != nil || next == nil || next.ID != ids[3] || next.ScanType != "webscan" {
 		t.Fatalf("claim after jsscan completion = %+v, err = %v; want webscan %s", next, err, ids[3])
 	}
+}
+
+func TestScanWorkerPostgresSharesSlotsAcrossTasks(t *testing.T) {
+	db, _, remote := postgresScanWorkerFixture(t)
+	if err := db.AutoMigrate(&database.ScanSchedule{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&database.ScanAgentNode{}).Where("agent_id=?", remote.AgentID).
+		Update("scan_concurrency", 4).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	// Both tasks can use all four slots. The older one also has enough items
+	// to take every slot, which is exactly the head-of-line blocking case.
+	base := time.Now().Add(-time.Hour)
+	first := pendingMultiTargetScanFixture(t, db, "jsscan", 10, base)
+	second := pendingMultiTargetScanFixture(t, db, "jsscan", 10, base.Add(time.Minute))
+	supported := scanexec.GetSupportedScanTypes()
+
+	want := []string{first, second, first, second}
+	for i, taskID := range want {
+		claim, err := claimNextAgentTaskWithDB(db, remote, supported, 30*time.Second)
+		if err != nil || claim == nil || claim.ID != taskID {
+			t.Fatalf("claim %d = %+v, err = %v; want task %s", i+1, claim, err, taskID)
+		}
+	}
+	if fifth, err := claimNextAgentTaskWithDB(db, remote, supported, 30*time.Second); err != nil || fifth != nil {
+		t.Fatalf("claim above capacity = %+v, err = %v", fifth, err)
+	}
+
+	// When one task's item finishes, its lower running count means it wins the
+	// freed slot over the task that still holds two.
+	var completed database.VulnScanTaskItem
+	if err := db.Where("task_id = ? AND status = ?", first, "running").Order("id ASC").First(&completed).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&completed).Update("status", "completed").Error; err != nil {
+		t.Fatal(err)
+	}
+	next, err := claimNextAgentTaskWithDB(db, remote, supported, 30*time.Second)
+	if err != nil || next == nil || next.ID != first || next.ItemID == completed.ID {
+		t.Fatalf("claim after completion = %+v, err = %v; want next item of task %s", next, err, first)
+	}
+}
+
+func pendingMultiTargetScanFixture(t *testing.T, db *gorm.DB, scanType string, targetCount int, createdAt time.Time) string {
+	t.Helper()
+	targets := make([]string, targetCount)
+	for i := range targets {
+		targets[i] = fmt.Sprintf("https://target-%d.example.test", i)
+	}
+	raw, err := json.Marshal(targets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := database.VulnScanTask{
+		ID:         uuid.NewString(),
+		Version:    1,
+		ScanMode:   "agent",
+		ScanType:   scanType,
+		Status:     "pending",
+		Targets:    string(raw),
+		Config:     "{}",
+		TotalCount: targetCount,
+		CreatedAt:  createdAt.Add(-time.Minute),
+		UpdatedAt:  createdAt.Add(-time.Minute),
+	}
+	if err := db.Create(&task).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureAgentTaskItems(db, &task); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&database.VulnScanTaskItem{}).Where("task_id = ?", task.ID).
+		Update("created_at", createdAt).Error; err != nil {
+		t.Fatal(err)
+	}
+	return task.ID
 }
 
 func pendingTypedScanFixture(t *testing.T, db *gorm.DB, mode, assigned, scanType string, createdAt time.Time) string {

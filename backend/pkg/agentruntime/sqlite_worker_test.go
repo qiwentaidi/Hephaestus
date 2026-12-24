@@ -79,6 +79,44 @@ func TestDesktopSQLiteWorkerClaimsLocalModeItemsWithCapacity(t *testing.T) {
 	}
 }
 
+func TestDesktopSQLiteWorkerSharesSlotsAcrossTasks(t *testing.T) {
+	config.SetRuntimeMode(config.RuntimeModeDesktop)
+	t.Cleanup(func() { config.SetRuntimeMode(config.RuntimeModeServer) })
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "worker-fair.db")+"?_busy_timeout=5000&_txlock=immediate"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(
+		&database.VulnScanTask{},
+		&database.VulnScanTaskItem{},
+		&database.ScanAgentNode{},
+		&database.ScanSchedule{},
+	); err != nil {
+		t.Fatal(err)
+	}
+	node := database.ScanAgentNode{
+		AgentID: "local-worker", Enabled: true, ScanWorker: true, LocalWorker: true,
+		ScanConcurrency: 4, AIConcurrency: 1, Status: "online",
+		LastHeartbeat: time.Now(), SupportedTypes: `["webscan"]`,
+	}
+	if err := db.Create(&node).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	base := time.Now().Add(-time.Hour)
+	first := pendingMultiTargetScanFixture(t, db, "webscan", 10, base)
+	second := pendingMultiTargetScanFixture(t, db, "webscan", 10, base.Add(time.Minute))
+	for i, taskID := range []string{first, second, first, second} {
+		claim, err := claimNextAgentTaskWithDB(db, node, []string{"webscan"}, 30*time.Second)
+		if err != nil || claim == nil || claim.ID != taskID {
+			t.Fatalf("claim %d = %+v, err = %v; want task %s", i+1, claim, err, taskID)
+		}
+	}
+	if fifth, err := claimNextAgentTaskWithDB(db, node, []string{"webscan"}, 30*time.Second); err != nil || fifth != nil {
+		t.Fatalf("claim above capacity = %+v, err = %v", fifth, err)
+	}
+}
+
 func TestDesktopSQLiteWorkerPauseCancelsRunningItem(t *testing.T) {
 	config.SetRuntimeMode(config.RuntimeModeDesktop)
 	t.Cleanup(func() { config.SetRuntimeMode(config.RuntimeModeServer) })
