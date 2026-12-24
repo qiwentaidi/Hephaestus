@@ -80,7 +80,7 @@ func readPentestSubdomainWithDB(ctx context.Context, db *gorm.DB, name string, a
 		}
 		return nil, err
 	}
-	if unifiedTask.ScanType != "subdomain" {
+	if unifiedTask.ScanType != "subdomain" && unifiedTask.ScanType != "combination" {
 		return nil, fmt.Errorf("任务 %s 的类型为 %s，请使用对应的结果读取工具", args.TaskID, unifiedTask.ScanType)
 	}
 	return readPentestUnifiedSubdomain(db.WithContext(ctx), name, args, unifiedTask)

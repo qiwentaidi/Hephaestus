@@ -15,8 +15,13 @@ func TestPentestScanReadersValidateTaskTypeWithoutConversationTarget(t *testing.
 		{"attack_surface_get_scan_task", "webscan", true},
 		{"attack_surface_list_scan_results", "dirscan", true},
 		{"attack_surface_get_scan_task", "portscan", true},
+		{"attack_surface_list_scan_results", "crack", true},
+		{"attack_surface_get_scan_task", "combination", true},
+		{"attack_surface_list_scan_results", "combination", true},
 		{"subdomain_list_results", "subdomain", true},
+		{"subdomain_list_results", "combination", true},
 		{"attack_surface_get_jsscan_overview", "jsscan", true},
+		{"attack_surface_get_jsscan_overview", "combination", true},
 		{"subdomain_get_task", "webscan", false},
 		{"attack_surface_get_jsscan_overview", "portscan", false},
 	} {

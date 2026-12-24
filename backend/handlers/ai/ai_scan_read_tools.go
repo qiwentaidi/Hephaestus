@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 	"hephaestus-backend/lib/pentest"
 	"hephaestus-backend/pkg/database"
+	"hephaestus-backend/pkg/scantask"
 )
 
 type pentestScanReadArgs struct {
@@ -22,9 +23,9 @@ type pentestScanReadArgs struct {
 }
 
 func pentestScanReadTool(name string) pentest.AgentToolSchema {
-	description := "读取网站、端口或目录扫描状态；只读，不恢复暂停任务。返回固定 version 和结果类型。created/running 不代表完成，应等待后重新查询。"
+	description := "读取网站、端口、目录、弱口令或组合扫描状态；只读，不恢复暂停任务。返回固定 version 和结果类型。created/running 不代表完成，应等待后重新查询。"
 	if name == "attack_surface_list_scan_results" {
-		description = "按 taskId/version 分页读取已保存的网站指纹、漏洞证据、端口或目录结果。先查询状态；使用返回的 nextOffset 读完所需类型，status!=completed 时仅是部分结果。不会启动或恢复扫描。"
+		description = "按 taskId/version 分页读取已保存的网站指纹、漏洞证据（含弱口令命中）、端口或目录结果；组合任务按父任务合并读取本版本各模块结果。先查询状态；使用返回的 nextOffset 读完所需类型，status!=completed 时仅是部分结果。不会启动或恢复扫描。组合任务的子域名和 JS 结果分别使用子域名/JSScan 读取工具。"
 	}
 	return pentest.AgentToolSchema{Type: "function", Function: pentest.AgentToolFunction{Name: name, Description: description, Parameters: pentestNativeObjectSchema(map[string]any{
 		"taskId":     map[string]any{"type": "string", "description": "任务 ID 本身，不要拼接 /vN。"},
@@ -65,7 +66,13 @@ func readPentestScanWithDB(ctx context.Context, db *gorm.DB, name string, args p
 	if err := query.Order("version DESC").First(&task).Error; err != nil {
 		return nil, err
 	}
-	kinds := map[string][]string{"webscan": {"fingerprints", "vulnerabilities"}, "portscan": {"ports"}, "dirscan": {"directories"}}
+	kinds := map[string][]string{
+		"webscan":     {"fingerprints", "vulnerabilities"},
+		"portscan":    {"ports"},
+		"dirscan":     {"directories"},
+		"crack":       {"vulnerabilities"},
+		"combination": {"fingerprints", "vulnerabilities", "ports", "directories"},
+	}
 	types, ok := kinds[task.ScanType]
 	if !ok {
 		return nil, fmt.Errorf("请使用 %s 对应的结果读取工具", task.ScanType)
@@ -94,6 +101,13 @@ func readPentestScanWithDB(ctx context.Context, db *gorm.DB, name string, args p
 	if args.Limit > 100 {
 		args.Limit = 100
 	}
+	resultTaskIDs := []string{task.ID}
+	if task.ScanType == "combination" {
+		resultTaskIDs, err = scantask.CombinationResultTaskIDs(db.WithContext(ctx), task, task.Version)
+		if err != nil {
+			return nil, err
+		}
+	}
 	var model any
 	var fields, order string
 	switch args.ResultType {
@@ -114,7 +128,7 @@ func readPentestScanWithDB(ctx context.Context, db *gorm.DB, name string, args p
 		fields = "id, url, status, title, location, content_type, length"
 		order = "id ASC"
 	}
-	base := db.WithContext(ctx).Model(model).Where("task_id = ? AND version = ?", task.ID, task.Version)
+	base := db.WithContext(ctx).Model(model).Where("task_id IN ? AND version = ?", resultTaskIDs, task.Version)
 	var total int64
 	if err := base.Count(&total).Error; err != nil {
 		return nil, err

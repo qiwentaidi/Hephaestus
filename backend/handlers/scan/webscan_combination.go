@@ -775,29 +775,5 @@ func setToSortedSlice(set map[string]struct{}) []string {
 }
 
 func combinationResultTaskIDs(db *gorm.DB, task database.VulnScanTask, version int) ([]string, error) {
-	ids := []string{task.ID}
-	if task.ScanType != "combination" || strings.TrimSpace(task.ParentCombinationID) == "" {
-		return ids, nil
-	}
-
-	var childIDs []string
-	if err := db.Model(&database.VulnScanTask{}).
-		Where("parent_combination_id = ? AND version = ? AND scan_type <> ?", task.ParentCombinationID, version, "combination").
-		Pluck("id", &childIDs).Error; err != nil {
-		return nil, err
-	}
-
-	seen := map[string]struct{}{task.ID: {}}
-	for _, id := range childIDs {
-		id = strings.TrimSpace(id)
-		if id == "" {
-			continue
-		}
-		if _, ok := seen[id]; ok {
-			continue
-		}
-		ids = append(ids, id)
-		seen[id] = struct{}{}
-	}
-	return ids, nil
+	return scantask.CombinationResultTaskIDs(db, task, version)
 }

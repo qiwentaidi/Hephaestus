@@ -49,9 +49,21 @@ func validatePentestTaskRead(ctx context.Context, name string, raw map[string]an
 }
 
 func validatePentestTaskReadType(name string, task database.VulnScanTask) error {
-	if (isPentestJSScanReadTool(name) && task.ScanType != "jsscan") ||
-		((name == "subdomain_get_task" || name == "subdomain_list_results") && task.ScanType != "subdomain") ||
-		((name == "attack_surface_get_scan_task" || name == "attack_surface_list_scan_results") && task.ScanType != "webscan" && task.ScanType != "portscan" && task.ScanType != "dirscan") {
+	compatible := true
+	switch {
+	case isPentestJSScanReadTool(name):
+		compatible = task.ScanType == "jsscan" || task.ScanType == "combination"
+	case name == "subdomain_get_task" || name == "subdomain_list_results":
+		compatible = task.ScanType == "subdomain" || task.ScanType == "combination"
+	case name == "attack_surface_get_scan_task" || name == "attack_surface_list_scan_results":
+		switch task.ScanType {
+		case "webscan", "portscan", "dirscan", "crack", "combination":
+			compatible = true
+		default:
+			compatible = false
+		}
+	}
+	if !compatible {
 		return fmt.Errorf("任务 %s 类型 %s 与读取工具 %s 不匹配", task.ID, task.ScanType, name)
 	}
 	return nil

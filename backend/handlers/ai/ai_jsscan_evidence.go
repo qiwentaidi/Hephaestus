@@ -74,8 +74,8 @@ func loadPentestJSScanTask(args pentestJSScanTaskArgs) (*gorm.DB, database.VulnS
 	if err := query.First(&task).Error; err != nil {
 		return nil, database.VulnScanTask{}, fmt.Errorf("JS/API 扫描任务不存在: %s", taskID)
 	}
-	if task.ScanType != "jsscan" {
-		return nil, database.VulnScanTask{}, fmt.Errorf("任务不是 JS/API 扫描: %s", taskID)
+	if task.ScanType != "jsscan" && task.ScanType != "combination" {
+		return nil, database.VulnScanTask{}, fmt.Errorf("任务不是 JS/API 扫描或组合扫描: %s", taskID)
 	}
 	return db, task, nil
 }

@@ -80,3 +80,27 @@ func TestPentestSubdomainReaderRejectsWrongTaskAndHonorsCancellation(t *testing.
 		t.Fatal("cancelled context was ignored")
 	}
 }
+
+func TestPentestSubdomainReaderReadsCombinationResults(t *testing.T) {
+	db := testfixture.SQLiteDB(t)
+	if err := db.AutoMigrate(&database.SubdomainScanResult{}); err != nil {
+		t.Fatal(err)
+	}
+	task := database.VulnScanTask{ID: "combo", Version: 1, ScanType: "combination", ParentCombinationID: "combo-1", Status: "completed"}
+	if err := db.Create(&task).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&database.SubdomainScanResult{ID: "combo-subdomain", TaskID: "combo", Domain: "example.test", Subdomain: "api.example.test", IPs: `["192.0.2.10"]`, Source: "dns"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	page, err := readPentestSubdomainWithDB(context.Background(), db, "subdomain_list_results", pentestSubdomainReadArgs{TaskID: "combo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page["scanType"] != "combination" || page["total"] != int64(1) {
+		t.Fatalf("unexpected combination subdomain page: %#v", page)
+	}
+	if results := page["results"].([]pentestSubdomainReadResult); len(results) != 1 || results[0].Subdomain != "api.example.test" {
+		t.Fatalf("unexpected combination subdomain results: %#v", page["results"])
+	}
+}
