@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"hephaestus-backend/handlers/scan"
@@ -170,7 +171,16 @@ func StartUnifiedLocalAgent(ctx context.Context, scanCapacity int) error {
 			localAgentStartErr = err
 			return
 		}
+		resolved := agentruntime.ResolveAgentWorkerLimits(db, id, workers.AIConcurrency, workers.ScanConcurrency)
+		workers.AIConcurrency, workers.ScanConcurrency = resolved.AIConcurrency, resolved.ScanConcurrency
+		var aiLimit, scanLimit atomic.Int64
+		aiLimit.Store(int64(workers.AIConcurrency))
+		scanLimit.Store(int64(workers.ScanConcurrency))
 		ctx, localAgentCancel = context.WithCancel(ctx)
+		go agentruntime.WatchAgentWorkerLimits(ctx, db, id, 0, func(limits agentruntime.AgentWorkerLimits) {
+			aiLimit.Store(int64(limits.AIConcurrency))
+			scanLimit.Store(int64(limits.ScanConcurrency))
+		})
 		localAgentWG.Add(1)
 		go func() {
 			defer localAgentWG.Done()
@@ -211,34 +221,46 @@ func StartUnifiedLocalAgent(ctx context.Context, scanCapacity int) error {
 		if !workers.AIEnabled {
 			aiCapacity = 0
 		}
-		aiWG := StartAIWorkers(ctx, id, aiCapacity, true, "", session)
+		aiWG := StartAIWorkersDrainingWithLimit(ctx, id, aiCapacity, func() int { return int(aiLimit.Load()) }, true, "", session, nil)
 		localAgentWG.Add(1)
 		go func() { defer localAgentWG.Done(); aiWG.Wait() }()
 		if !workers.ScanEnabled {
 			workers.ScanConcurrency = 0
+			scanLimit.Store(0)
 		}
-		for i := 0; i < workers.ScanConcurrency; i++ {
-			localAgentWG.Add(1)
-			go func() {
-				defer localAgentWG.Done()
-				for ctx.Err() == nil {
-					task, err := agentruntime.ClaimNextAgentTask(id, scanexec.GetSupportedScanTypes(), aiWorkerLeaseTTL)
-					if err != nil {
-						log.Printf("[scan-worker] claim: %v", err)
-					}
-					if task != nil {
-						if err = agentruntime.ExecuteAgentTaskWithContext(ctx, task); err != nil {
-							log.Printf("[scan-worker] run: %v", err)
+		if workers.ScanEnabled && workers.ScanConcurrency > 0 {
+			for i := 0; i < agentruntime.WorkerPoolCeiling(workers.ScanConcurrency); i++ {
+				workerID := i + 1
+				localAgentWG.Add(1)
+				go func() {
+					defer localAgentWG.Done()
+					for ctx.Err() == nil {
+						if !agentruntime.WorkerSlotActive(workerID, int(scanLimit.Load())) {
+							select {
+							case <-ctx.Done():
+								return
+							case <-time.After(time.Second):
+								continue
+							}
 						}
-					} else {
-						select {
-						case <-ctx.Done():
-							return
-						case <-time.After(time.Second):
+						task, err := agentruntime.ClaimNextAgentTask(id, scanexec.GetSupportedScanTypes(), aiWorkerLeaseTTL)
+						if err != nil {
+							log.Printf("[scan-worker] claim: %v", err)
+						}
+						if task != nil {
+							if err = agentruntime.ExecuteAgentTaskWithContext(ctx, task); err != nil {
+								log.Printf("[scan-worker] run: %v", err)
+							}
+						} else {
+							select {
+							case <-ctx.Done():
+								return
+							case <-time.After(time.Second):
+							}
 						}
 					}
-				}
-			}()
+				}()
+			}
 		}
 		localAgentWG.Add(1)
 		go func() { defer localAgentWG.Done(); reconcileWorkerStops(ctx, store) }()
@@ -314,7 +336,7 @@ func localSQLiteWorkerConfig(agent config.AgentConfig, scanCapacity int) config.
 	return workers
 }
 
-func startLocalSQLiteScanWorkers(ctx context.Context, workers config.AgentWorkerConfig) *sync.WaitGroup {
+func startLocalSQLiteScanWorkers(ctx context.Context, workers config.AgentWorkerConfig, scanLimit *atomic.Int64) *sync.WaitGroup {
 	wg := &sync.WaitGroup{}
 	if !workers.ScanEnabled || workers.ScanConcurrency <= 0 {
 		logger.Warning("[scan-worker] 本机 SQLite Scan Worker 未启动（并发为 0 或 scan 角色未启用），扫描任务将保持排队")
@@ -359,11 +381,20 @@ func startLocalSQLiteScanWorkers(ctx context.Context, workers config.AgentWorker
 			}
 		}
 	}()
-	for i := 0; i < workers.ScanConcurrency; i++ {
+	for i := 0; i < agentruntime.WorkerPoolCeiling(workers.ScanConcurrency); i++ {
+		workerID := i + 1
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for ctx.Err() == nil {
+				if !agentruntime.WorkerSlotActive(workerID, int(scanLimit.Load())) {
+					select {
+					case <-ctx.Done():
+						return
+					case <-time.After(time.Second):
+						continue
+					}
+				}
 				task, err := agentruntime.ClaimNextAgentTask(nodeID, scanexec.GetSupportedScanTypes(), aiWorkerLeaseTTL)
 				if err != nil {
 					logger.Warning("[scan-worker] 本机 SQLite 领取任务失败: %v", err)
@@ -397,16 +428,29 @@ func startLocalSQLiteWorker(ctx context.Context, store *pentest.SQLStore, scanCa
 			agentCfg = cfg.Agent
 		}
 		workers := localSQLiteWorkerConfig(agentCfg, scanCapacity)
+		if db, err := database.GetDB(); err == nil {
+			resolved := agentruntime.ResolveAgentWorkerLimits(db, "local-worker", workers.AIConcurrency, workers.ScanConcurrency)
+			workers.AIConcurrency, workers.ScanConcurrency = resolved.AIConcurrency, resolved.ScanConcurrency
+		}
 		capacity := workers.AIConcurrency
 		if !workers.AIEnabled {
 			capacity = 0
 		}
+		var aiLimit, scanLimit atomic.Int64
+		aiLimit.Store(int64(workers.AIConcurrency))
+		scanLimit.Store(int64(workers.ScanConcurrency))
 		workerCtx, cancel := context.WithCancel(ctx)
 		localWorkerCancel = cancel
 		localWorkerDone = make(chan struct{})
+		if db, err := database.GetDB(); err == nil {
+			go agentruntime.WatchAgentWorkerLimits(workerCtx, db, "local-worker", 0, func(limits agentruntime.AgentWorkerLimits) {
+				aiLimit.Store(int64(limits.AIConcurrency))
+				scanLimit.Store(int64(limits.ScanConcurrency))
+			})
+		}
 		logger.Info("[ai-worker] 启动本机 SQLite AI Worker: node=local-worker 并发=%d（含独立 Planner 槽位）", capacity)
-		wg := StartAIWorkers(workerCtx, "local-worker", capacity, true, "", nil)
-		scanWG := startLocalSQLiteScanWorkers(workerCtx, workers)
+		wg := StartAIWorkersDrainingWithLimit(workerCtx, "local-worker", capacity, func() int { return int(aiLimit.Load()) }, true, "", nil, nil)
+		scanWG := startLocalSQLiteScanWorkers(workerCtx, workers, &scanLimit)
 		go reconcileWorkerStops(workerCtx, store)
 		go func() {
 			<-workerCtx.Done()
@@ -426,18 +470,23 @@ func StartAIWorkers(ctx context.Context, nodeID string, capacity int, local bool
 // Draining stops the claim loops after their current execution and cleanup,
 // without cancelling the active turn's context.
 func StartAIWorkersDraining(ctx context.Context, nodeID string, capacity int, local bool, serverURL string, session *agentruntime.NodeSession, drain <-chan struct{}) *sync.WaitGroup {
+	return StartAIWorkersDrainingWithLimit(ctx, nodeID, capacity, nil, local, serverURL, session, drain)
+}
+
+// StartAIWorkersDrainingWithLimit is the DB-quota driven variant: limit is
+// consulted before each claim, so changing the persisted capacity starts or
+// pauses worker slots without restarting the node. In-flight turns are never
+// cancelled by a limit change.
+func StartAIWorkersDrainingWithLimit(ctx context.Context, nodeID string, capacity int, limit func() int, local bool, serverURL string, session *agentruntime.NodeSession, drain <-chan struct{}) *sync.WaitGroup {
+	if limit == nil {
+		limit = func() int { return capacity }
+	}
 	wg := &sync.WaitGroup{}
 	if capacity <= 0 {
 		logger.Warning("[ai-worker] AI Worker 未启动（并发为 0 或 AI 角色未启用），所有 AI 会话将保持排队")
 		return wg
 	}
-	// ARTEX keeps the planner independent from the worker pool. Reserve one
-	// slot for the planner and give the remaining capacity to ordinary workers.
-	workerCapacity := capacity - 1
-	if workerCapacity < 1 {
-		workerCapacity = 1
-	}
-	startLoop := func(label string, planner bool) {
+	startLoop := func(label string, planner bool, workerID int) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -446,6 +495,17 @@ func StartAIWorkersDraining(ctx context.Context, nodeID string, capacity int, lo
 				case <-drain:
 					return
 				default:
+				}
+				current := limit()
+				if current <= 0 || (!planner && !agentruntime.WorkerSlotActive(workerID, aiOrdinaryWorkerSlots(current))) {
+					select {
+					case <-ctx.Done():
+						return
+					case <-drain:
+						return
+					case <-time.After(time.Second):
+					}
+					continue
 				}
 				store, err := aipkg.StoreFromAppDB(ctx)
 				var t *pentest.WorkerTurn
@@ -471,11 +531,25 @@ func StartAIWorkersDraining(ctx context.Context, nodeID string, capacity int, lo
 			}
 		}()
 	}
-	for i := 0; i < workerCapacity; i++ {
-		startLoop("worker", false)
+	// ARTEX keeps the planner independent from the worker pool. Reserve one
+	// slot for the planner and give the remaining capacity to ordinary workers.
+	// Start the gated ceiling once; limits can only move within it at runtime.
+	for i := 1; i <= agentruntime.WorkerPoolCeiling(capacity); i++ {
+		startLoop("worker", false, i)
 	}
-	startLoop("planner", true)
+	startLoop("planner", true, 0)
 	return wg
+}
+
+func aiOrdinaryWorkerSlots(total int) int {
+	if total <= 0 {
+		return 0
+	}
+	slots := total - 1
+	if slots < 1 {
+		return 1
+	}
+	return slots
 }
 
 type workerConfigBuilder func(context.Context, *pentest.SQLStore, pentest.WorkerTurn) (pentest.AgentLoopConfig, error)

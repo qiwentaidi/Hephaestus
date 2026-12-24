@@ -3,9 +3,11 @@ package scan
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
+	"hephaestus-backend/pkg/agentruntime"
 	"hephaestus-backend/pkg/database"
 	"hephaestus-backend/pkg/scantask"
 
@@ -135,6 +137,99 @@ func SetScanAgentEnabledHandler(c *gin.Context) {
 		"data": gin.H{
 			"agentId": agentID,
 			"enabled": req.Enabled,
+		},
+	})
+}
+
+// UpdateScanAgentWorkersHandler persists the UI-editable worker quotas on the
+// node row. The row is authoritative for running and future workers; the
+// agent heartbeat no longer overwrites these fields from config.yaml.
+func UpdateScanAgentWorkersHandler(c *gin.Context) {
+	agentID := strings.TrimSpace(c.Param("id"))
+	if agentID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"success": false,
+			"error":   "agent id 不能为空",
+		})
+		return
+	}
+
+	var req struct {
+		AIConcurrency   *int `json:"aiConcurrency"`
+		ScanConcurrency *int `json:"scanConcurrency"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"success": false,
+			"error":   "无效请求参数: " + err.Error(),
+		})
+		return
+	}
+	updates := map[string]interface{}{}
+	for name, value := range map[string]*int{
+		"ai_concurrency":   req.AIConcurrency,
+		"scan_concurrency": req.ScanConcurrency,
+	} {
+		if value == nil {
+			continue
+		}
+		if *value < 1 || *value > agentruntime.MaxAgentWorkerConcurrency {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"success": false,
+				"error":   "worker 并发必须在 1 到 " + strconv.Itoa(agentruntime.MaxAgentWorkerConcurrency) + " 之间",
+			})
+			return
+		}
+		updates[name] = *value
+	}
+	if len(updates) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"success": false,
+			"error":   "至少需要 aiConcurrency 或 scanConcurrency",
+		})
+		return
+	}
+
+	db, err := database.GetDB()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"success": false,
+			"error":   "获取数据库连接失败: " + err.Error(),
+		})
+		return
+	}
+	updates["updated_at"] = time.Now()
+	result := db.Model(&database.ScanAgentNode{}).Where("agent_id = ?", agentID).Updates(updates)
+	if result.Error != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"success": false,
+			"error":   "更新 Agent Worker 配额失败: " + result.Error.Error(),
+		})
+		return
+	}
+	if result.RowsAffected == 0 {
+		c.JSON(http.StatusNotFound, gin.H{
+			"success": false,
+			"error":   "Agent 不存在",
+		})
+		return
+	}
+
+	var node database.ScanAgentNode
+	if err := db.Select("ai_concurrency", "scan_concurrency").
+		Where("agent_id = ?", agentID).First(&node).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"success": false,
+			"error":   "读取 Agent Worker 配额失败: " + err.Error(),
+		})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"data": gin.H{
+			"agentId":         agentID,
+			"aiConcurrency":   node.AIConcurrency,
+			"scanConcurrency": node.ScanConcurrency,
 		},
 	})
 }

@@ -343,6 +343,17 @@ func main() {
 	if err := agentruntime.UpsertAgentNode(agentID, scanTypes, nodeOpt); err != nil {
 		logger.Warning("[agent] 注册失败: %v", err)
 	}
+	// The node row is authoritative after the first registration; config.yaml
+	// values above are only the fallback when the stored quota is missing.
+	resolvedLimits := agentruntime.ResolveAgentWorkerLimits(db, agentID, workers.AIConcurrency, workers.ScanConcurrency)
+	aiConcurrency, concurrency = resolvedLimits.AIConcurrency, resolvedLimits.ScanConcurrency
+	var aiLimit, scanLimit atomic.Int64
+	aiLimit.Store(int64(aiConcurrency))
+	scanLimit.Store(int64(concurrency))
+	go agentruntime.WatchAgentWorkerLimits(workerCtx, db, agentID, 0, func(limits agentruntime.AgentWorkerLimits) {
+		aiLimit.Store(int64(limits.AIConcurrency))
+		scanLimit.Store(int64(limits.ScanConcurrency))
+	})
 
 	lastConfigCheck := time.Now()
 	if err := syncAgentConfigResources(workerCtx, nodeSession, serverAddress); err != nil {
@@ -470,6 +481,17 @@ func main() {
 			default:
 			}
 
+			if !agentruntime.WorkerSlotActive(workerID, int(scanLimit.Load())) {
+				select {
+				case <-stopCh:
+					return
+				case <-drainCh:
+					return
+				case <-time.After(time.Second):
+					continue
+				}
+			}
+
 			task, err := agentruntime.ClaimNextAgentTask(agentID, scanTypes, leaseTTL)
 			if err != nil {
 				logger.Warning("[agent][w%d] claim 任务失败: %v", workerID, err)
@@ -509,15 +531,18 @@ func main() {
 	}
 
 	if aiEnabled {
-		aiWG = ai.StartAIWorkersDraining(workerCtx, agentID, aiConcurrency, false, serverAddress, nodeSession, drainCh)
+		aiWG = ai.StartAIWorkersDrainingWithLimit(workerCtx, agentID, aiConcurrency, func() int { return int(aiLimit.Load()) }, false, serverAddress, nodeSession, drainCh)
 	}
 	if !scanEnabled {
 		concurrency = 0
+		scanLimit.Store(0)
 	}
-	for i := 0; i < concurrency; i++ {
-		wg.Add(1)
-		scanWG.Add(1)
-		go worker(i + 1)
+	if scanEnabled {
+		for i := 0; i < agentruntime.WorkerPoolCeiling(concurrency); i++ {
+			wg.Add(1)
+			scanWG.Add(1)
+			go worker(i + 1)
+		}
 	}
 	wg.Add(1)
 	go commandLoop()

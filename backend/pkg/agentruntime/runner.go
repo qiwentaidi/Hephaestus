@@ -91,18 +91,31 @@ func UpsertAgentNode(agentID string, supportedTypes []string, opt NodeUpsertOpti
 	if err != nil {
 		return fmt.Errorf("获取数据库连接失败: %w", err)
 	}
+	node, err := upsertAgentNodeInDB(db, agentID, supportedTypes, opt)
+	if err != nil {
+		return err
+	}
+	nodepython.Poll(db, node)
+	return nil
+}
 
+// upsertAgentNodeInDB registers a heartbeat and keeps an existing node's
+// persisted worker quotas: the node row is authoritative and config.yaml is
+// only the fallback when a stored value is missing.
+func upsertAgentNodeInDB(db *gorm.DB, agentID string, supportedTypes []string, opt NodeUpsertOption) (database.ScanAgentNode, error) {
 	now := time.Now()
 	if db.Dialector.Name() == "postgres" {
 		if err := db.Raw("SELECT CURRENT_TIMESTAMP").Scan(&now).Error; err != nil {
-			return err
+			return database.ScanAgentNode{}, err
 		}
 	}
 	displayName := strings.TrimSpace(opt.DisplayName)
 
 	var existing database.ScanAgentNode
+	existingFound := false
 	switch err := db.Where("agent_id = ?", agentID).First(&existing).Error; {
 	case err == nil:
+		existingFound = true
 		if opt.HostIdentity == "" {
 			opt.HostIdentity = existing.HostIdentity
 		}
@@ -114,7 +127,7 @@ func UpsertAgentNode(agentID string, supportedTypes []string, opt NodeUpsertOpti
 			displayName = agentID
 		}
 	default:
-		return fmt.Errorf("查询 Agent 节点失败: %w", err)
+		return database.ScanAgentNode{}, fmt.Errorf("查询 Agent 节点失败: %w", err)
 	}
 	if displayName == "" {
 		displayName = agentID
@@ -127,6 +140,17 @@ func UpsertAgentNode(agentID string, supportedTypes []string, opt NodeUpsertOpti
 	}
 	if scanCapacity <= 0 {
 		scanCapacity = 1
+	}
+	// The node row is the authority once it exists; config.yaml (carried in
+	// opt) is only the fallback when the stored quota is missing. Heartbeats
+	// must not reset a quota the user changed in the UI.
+	if existingFound {
+		if existing.AIConcurrency > 0 {
+			aiCapacity = existing.AIConcurrency
+		}
+		if existing.ScanConcurrency > 0 {
+			scanCapacity = existing.ScanConcurrency
+		}
 	}
 	typesJSON, _ := json.Marshal(supportedTypes)
 	zonesJSON, _ := json.Marshal(opt.NetworkZones)
@@ -155,10 +179,9 @@ func UpsertAgentNode(agentID string, supportedTypes []string, opt NodeUpsertOpti
 	}
 
 	if err := upsertNodeRecord(db, node); err != nil {
-		return err
+		return database.ScanAgentNode{}, err
 	}
-	nodepython.Poll(db, node)
-	return nil
+	return node, nil
 }
 
 func upsertNodeRecord(db *gorm.DB, node database.ScanAgentNode) error {

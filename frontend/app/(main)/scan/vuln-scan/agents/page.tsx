@@ -147,6 +147,10 @@ export default function ScanAgentsPage() {
 	const [editTarget, setEditTarget] = useState<AgentNode | null>(null)
 	const [editingDisplayName, setEditingDisplayName] = useState('')
 	const [savingDisplayName, setSavingDisplayName] = useState(false)
+	const [quotaTarget, setQuotaTarget] = useState<AgentNode | null>(null)
+	const [quotaAI, setQuotaAI] = useState('')
+	const [quotaScan, setQuotaScan] = useState('')
+	const [savingQuota, setSavingQuota] = useState(false)
 	const nameInputRef = useRef<HTMLInputElement>(null)
 	const editingAgentRef = useRef<AgentNode | null>(null)
 	const savingNameRef = useRef(false)
@@ -369,6 +373,53 @@ export default function ScanAgentsPage() {
 		}
 	}
 
+	const openQuotaEdit = (agent: AgentNode) => {
+		setQuotaTarget(agent)
+		setQuotaAI(String(agent.aiConcurrency ?? 1))
+		setQuotaScan(String(agent.scanConcurrency ?? 1))
+	}
+
+	const closeQuotaEdit = () => {
+		if (!savingQuota) setQuotaTarget(null)
+	}
+
+	const saveQuota = async () => {
+		if (!quotaTarget || savingQuota) return
+		const ai = Number(quotaAI)
+		const scan = Number(quotaScan)
+		if (!Number.isInteger(ai) || ai < 1 || ai > 64 || !Number.isInteger(scan) || scan < 1 || scan > 64) {
+			toast.error(t.vulnScan.agents.quota.invalid)
+			return
+		}
+		setSavingQuota(true)
+		try {
+			const response = await fetchWithAuth(`/api/v1/webscan/agents/${encodeURIComponent(quotaTarget.agentId)}/workers`, {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ aiConcurrency: ai, scanConcurrency: scan }),
+			})
+			const data = await response.json().catch(() => ({}))
+			if (!response.ok || !data.success) {
+				throw new Error(data.error || t.vulnScan.agents.quota.saveFailed)
+			}
+			const savedAI = typeof data.data?.aiConcurrency === 'number' ? data.data.aiConcurrency : ai
+			const savedScan = typeof data.data?.scanConcurrency === 'number' ? data.data.scanConcurrency : scan
+			setAgents((prev) =>
+				prev.map((item) =>
+					item.agentId === quotaTarget.agentId
+						? { ...item, aiConcurrency: savedAI, scanConcurrency: savedScan }
+						: item,
+				),
+			)
+			setQuotaTarget(null)
+			toast.success(t.vulnScan.agents.quota.saveSuccess)
+		} catch (error: any) {
+			toast.error(error.message || t.vulnScan.agents.quota.saveFailed)
+		} finally {
+			setSavingQuota(false)
+		}
+	}
+
 	const saveAgentConfig = async () => {
 		const address = agentConfig.server.address.trim()
 		if (!address) {
@@ -552,16 +603,28 @@ export default function ScanAgentsPage() {
 										<div className="flex min-h-14 flex-wrap items-center gap-x-2 gap-y-2 border-t py-4 text-xs @[360px]/agent:gap-x-4">
 											{agent.aiWorker && <span className="flex items-center gap-1 @[360px]/agent:gap-2"><span className="text-muted-foreground">AI Worker</span><span className="font-medium tabular-nums" title={t.vulnScan.agents.card.workerUsage}>{agent.aiRunning ?? 0}/{agent.aiConcurrency ?? 1}</span></span>}
 											{agent.scanWorker !== false && <span className={cn('flex items-center gap-1 @[360px]/agent:gap-2', agent.aiWorker && 'border-l pl-2 @[360px]/agent:pl-4')}><span className="text-muted-foreground">Scan Worker</span><span className="font-medium tabular-nums" title={t.vulnScan.agents.card.workerUsage}>{agent.scanRunning ?? 0}/{agent.scanConcurrency ?? 1}</span></span>}
-											<Tooltip>
-												<TooltipTrigger asChild>
-													<Button variant="ghost" size="icon" className="ml-auto h-6 w-6 shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label={t.vulnScan.agents.card.quotaHelp}>
-														<Info className="h-4 w-4" aria-hidden="true" />
-													</Button>
-												</TooltipTrigger>
-												<TooltipContent className="max-w-xs whitespace-normal text-left">
-													{t.vulnScan.agents.card.quotaHint}
-												</TooltipContent>
-											</Tooltip>
+											<div className="ml-auto flex shrink-0 items-center gap-1">
+												<Button
+													variant="ghost"
+													size="icon"
+													className="h-6 w-6 text-muted-foreground hover:bg-muted hover:text-foreground"
+													aria-label={t.vulnScan.agents.quota.edit}
+													title={t.vulnScan.agents.quota.edit}
+													onClick={() => openQuotaEdit(agent)}
+												>
+													<Pencil className="h-3.5 w-3.5" />
+												</Button>
+												<Tooltip>
+													<TooltipTrigger asChild>
+														<Button variant="ghost" size="icon" className="h-6 w-6 shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label={t.vulnScan.agents.card.quotaHelp}>
+															<Info className="h-4 w-4" aria-hidden="true" />
+														</Button>
+													</TooltipTrigger>
+													<TooltipContent className="max-w-xs whitespace-normal text-left">
+														{t.vulnScan.agents.card.quotaHint}
+													</TooltipContent>
+												</Tooltip>
+											</div>
 										</div>
 										<div className={cn("mb-2 text-xs text-muted-foreground md:min-h-4", agent.isAlive && "hidden md:block")}>{!agent.isAlive && t.vulnScan.agents.card.lastReported}</div>
 										<div className={cn(mobile.metrics, "grid grid-cols-1 divide-y pb-3 md:pb-5 @[320px]/agent:grid-cols-3 @[320px]/agent:divide-x @[320px]/agent:divide-y-0")}>
@@ -615,6 +678,55 @@ export default function ScanAgentsPage() {
 					</AlertDialogFooter>
 				</AlertDialogContent>
 			</AlertDialog>
+			<Dialog open={!!quotaTarget} onOpenChange={(open) => !open && closeQuotaEdit()}>
+				<DialogContent className={cn(mobile.dialog, "sm:max-w-md")}>
+					<DialogHeader>
+						<DialogTitle>{t.vulnScan.agents.quota.title}</DialogTitle>
+						<DialogDescription>
+							{t.vulnScan.agents.quota.description.replace('{name}', quotaTarget?.displayName || quotaTarget?.agentId || '-')}
+						</DialogDescription>
+					</DialogHeader>
+					<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+						<div className="space-y-2">
+							<Label htmlFor="quota-ai-worker">{t.vulnScan.agents.quota.aiLabel}</Label>
+							<Input
+								id="quota-ai-worker"
+								type="number"
+								min={1}
+								max={64}
+								step={1}
+								value={quotaAI}
+								onChange={(e) => setQuotaAI(e.target.value)}
+								disabled={savingQuota}
+							/>
+							<p className="text-xs text-muted-foreground">{t.vulnScan.agents.quota.aiHint}</p>
+						</div>
+						<div className="space-y-2">
+							<Label htmlFor="quota-scan-worker">{t.vulnScan.agents.quota.scanLabel}</Label>
+							<Input
+								id="quota-scan-worker"
+								type="number"
+								min={1}
+								max={64}
+								step={1}
+								value={quotaScan}
+								onChange={(e) => setQuotaScan(e.target.value)}
+								disabled={savingQuota}
+							/>
+						</div>
+					</div>
+					<p className="text-sm text-muted-foreground">{t.vulnScan.agents.quota.hint}</p>
+					<div className="flex justify-end gap-2">
+						<Button variant="outline" onClick={closeQuotaEdit} disabled={savingQuota}>
+							{t.common.cancel}
+						</Button>
+						<Button onClick={() => void saveQuota()} disabled={savingQuota}>
+							{savingQuota ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : null}
+							{t.common.save}
+						</Button>
+					</div>
+				</DialogContent>
+			</Dialog>
 		</div>
 	)
 }

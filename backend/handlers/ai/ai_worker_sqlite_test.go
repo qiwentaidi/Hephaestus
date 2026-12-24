@@ -121,3 +121,12 @@ func TestSQLiteLocalWorkerRunsTurnToCompletion(t *testing.T) {
 		t.Fatalf("assistant answer missing: %#v", messages)
 	}
 }
+
+func TestAIOrdinaryWorkerSlots(t *testing.T) {
+	cases := []struct{ total, want int }{{0, 0}, {1, 1}, {2, 1}, {4, 3}, {64, 63}}
+	for _, tc := range cases {
+		if got := aiOrdinaryWorkerSlots(tc.total); got != tc.want {
+			t.Errorf("aiOrdinaryWorkerSlots(%d) = %d, want %d", tc.total, got, tc.want)
+		}
+	}
+}

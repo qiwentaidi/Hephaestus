@@ -427,6 +427,7 @@ func SetupRoutes(r *gin.Engine) {
 			webscan.POST("/agents/:id/python", agent.AgentPythonHandler)
 			webscan.GET("/agents", scan.ListScanAgentsHandler)                                               // 获取扫描 Agent 列表
 			webscan.PUT("/agents/:id", scan.UpdateScanAgentHandler)                                          // 更新扫描 Agent 显示名
+			webscan.PUT("/agents/:id/workers", scan.UpdateScanAgentWorkersHandler)                           // 更新扫描 Agent Worker 配额
 			webscan.PUT("/agents/:id/enabled", scan.SetScanAgentEnabledHandler)                              // 启用/禁用扫描 Agent
 			webscan.DELETE("/agents/:id", scan.DeleteScanAgentHandler)                                       // 删除离线 Agent 记录
 			webscan.POST("/task/:id/start", scan.StartWebScanTaskHandler)                                    // 开始任务
