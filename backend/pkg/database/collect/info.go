@@ -52,9 +52,7 @@ func GetDatabaseInfo(conn types.DatabaseConnection) (types.DatabaseInfo, error) 
 
 // getMySQLInfo 获取 MySQL 数据库信息
 func getMySQLInfo(ctx context.Context, conn types.DatabaseConnection) (types.DatabaseInfo, error) {
-	dsn := fmt.Sprintf("%s:%s@tcp(%s:%d)/mysql?charset=utf8&timeout=%s",
-		conn.Username, conn.Password, conn.Host, conn.Port, "10s")
-	db, err := sql.Open("mysql", dsn)
+	db, err := openMySQL(ctx, conn)
 	if err != nil {
 		return nil, fmt.Errorf("无法连接MySQL: %w", err)
 	}

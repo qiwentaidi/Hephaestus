@@ -42,20 +42,15 @@ func TestConnection(conn types.DatabaseConnection) error {
 
 // testMySQL 测试 MySQL 连接
 func testMySQL(ctx context.Context, conn types.DatabaseConnection) error {
-	dsn := fmt.Sprintf("%s:%s@tcp(%s:%d)/mysql?charset=utf8&timeout=%s",
-		conn.Username, conn.Password, conn.Host, conn.Port, "10s")
-	db, err := sql.Open("mysql", dsn)
-	if err != nil {
-		return fmt.Errorf("无法连接MySQL: %w", err)
-	}
-	defer db.Close()
-
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
-	if err := db.PingContext(ctx); err != nil {
+	db, err := openMySQL(ctx, conn)
+	if err != nil {
 		return fmt.Errorf("MySQL连接测试失败: %w", err)
 	}
+	defer db.Close()
+
 	return nil
 }
 
