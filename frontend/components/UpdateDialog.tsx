@@ -671,7 +671,7 @@ export function UpdateDialog({
   return (
     <Dialog open={open} onOpenChange={handleDialogOpenChange}>
       <DialogContent
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-3xl"
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:w-[calc(100%-2rem)] sm:max-w-3xl"
         showCloseButton={!preventDismiss}
         onPointerDownOutside={(event) => event.preventDefault()}
         onInteractOutside={(event) => event.preventDefault()}
@@ -681,7 +681,7 @@ export function UpdateDialog({
           }
         }}
       >
-        <DialogHeader>
+        <DialogHeader className="text-left">
           <div className="flex items-start gap-3 pr-8">
             <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary">
               {clientDownloadReady ? <Check className="size-5" /> : <Sparkles className="size-5" />}
