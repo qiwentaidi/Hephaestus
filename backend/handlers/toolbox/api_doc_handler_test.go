@@ -36,7 +36,6 @@ func TestUpdateAPIDocTestTaskPersistsHeaders(t *testing.T) {
 		BaseURL:      "https://api.example.com",
 		DocumentType: "swagger",
 		Headers:      map[string]string{"Authorization": "Bearer old"},
-		MaxEndpoints: 120,
 		CreatedAt:    time.Now(),
 		UpdatedAt:    time.Now(),
 	}
@@ -49,7 +48,6 @@ func TestUpdateAPIDocTestTaskPersistsHeaders(t *testing.T) {
 		BaseURL:        "https://api.example.com/v1",
 		DocumentType:   "openapi",
 		Headers:        map[string]string{"Authorization": "Bearer new", "Cookie": "session=abc"},
-		MaxEndpoints:   42,
 		TimeoutSeconds: 15,
 	}
 	now := time.Now()
@@ -69,9 +67,6 @@ func TestUpdateAPIDocTestTaskPersistsHeaders(t *testing.T) {
 	}
 	if stored.DocumentType != req.DocumentType {
 		t.Fatalf("document_type = %q, want %q", stored.DocumentType, req.DocumentType)
-	}
-	if stored.MaxEndpoints != req.MaxEndpoints {
-		t.Fatalf("max_endpoints = %d, want %d", stored.MaxEndpoints, req.MaxEndpoints)
 	}
 	if got := stored.Headers["Authorization"]; got != "Bearer new" {
 		t.Fatalf("headers[Authorization] = %q, want %q", got, "Bearer new")
@@ -95,7 +90,6 @@ func TestUpdateAPIDocTestTaskClearsZeroValues(t *testing.T) {
 		BaseURL:      "https://api.example.com",
 		DocumentType: "swagger",
 		Headers:      map[string]string{"Authorization": "Bearer old"},
-		MaxEndpoints: 120,
 		CreatedAt:    time.Now(),
 		UpdatedAt:    time.Now(),
 	}
@@ -108,7 +102,6 @@ func TestUpdateAPIDocTestTaskClearsZeroValues(t *testing.T) {
 		BaseURL:      "  ",
 		DocumentType: "auto",
 		Headers:      nil,
-		MaxEndpoints: 10,
 	}
 	if err := updateAPIDocTestTask(db, task.ID, req, time.Now()); err != nil {
 		t.Fatalf("update task: %v", err)
@@ -123,8 +116,5 @@ func TestUpdateAPIDocTestTaskClearsZeroValues(t *testing.T) {
 	}
 	if len(stored.Headers) != 0 {
 		t.Fatalf("headers = %v, want empty", stored.Headers)
-	}
-	if stored.MaxEndpoints != 10 {
-		t.Fatalf("max_endpoints = %d, want 10", stored.MaxEndpoints)
 	}
 }

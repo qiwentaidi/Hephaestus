@@ -23,7 +23,6 @@ type apiDocTestTaskCreateRequest struct {
 	BaseURL        string            `json:"baseUrl"`
 	DocumentType   string            `json:"documentType"`
 	Headers        map[string]string `json:"headers"`
-	MaxEndpoints   int               `json:"maxEndpoints"`
 	TimeoutSeconds int               `json:"timeoutSeconds"`
 }
 
@@ -74,12 +73,6 @@ func APIDocTestCreateTaskHandler(c *gin.Context) {
 	if req.DocumentType == "" {
 		req.DocumentType = "auto"
 	}
-	if req.MaxEndpoints <= 0 {
-		req.MaxEndpoints = apidoctest.DefaultMaxEndpoints
-	}
-	if req.MaxEndpoints > apidoctest.MaxEndpoints {
-		req.MaxEndpoints = apidoctest.MaxEndpoints
-	}
 
 	db, err := database.GetDB()
 	if err != nil {
@@ -97,7 +90,6 @@ func APIDocTestCreateTaskHandler(c *gin.Context) {
 		BaseURL:      strings.TrimSpace(req.BaseURL),
 		DocumentType: strings.TrimSpace(req.DocumentType),
 		Headers:      sanitizeAPIDocHeaders(req.Headers),
-		MaxEndpoints: req.MaxEndpoints,
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	}
@@ -129,12 +121,6 @@ func APIDocTestUpdateTaskHandler(c *gin.Context) {
 	}
 	if req.DocumentType == "" {
 		req.DocumentType = "auto"
-	}
-	if req.MaxEndpoints <= 0 {
-		req.MaxEndpoints = apidoctest.DefaultMaxEndpoints
-	}
-	if req.MaxEndpoints > apidoctest.MaxEndpoints {
-		req.MaxEndpoints = apidoctest.MaxEndpoints
 	}
 
 	db, err := database.GetDB()
@@ -179,12 +165,11 @@ func updateAPIDocTestTask(db *gorm.DB, taskID string, req apiDocTestTaskCreateRe
 		BaseURL:      strings.TrimSpace(req.BaseURL),
 		DocumentType: strings.TrimSpace(req.DocumentType),
 		Headers:      sanitizeAPIDocHeaders(req.Headers),
-		MaxEndpoints: req.MaxEndpoints,
 		UpdatedAt:    now,
 	}
 	return db.Model(&database.APIDocTestTask{}).
 		Where("id = ?", taskID).
-		Select("task_name", "source_url", "base_url", "document_type", "headers", "max_endpoints", "updated_at").
+		Select("task_name", "source_url", "base_url", "document_type", "headers", "updated_at").
 		Updates(updates).Error
 }
 
@@ -375,7 +360,6 @@ func executeAPIDocTestTask(ctx context.Context, taskID string, timeoutSeconds in
 		BaseURL:        normalizeAPIDocBaseURLForSource(task.BaseURL, task.SourceURL),
 		DocumentType:   task.DocumentType,
 		Headers:        task.Headers,
-		MaxEndpoints:   task.MaxEndpoints,
 		GenerateCases:  false,
 		RunSafeChecks:  false,
 		TimeoutSeconds: timeoutSeconds,

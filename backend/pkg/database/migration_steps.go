@@ -64,6 +64,7 @@ func migrationSteps() []migrations.Step {
 		{ID: "0016_reconcile_combination_status", Name: "收敛组合任务与父任务状态", Up: once(reconcileCombinationStatus)},
 		{ID: "0017_subdomain_result_dedupe", Name: "收敛重复子域名结果", Up: dedupeSubdomainResults},
 		{ID: "0018_subdomain_result_identity_index", Name: "确保子域名结果唯一索引", Up: ensureSubdomainResultIdentityIndex, Repeatable: true},
+		{ID: "0019_drop_api_doc_max_endpoints", Name: "移除接口文档测试的 max_endpoints 列", Up: once(dropAPIDocMaxEndpointsColumn)},
 	}...)
 	return steps
 }

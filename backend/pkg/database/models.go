@@ -771,7 +771,6 @@ type APIDocTestTask struct {
 	BaseURL       string            `gorm:"column:base_url;type:text" json:"baseUrl"`
 	DocumentType  string            `gorm:"column:document_type;type:varchar(30);default:'auto'" json:"documentType"`
 	Headers       map[string]string `gorm:"column:headers;type:text;serializer:json" json:"headers,omitempty"`
-	MaxEndpoints  int               `gorm:"column:max_endpoints;default:120" json:"maxEndpoints"`
 	EndpointCount int               `gorm:"column:endpoint_count;default:0" json:"endpointCount"`
 	TestedCount   int               `gorm:"column:tested_count;default:0" json:"testedCount"`
 	ErrorMsg      string            `gorm:"column:error_msg;type:text" json:"errorMsg"`

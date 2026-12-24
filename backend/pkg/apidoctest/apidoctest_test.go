@@ -2,11 +2,41 @@ package apidoctest
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 )
+
+func openAPIDocWithPaths(count int) string {
+	var builder strings.Builder
+	builder.WriteString("openapi: 3.0.1\ninfo:\n  title: Large API\n  version: 1.0.0\nservers:\n  - url: https://example.com\npaths:\n")
+	for i := 0; i < count; i++ {
+		fmt.Fprintf(&builder, "  /api/items/%03d:\n    get:\n      summary: item %d\n", i, i)
+	}
+	return builder.String()
+}
+
+func TestAnalyzeOpenAPIIncludesAllEndpoints(t *testing.T) {
+	const total = 600
+	result, err := AnalyzeAndTest(context.Background(), Request{
+		Input:        openAPIDocWithPaths(total),
+		DocumentType: "auto",
+	})
+	if err != nil {
+		t.Fatalf("AnalyzeAndTest returned error: %v", err)
+	}
+	if got := len(result.Endpoints); got != total {
+		t.Fatalf("endpoint count = %d, want %d", got, total)
+	}
+	if result.Summary.EndpointCount != total {
+		t.Fatalf("summary endpoint count = %d, want %d", result.Summary.EndpointCount, total)
+	}
+	if len(result.Warnings) != 0 {
+		t.Fatalf("unexpected warnings: %v", result.Warnings)
+	}
+}
 
 func TestAnalyzeOpenAPI(t *testing.T) {
 	input := `

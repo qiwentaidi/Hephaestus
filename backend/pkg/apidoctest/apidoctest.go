@@ -19,13 +19,13 @@ import (
 )
 
 const (
-	DefaultMaxEndpoints = 120
-	MaxEndpoints        = 500
-	MaxInputBytes       = 2 * 1024 * 1024
-	MaxResponseBody     = 256 * 1024
-	DefaultTimeout      = 10 * time.Second
-	MaxRunCases         = 30
+	MaxInputBytes   = 2 * 1024 * 1024
+	MaxResponseBody = 256 * 1024
+	DefaultTimeout  = 10 * time.Second
+	MaxRunCases     = 30
 )
+
+var openAPIMethods = [...]string{"get", "post", "put", "patch", "delete", "head", "options"}
 
 type Request struct {
 	SourceURL      string            `json:"sourceUrl"`
@@ -33,7 +33,6 @@ type Request struct {
 	BaseURL        string            `json:"baseUrl"`
 	DocumentType   string            `json:"documentType"`
 	Headers        map[string]string `json:"headers"`
-	MaxEndpoints   int               `json:"maxEndpoints"`
 	GenerateCases  bool              `json:"generateCases"`
 	RunSafeChecks  bool              `json:"runSafeChecks"`
 	TimeoutSeconds int               `json:"timeoutSeconds"`
@@ -153,13 +152,6 @@ func AnalyzeAndTest(ctx context.Context, req Request) (Result, error) {
 	if len(input) > MaxInputBytes {
 		return Result{}, fmt.Errorf("接口文档超过最大长度 %d bytes", MaxInputBytes)
 	}
-	limit := req.MaxEndpoints
-	if limit <= 0 {
-		limit = DefaultMaxEndpoints
-	}
-	if limit > MaxEndpoints {
-		limit = MaxEndpoints
-	}
 	docType := detectDocumentType(req.DocumentType, req.SourceURL, input)
 	result := Result{
 		DocumentType: docType,
@@ -169,13 +161,13 @@ func AnalyzeAndTest(ctx context.Context, req Request) (Result, error) {
 	var err error
 	switch docType {
 	case "openapi", "swagger":
-		result, err = analyzeOpenAPI(input, req.BaseURL, req.SourceURL, limit)
+		result, err = analyzeOpenAPI(input, req.BaseURL, req.SourceURL)
 	case "wsdl":
-		result, err = analyzeWSDL(input, req.BaseURL, req.SourceURL, limit)
+		result, err = analyzeWSDL(input, req.BaseURL, req.SourceURL)
 	case "graphql":
-		result, err = analyzeGraphQL(input, req.BaseURL, req.SourceURL, limit)
+		result, err = analyzeGraphQL(input, req.BaseURL, req.SourceURL)
 	default:
-		result, err = analyzeText(input, req.BaseURL, req.SourceURL, limit)
+		result, err = analyzeText(input, req.BaseURL, req.SourceURL)
 	}
 	if err != nil {
 		return Result{}, err
@@ -228,7 +220,7 @@ func RunEndpoint(ctx context.Context, req RunRequest) (RunResult, error) {
 	}, nil
 }
 
-func analyzeOpenAPI(input string, baseURL string, sourceURL string, limit int) (Result, error) {
+func analyzeOpenAPI(input string, baseURL string, sourceURL string) (Result, error) {
 	var doc map[string]any
 	if err := yaml.Unmarshal([]byte(input), &doc); err != nil {
 		return Result{}, fmt.Errorf("解析 OpenAPI/Swagger 失败: %w", err)
@@ -251,15 +243,9 @@ func analyzeOpenAPI(input string, baseURL string, sourceURL string, limit int) (
 	paths := asMap(doc["paths"])
 	pathKeys := sortedKeys(paths)
 	for _, path := range pathKeys {
-		if len(result.Endpoints) >= limit {
-			break
-		}
 		pathItem := asMap(paths[path])
 		pathParams := parseOpenAPIParameters(pathItem["parameters"])
-		for _, method := range []string{"get", "post", "put", "patch", "delete", "head", "options"} {
-			if len(result.Endpoints) >= limit {
-				break
-			}
+		for _, method := range openAPIMethods {
 			op := asMap(pathItem[method])
 			if len(op) == 0 {
 				continue
@@ -325,7 +311,7 @@ type wsdlOperation struct {
 	Name string `xml:"name,attr"`
 }
 
-func analyzeWSDL(input string, baseURL string, sourceURL string, limit int) (Result, error) {
+func analyzeWSDL(input string, baseURL string, sourceURL string) (Result, error) {
 	var doc wsdlDefinitions
 	decoder := xml.NewDecoder(strings.NewReader(input))
 	if err := decoder.Decode(&doc); err != nil {
@@ -355,7 +341,7 @@ func analyzeWSDL(input string, baseURL string, sourceURL string, limit int) (Res
 	seen := map[string]bool{}
 	addOperation := func(name string) {
 		name = strings.TrimSpace(name)
-		if name == "" || seen[name] || len(result.Endpoints) >= limit {
+		if name == "" || seen[name] {
 			return
 		}
 		seen[name] = true
@@ -382,7 +368,7 @@ func analyzeWSDL(input string, baseURL string, sourceURL string, limit int) (Res
 	return result, nil
 }
 
-func analyzeGraphQL(input string, baseURL string, sourceURL string, limit int) (Result, error) {
+func analyzeGraphQL(input string, baseURL string, sourceURL string) (Result, error) {
 	endpointURL := firstNonEmpty(baseURL, sourceURL)
 	if endpointURL == "" {
 		endpointURL = "/graphql"
@@ -393,7 +379,7 @@ func analyzeGraphQL(input string, baseURL string, sourceURL string, limit int) (
 		Version:      "graphql",
 		BaseURL:      endpointURL,
 	}
-	names := extractGraphQLOperationNames(input, limit)
+	names := extractGraphQLOperationNames(input)
 	if len(names) == 0 {
 		names = []string{"introspection"}
 	}
@@ -411,7 +397,7 @@ func analyzeGraphQL(input string, baseURL string, sourceURL string, limit int) (
 	return result, nil
 }
 
-func analyzeText(input string, baseURL string, sourceURL string, limit int) (Result, error) {
+func analyzeText(input string, baseURL string, sourceURL string) (Result, error) {
 	result := Result{
 		DocumentType: "text",
 		Title:        "API Text",
@@ -421,9 +407,6 @@ func analyzeText(input string, baseURL string, sourceURL string, limit int) (Res
 	re := regexp.MustCompile(`(?im)\b(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+([^\s"'<>]+)|["']((?:https?://|/)[^"'\s<>]+)["']`)
 	seen := map[string]bool{}
 	for _, match := range re.FindAllStringSubmatch(input, -1) {
-		if len(result.Endpoints) >= limit {
-			break
-		}
 		method := strings.ToUpper(match[1])
 		raw := match[2]
 		if raw == "" {
@@ -992,7 +975,7 @@ func resolveEndpointURL(baseURL string, raw string) string {
 	return base.ResolveReference(rel).String()
 }
 
-func extractGraphQLOperationNames(input string, limit int) []string {
+func extractGraphQLOperationNames(input string) []string {
 	re := regexp.MustCompile(`(?m)\b(?:type|input|interface|enum)\s+([A-Za-z_][A-Za-z0-9_]*)`)
 	seen := map[string]bool{}
 	names := []string{}
@@ -1003,9 +986,6 @@ func extractGraphQLOperationNames(input string, limit int) []string {
 		}
 		seen[name] = true
 		names = append(names, name)
-		if len(names) >= limit {
-			break
-		}
 	}
 	return names
 }

@@ -8,6 +8,7 @@ import toast from 'react-hot-toast'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { PaginationPro } from '@/components/ui/pagination-pro'
 import {
   Table,
   TableBody,
@@ -182,6 +183,8 @@ export default function ApiDocTestDetailPage() {
   const [expandedRowId, setExpandedRowId] = useState('')
   const [loading, setLoading] = useState(false)
   const [sort, setSort] = useState<ResultSort>(null)
+  const [pageSize, setPageSize] = useState(50)
+  const [paginationState, setPaginationState] = useState({ key: '', currentPage: 1 })
 
   const taskIsActive = useMemo(() => activeStatuses.has(task?.status || ''), [task?.status])
 
@@ -194,11 +197,21 @@ export default function ApiDocTestDetailPage() {
     })
   }, [results, sort])
 
+  const paginationKey = `${taskId}:${sort?.field || ''}:${sort?.direction || ''}`
+  const currentPage = paginationState.key === paginationKey ? paginationState.currentPage : 1
+  const totalPages = Math.max(1, Math.ceil(sortedResults.length / pageSize))
+  const safeCurrentPage = Math.min(currentPage, totalPages)
+  const pagedResults = useMemo(() => {
+    const start = (safeCurrentPage - 1) * pageSize
+    return sortedResults.slice(start, start + pageSize)
+  }, [pageSize, safeCurrentPage, sortedResults])
+
   const toggleSort = (field: ResultSortField) => {
     setSort((current) => {
       if (!current || current.field !== field) return { field, direction: 'desc' }
       return current.direction === 'desc' ? { field, direction: 'asc' } : null
     })
+    setExpandedRowId('')
   }
 
   const forwardToRepeater = (row: APIDocResultRow) => {
@@ -335,7 +348,7 @@ export default function ApiDocTestDetailPage() {
         ) : null}
 
         <div className="grid gap-3 md:hidden">
-          {sortedResults.map((row) => {
+          {pagedResults.map((row) => {
             const expanded = expandedRowId === row.id
             return (
               <div key={row.id} className="overflow-hidden rounded-lg border bg-card">
@@ -423,7 +436,7 @@ export default function ApiDocTestDetailPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {sortedResults.map((row) => {
+              {pagedResults.map((row) => {
                 const expanded = expandedRowId === row.id
                 return (
                   <Fragment key={row.id}>
@@ -506,6 +519,27 @@ export default function ApiDocTestDetailPage() {
             </TableBody>
           </Table>
         </div>
+
+        {sortedResults.length > 0 ? (
+          <PaginationPro
+            current={safeCurrentPage}
+            total={sortedResults.length}
+            pageSize={pageSize}
+            onChange={(page) => {
+              setPaginationState({ key: paginationKey, currentPage: page })
+              setExpandedRowId('')
+            }}
+            onPageSizeChange={(size) => {
+              setPageSize(size)
+              setPaginationState({ key: paginationKey, currentPage: 1 })
+              setExpandedRowId('')
+            }}
+            pageSizeOptions={[10, 20, 50, 100]}
+            showSizeChanger
+            showQuickJumper
+            showTotal
+          />
+        ) : null}
       </div>
     </div>
   )
