@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -13,6 +14,7 @@ import (
 	"hephaestus-backend/internal/testfixture"
 	"hephaestus-backend/pkg/database"
 	"hephaestus-backend/pkg/portpresets"
+	"hephaestus-backend/pkg/portscan"
 	"hephaestus-backend/pkg/scantask"
 )
 
@@ -52,13 +54,24 @@ func TestCreatePortScanPostgresLargeTargetSet(t *testing.T) {
 	if err := db.Where("task_id = ? AND version = ?", id, task.Version).Order("id").Find(&items).Error; err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != len(targets) {
-		t.Fatalf("items=%d, want %d", len(items), len(targets))
+	shardTargets := portscan.PortScanShardTargets(config, len(targets))
+	wantItems := (len(targets) + shardTargets - 1) / shardTargets
+	if len(items) != wantItems {
+		t.Fatalf("items=%d, want %d batched items (%d targets per shard)", len(items), wantItems, shardTargets)
 	}
+	var covered []string
 	for i, item := range items {
-		if item.Target != targets[i] || item.ScanType != "portscan" || item.Status != "pending" {
+		var chunk []string
+		if err := json.Unmarshal([]byte(item.Targets), &chunk); err != nil {
+			t.Fatalf("item %d targets not decodable: %v", i, err)
+		}
+		if len(chunk) == 0 || item.Target != chunk[0] || item.ScanType != "portscan" || item.Status != "pending" {
 			t.Fatalf("incorrect item %d: %+v", i, item)
 		}
+		covered = append(covered, chunk...)
+	}
+	if !reflect.DeepEqual(covered, targets) {
+		t.Fatal("port scan shards did not cover every target exactly once in order")
 	}
 }
 
@@ -90,7 +103,12 @@ func TestCreatePortScanPostgresRollsBackFailedShardCreation(t *testing.T) {
 	for i := range targets {
 		targets[i] = fmt.Sprintf("host-%d.example.test", i)
 	}
-	id, err := scantask.CreateAndEnqueueWithDB(db, "portscan", "failed-portscan", "", "", targets, nil, scantask.ScheduleConfig{}, false)
+	// Force one target per shard so the 5000 items span multiple INSERT batches
+	// and the injected failure can hit the second batch.
+	config := map[string]interface{}{
+		"portRange": "1-320", "portDiscoveryMode": "syn", "synRate": 1, "timeout": 1,
+	}
+	id, err := scantask.CreateAndEnqueueWithDB(db, "portscan", "failed-portscan", "agent", "", targets, config, scantask.ScheduleConfig{}, false)
 	if id != "" || !errors.Is(err, injected) || !strings.Contains(err.Error(), "创建 Agent 任务分片失败") {
 		t.Fatalf("unexpected creation result: id=%s error=%v", id, err)
 	}

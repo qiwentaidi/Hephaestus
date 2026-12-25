@@ -291,19 +291,9 @@ func EnsureAgentTaskItems(db *gorm.DB, task *database.VulnScanTask) error {
 	if err != nil {
 		return err
 	}
-	now := time.Now()
-	items := make([]database.VulnScanTaskItem, 0, len(targets))
-	for _, target := range targets {
-		items = append(items, database.VulnScanTaskItem{
-			TaskID:     task.ID,
-			Version:    task.Version,
-			ScanType:   strings.ToLower(strings.TrimSpace(task.ScanType)),
-			Target:     target,
-			Status:     "pending",
-			MaxRetries: defaultTaskItemMaxRetries,
-			CreatedAt:  now,
-			UpdatedAt:  now,
-		})
+	items, err := buildTaskItems(task, targets)
+	if err != nil {
+		return err
 	}
 	if len(items) == 0 {
 		return fmt.Errorf("任务目标为空")
@@ -317,10 +307,65 @@ func EnsureAgentTaskItems(db *gorm.DB, task *database.VulnScanTask) error {
 		return tx.Model(&database.VulnScanTask{}).
 			Where("id = ? AND version = ?", task.ID, task.Version).
 			Updates(map[string]interface{}{
-				"total_count": len(items),
-				"updated_at":  now,
+				"total_count": len(targets),
+				"updated_at":  time.Now(),
 			}).Error
 	})
+}
+
+// buildTaskItems splits the task targets into worker queue items. Most scan
+// types keep one target per item, but a port scan has a large fixed cost per
+// item: SYN discovery sends its probes at the configured rate and then waits
+// the full timeout for late replies. Sending 320 probes from a single host at
+// 3000/s takes about 0.1s, then the item sits in a 10s wait. Grouping multiple
+// targets into one item keeps the sender busy for a useful fraction of the
+// timeout and is what lets the configured rate actually be reached.
+func buildTaskItems(task *database.VulnScanTask, targets []string) ([]database.VulnScanTaskItem, error) {
+	now := time.Now()
+	scanType := strings.ToLower(strings.TrimSpace(task.ScanType))
+	shardTargets := 1
+	if scanType == "portscan" {
+		config := map[string]interface{}{}
+		if strings.TrimSpace(task.Config) != "" {
+			// A malformed config still lets the queue seed the legacy
+			// one-target items; the executor will report the config error.
+			if err := json.Unmarshal([]byte(task.Config), &config); err != nil {
+				config = map[string]interface{}{}
+			}
+		}
+		shardTargets = portscan.PortScanShardTargets(config, len(targets))
+		if shardTargets <= 0 {
+			shardTargets = 1
+		}
+	}
+
+	items := make([]database.VulnScanTaskItem, 0, (len(targets)+shardTargets-1)/shardTargets)
+	for start := 0; start < len(targets); start += shardTargets {
+		end := start + shardTargets
+		if end > len(targets) {
+			end = len(targets)
+		}
+		chunk := targets[start:end]
+		item := database.VulnScanTaskItem{
+			TaskID:     task.ID,
+			Version:    task.Version,
+			ScanType:   scanType,
+			Target:     chunk[0],
+			Status:     "pending",
+			MaxRetries: defaultTaskItemMaxRetries,
+			CreatedAt:  now,
+			UpdatedAt:  now,
+		}
+		if scanType == "portscan" {
+			encoded, err := json.Marshal(chunk)
+			if err != nil {
+				return nil, fmt.Errorf("编码端口扫描分片目标失败: %w", err)
+			}
+			item.Targets = string(encoded)
+		}
+		items = append(items, item)
+	}
+	return items, nil
 }
 
 func ResetAgentTaskItems(db *gorm.DB, task *database.VulnScanTask) error {
@@ -819,9 +864,10 @@ func AggregateAgentTaskProgress(db *gorm.DB, taskID string, version int) error {
 		}
 
 		type statusCount struct {
-			Status  string
-			Count   int64
-			NoHosts int64
+			Status      string
+			Count       int64
+			NoHosts     int64
+			TargetCount int64
 		}
 		var counts []statusCount
 		query := db.Model(&database.VulnScanTaskItem{}).Where("task_id = ? AND version = ?", taskID, version)
@@ -831,9 +877,23 @@ func AggregateAgentTaskProgress(db *gorm.DB, taskID string, version int) error {
 			scanType = current.StepModule
 			query = query.Where("scan_type = ?", current.StepModule)
 		}
+		// Port scan items carry a shard of targets. Weight their progress by the
+		// number of targets instead of the number of items so a batch item is
+		// not reported as one target and total_count stays the submitted target
+		// count. Combination modules keep their item-based module progress.
+		weightedTargets := false
+		weightExpr := ""
+		if scanType == "portscan" && !combination {
+			weightExpr, weightedTargets = portScanItemTargetCountExpr(db)
+		}
 		columns := "status, COUNT(*) AS count"
 		if scanType == "portscan" {
-			columns += ", COUNT(CASE WHEN port_scan_no_hosts THEN 1 END) AS no_hosts"
+			if weightedTargets {
+				columns += ", COALESCE(SUM(" + weightExpr + "), 0) AS target_count"
+				columns += ", COALESCE(SUM(CASE WHEN port_scan_no_hosts THEN " + weightExpr + " ELSE 0 END), 0) AS no_hosts"
+			} else {
+				columns += ", COUNT(CASE WHEN port_scan_no_hosts THEN 1 END) AS no_hosts"
+			}
 		}
 		if err := query.Select(columns).
 			Group("status").
@@ -843,15 +903,19 @@ func AggregateAgentTaskProgress(db *gorm.DB, taskID string, version int) error {
 
 		var total, completed, failed, cancelled, noHosts int64
 		for _, item := range counts {
-			total += item.Count
+			count := item.Count
+			if weightedTargets && item.TargetCount > 0 {
+				count = item.TargetCount
+			}
+			total += count
 			switch item.Status {
 			case "completed":
-				completed += item.Count
+				completed += count
 				noHosts += item.NoHosts
 			case "failed":
-				failed += item.Count
+				failed += count
 			case "cancelled":
-				cancelled += item.Count
+				cancelled += count
 			}
 		}
 		if total == 0 {
@@ -957,6 +1021,21 @@ func AggregateAgentTaskProgress(db *gorm.DB, taskID string, version int) error {
 		}
 	}
 	return nil
+}
+
+// portScanItemTargetCountExpr returns the per-item target weight for the
+// supported worker queue databases. Empty Targets is a legacy single-target
+// item. Both supported dialects have JSON array length functions, so progress
+// aggregation stays a grouped count instead of loading every item row.
+func portScanItemTargetCountExpr(db *gorm.DB) (string, bool) {
+	switch db.Dialector.Name() {
+	case "postgres":
+		return "CASE WHEN BTRIM(COALESCE(targets, '')) = '' THEN 1 ELSE GREATEST(COALESCE(jsonb_array_length(targets::jsonb), 1), 1) END", true
+	case "sqlite":
+		return "CASE WHEN TRIM(COALESCE(targets, '')) = '' THEN 1 ELSE MAX(COALESCE(json_array_length(targets), 1), 1) END", true
+	default:
+		return "", false
+	}
 }
 
 func ExecuteAgentTask(payload *TaskPayload) error {

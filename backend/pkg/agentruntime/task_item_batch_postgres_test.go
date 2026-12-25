@@ -174,3 +174,33 @@ func TestAggregateFailedBatchItemFailsCombinationModule(t *testing.T) {
 		t.Fatalf("module checkpoint stage = %q, want webscan:failed", checkpoint.Stage)
 	}
 }
+
+func TestAggregatePortScanProgressWeightsBatchTargetsPostgres(t *testing.T) {
+	db, _, _ := postgresScanWorkerFixture(t)
+	db = db.Session(&gorm.Session{Logger: logger.Default.LogMode(logger.Silent)})
+
+	task := database.VulnScanTask{
+		ID: "portscan-weight-fixture", Version: 1, ScanMode: "local", ScanType: "portscan",
+		Status: "running", Targets: `["a","b","c","d","e"]`, TotalCount: 5, Config: "{}",
+	}
+	if err := db.Create(&task).Error; err != nil {
+		t.Fatal(err)
+	}
+	items := []database.VulnScanTaskItem{
+		{TaskID: task.ID, Version: 1, ScanType: "portscan", Target: "a", Targets: `["a","b","c"]`, Status: "completed"},
+		{TaskID: task.ID, Version: 1, ScanType: "portscan", Target: "d", Targets: `["d","e"]`, Status: "pending"},
+	}
+	if err := db.Create(&items).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := AggregateAgentTaskProgress(db, task.ID, task.Version); err != nil {
+		t.Fatal(err)
+	}
+	var saved database.VulnScanTask
+	if err := db.Where("id = ? AND version = ?", task.ID, task.Version).First(&saved).Error; err != nil {
+		t.Fatal(err)
+	}
+	if saved.Progress != 60 || saved.TotalCount != 5 || saved.Status != "running" {
+		t.Fatalf("progress=%d total_count=%d status=%s, want 60/5/running", saved.Progress, saved.TotalCount, saved.Status)
+	}
+}

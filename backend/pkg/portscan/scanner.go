@@ -473,7 +473,9 @@ func executePortScanWithContextInternal(ctx context.Context, taskID string, targ
 				return err
 			}
 		}
-		updateVulnScanTaskProgress(db, taskID, currentVersion, 100, isCombinationTask)
+		// A worker item owns only part of the task. The item aggregator reports
+		// its share of the target-weighted progress after this item exits.
+		updateVulnScanTaskProgress(db, taskID, currentVersion, 100, isCombinationTask || isAgentItemTask)
 		return nil
 	}
 
@@ -544,7 +546,7 @@ func executePortScanWithContextInternal(ctx context.Context, taskID string, targ
 			return err
 		}
 	}
-	if !isCombinationTask {
+	if !isCombinationTask && !isAgentItemTask {
 		db.Model(&database.VulnScanTask{}).
 			Where("id = ? AND version = ?", taskID, currentVersion).
 			Updates(map[string]interface{}{
@@ -645,7 +647,7 @@ func executePortScanWithContextInternal(ctx context.Context, taskID string, targ
 					return
 				}
 			}
-			updateVulnScanTaskProgress(db, taskID, currentVersion, progress, isCombinationTask)
+			updateVulnScanTaskProgress(db, taskID, currentVersion, progress, isCombinationTask || isAgentItemTask)
 			lastProgress = int32(progress)
 			lastUpdateTime = now
 		}
