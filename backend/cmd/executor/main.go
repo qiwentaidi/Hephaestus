@@ -34,10 +34,6 @@ const (
 	maxTimeoutMS      = 600000
 	executorExitError = -1
 	quotaExitCode     = 125
-	// maxConcurrentRuns bounds how many commands share the container at once.
-	// The container's pids/memory limits are the hard stop; this keeps one
-	// stalled run from occupying every slot indefinitely.
-	maxConcurrentRuns = 8
 )
 
 // sandboxRequired is disabled only by in-package tests that exercise the
@@ -146,9 +142,8 @@ func main() {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
 	})
-	sem := make(chan struct{}, maxConcurrentRuns)
 	mux.HandleFunc("POST /v1/runs", func(w http.ResponseWriter, r *http.Request) {
-		handleRun(w, r, absRoot, token, sem, quotas)
+		handleRun(w, r, absRoot, token, quotas)
 	})
 
 	server := &http.Server{
@@ -213,7 +208,7 @@ func listenUnix(path string) (net.Listener, error) {
 	return listener, nil
 }
 
-func handleRun(w http.ResponseWriter, r *http.Request, root, token string, sem chan struct{}, quotas ...*quotaManager) {
+func handleRun(w http.ResponseWriter, r *http.Request, root, token string, quotas ...*quotaManager) {
 	var qm *quotaManager
 	if len(quotas) > 0 {
 		qm = quotas[0]
@@ -222,14 +217,8 @@ func handleRun(w http.ResponseWriter, r *http.Request, root, token string, sem c
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
-	// Bound allocations from authenticated clients before reading a request.
-	select {
-	case sem <- struct{}{}:
-		defer func() { <-sem }()
-	default:
-		http.Error(w, "executor is busy", http.StatusServiceUnavailable)
-		return
-	}
+	// Command concurrency is intentionally unbounded. Task quotas and the
+	// container's pids/memory limits remain the resource boundary.
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBytes)
 	var req runRequest

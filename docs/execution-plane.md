@@ -31,7 +31,7 @@ Hephaestus 是单操作者、单租户的自托管部署，不是多用户或多
 - **启动自检**：executor 看到 `HEPHAESTUS_DB_*` / `HEPHAESTUS_JWT*` / `*_PASSWORD` / `*_SECRET` / `*_KEY` / `*_TOKEN`（自己的 executor token 除外）、`/var/lib/hephaestus`、`/var/run/docker.sock`，或工作区是宿主根的 bind mount 时，直接拒绝启动。无法从 /proc 验证只读根文件系统、除 `CAP_NET_RAW` 外无 capabilities 或 NoNewPrivs 时也会拒绝启动。工作区必须有独立挂载点，拒绝重叠挂载及工作区内的子挂载。发现常见容器运行时管理套接字、/run/secrets 或 Kubernetes 服务账号目录时拒绝启动。环境变量名检查不能识别任意命名的秘密，挂载检查不能证明所有挂载的来源。
 - **每任务 worker 隔离**：manager 按任务/session scope 的 hash 创建并复用一个 worker 容器；同一 scope 的并发命令共用该 worker，不同 scope 各自有独立容器、PID/network namespace、独立 loopback 和 `/run/executor` socket 子目录。任务 A 因此看不到/影响任务 B 的进程，也不能访问 B 在 loopback 上启动的监听。worker 从 `/work` 卷只挂载该 scope 的子路径（`volume-subpath`），挂载目标和 `HEPHAESTUS_EXECUTOR_ROOT` 都是 scope 的绝对路径，并设置 `HEPHAESTUS_EXECUTOR_SINGLE_SCOPE=1`；共享 executor 不设置该模式，仍拒绝把数据根或任务集合目录作为 scope。worker 仍保留 `CAP_NET_RAW`、只读根、`no-new-privileges`、`init`、tmpfs 和 Docker 容器硬上限；容器配额由 `HEPHAESTUS_EXECUTOR_WORKER_MEMORY_MB`/`HEPHAESTUS_EXECUTOR_WORKER_CPU_CORES`/`HEPHAESTUS_EXECUTOR_WORKER_PIDS` 控制（默认 512 MiB / 1 核 / 64，0 关闭该项），worker 内 `/proc` 配额监视关闭以免与 Docker 硬上限重复。manager 默认最多保留 `HEPHAESTUS_EXECUTOR_WORKER_MAX`（16）个 worker，空闲 `HEPHAESTUS_EXECUTOR_WORKER_IDLE_SECONDS`（1800 秒）后回收；启动时按 owner label 回收上次 manager 遗留的 worker 容器和 socket 子目录。
 - **共享卷读写作收敛**：backend 在 `/work` 上的读（Read/LS/Glob/Grep、nuclei 模板、transcript 恢复、APK 报告、favicon/截图/导出下载）和写（命令输出、工具输出、APK staged）统一走 `pkg/safefile` 的 `os.Root`，工作区的符号链接不能把读写引到工作区外。
-- **执行限制**：超时或取消时杀掉整个进程组；每个 executor/worker 最多 `maxConcurrentRuns`（8）个并发命令，满了返回 503；每任务 worker 模式下 manager 另外限制 worker 总数；隔离模式下无 executor 时 Bash、Monitor、shell、Python、YAML 命令在运行时全部 fail-closed，自动模式无 executor 时使用本地兼容执行，显式隔离模式不会回退。
+- **执行限制**：超时或取消时杀掉整个进程组；executor/worker 不限制并发命令数，同时运行命令的进程数、内存和 CPU 仍受任务配额与容器硬上限约束；每任务 worker 模式下 manager 另外限制 worker 总数；隔离模式下无 executor 时 Bash、Monitor、shell、Python、YAML 命令在运行时全部 fail-closed，自动模式无 executor 时使用本地兼容执行，显式隔离模式不会回退。
 - **任务资源配额（共享 executor）**：executor 按任务/session 根作用域共享一份 CPU、内存和进程配额。默认单任务 512 MiB RSS、1.0 CPU 核、64 个线程；用 `HEPHAESTUS_EXECUTOR_TASK_MEMORY_MB`、`HEPHAESTUS_EXECUTOR_TASK_CPU_CORES`、`HEPHAESTUS_EXECUTOR_TASK_PIDS` 覆盖，0 表示关闭该限额。命令环境带内部标记；监视器每 100ms 汇总同一作用域进程树的 RSS、线程数和 CPU 时间，内存或线程超限会取消并杀掉该任务的活跃命令，CPU 超过平均核数会用 SIGSTOP/SIGCONT 临时限速。超限命令返回非零退出码并在 stderr/结果中说明原因，任务证据和原始文件保留。这不是 cgroup 硬隔离，容器级 `mem_limit`/`cpus`/`pids_limit` 仍是最终上限。每任务 worker 模式使用 worker 容器的 Docker 硬配额，不依赖这个监视器。
 - **不在执行面上的**：隔离模式下目标产物由模型读取/静态分析，提示词仍禁止反序列化、导入目标模块、执行目标二进制、安装目标 SDK、对未净化仓库做 git checkout；本地兼容模式恢复旧版行为，不追加这些行为层限制。
 
@@ -93,9 +93,9 @@ sudo deploy/executor-network/apply.sh
 
 ## 并发边界
 
-共享 executor 模式下，认证通过后先检查全局容量，再解析请求体。正在读取请求体的连接也会占用名额。容量用尽返回 503。请求头和 Unix socket 响应头的上限配置为 64 KiB。全局并发名额与任务资源配额相互独立：前者限制同时运行命令数，后者按任务作用域限制 CPU、内存和线程；容器级限制是最终硬上限。
+共享 executor 模式下，认证通过后直接解析请求体并执行，不再设置全局命令并发上限或返回 503 忙拒绝。请求头和 Unix socket 响应头的上限配置为 64 KiB。所有并发命令共享任务资源配额：它按任务作用域限制 CPU、内存和线程；容器级限制是最终硬上限。
 
-每任务 worker 模式下，backend 的请求先到 manager；manager 按 scope 获取或创建 worker，worker 容器内的 executor 再执行同样的认证、并发和 `/proc` 配额逻辑（配额监视在 worker 中关闭，改由 Docker 硬上限约束）。manager 默认最多保留 16 个 worker，空闲 30 分钟后回收；worker 空闲回收或 manager 关闭时，其容器内所有进程随之结束。
+每任务 worker 模式下，backend 的请求先到 manager；manager 按 scope 获取或创建 worker，worker 容器内的 executor 再执行同样的认证和 `/proc` 配额逻辑（配额监视在 worker 中关闭，改由 Docker 硬上限约束），命令并发数不设上限。manager 默认最多保留 16 个 worker，空闲 30 分钟后回收；worker 空闲回收或 manager 关闭时，其容器内所有进程随之结束。
 
 隔离模式下，后端的 `read_tool_output` 按原文件字节数限制并发读取。单文件最多 16 MiB，同一任务的所有 worker 合计最多 32 MiB，每个后端进程总计最多 64 MiB。每次读取至少计入 64 KiB，处理结束即释放。即使只请求一页，超过单文件限制也会拒绝读取，原始归档保留。该限制只覆盖此接口的归档输入，不包含解码产生的内存、其他工具或 executor 的资源占用。本地兼容模式不启用该归档预算。
 

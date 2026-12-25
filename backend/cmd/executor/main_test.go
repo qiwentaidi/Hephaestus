@@ -2,11 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -129,7 +131,7 @@ func TestHandleRunRejectsScopeOutsideRoot(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPost, "/v1/runs", strings.NewReader(`{"command":"id","scope_root":"/tmp"}`))
 	request.Header.Set("Authorization", "Bearer token")
 	response := httptest.NewRecorder()
-	handleRun(response, request, root, "token", make(chan struct{}, 1))
+	handleRun(response, request, root, "token")
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("scope escape got %d", response.Code)
 	}
@@ -149,7 +151,7 @@ func TestHandleRunExecutesAndReturnsMetadata(t *testing.T) {
 	request.Header.Set("Authorization", "Bearer token")
 	response := httptest.NewRecorder()
 
-	handleRun(response, request, root, "token", make(chan struct{}, 1))
+	handleRun(response, request, root, "token")
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("unexpected status %d: %s", response.Code, response.Body.String())
@@ -167,7 +169,7 @@ func TestHandleRunRejectsBadAuthAndEscape(t *testing.T) {
 	root := t.TempDir()
 	unauthorized := httptest.NewRequest(http.MethodPost, "/v1/runs", strings.NewReader(`{"command":"id"}`))
 	response := httptest.NewRecorder()
-	handleRun(response, unauthorized, root, "token", make(chan struct{}, 1))
+	handleRun(response, unauthorized, root, "token")
 	if response.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthorized request got %d", response.Code)
 	}
@@ -175,30 +177,45 @@ func TestHandleRunRejectsBadAuthAndEscape(t *testing.T) {
 	escape := httptest.NewRequest(http.MethodPost, "/v1/runs", strings.NewReader(`{"command":"id","workdir":"/"}`))
 	escape.Header.Set("Authorization", "Bearer token")
 	response = httptest.NewRecorder()
-	handleRun(response, escape, root, "token", make(chan struct{}, 1))
+	handleRun(response, escape, root, "token")
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("escape request got %d", response.Code)
 	}
 }
 
-func TestHandleRunRejectsWhenBusy(t *testing.T) {
+func TestHandleRunHasNoCommandConcurrencyCap(t *testing.T) {
 	root := t.TempDir()
-	sem := make(chan struct{}, 1)
-	sem <- struct{}{}
 	workdir := filepath.Join(root, "tasks", "A")
 	if err := os.MkdirAll(workdir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	body, err := json.Marshal(runRequest{Workdir: workdir, RunID: "r1", Command: "printf executor-ok", TimeoutMS: 5000})
-	if err != nil {
-		t.Fatal(err)
+	const runs = 16 // more than the old in-container cap of 8
+	var wg sync.WaitGroup
+	errs := make(chan string, runs)
+	for i := 0; i < runs; i++ {
+		body, err := json.Marshal(runRequest{
+			Workdir: workdir, RunID: fmt.Sprintf("r%d", i),
+			Command: "sleep 0.2; printf executor-ok", TimeoutMS: 5000,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		request := httptest.NewRequest(http.MethodPost, "/v1/runs", strings.NewReader(string(body)))
+		request.Header.Set("Authorization", "Bearer token")
+		response := httptest.NewRecorder()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			handleRun(response, request, root, "token")
+			if response.Code != http.StatusOK {
+				errs <- fmt.Sprintf("run got %d: %s", response.Code, response.Body.String())
+			}
+		}()
 	}
-	request := httptest.NewRequest(http.MethodPost, "/v1/runs", strings.NewReader(string(body)))
-	request.Header.Set("Authorization", "Bearer token")
-	response := httptest.NewRecorder()
-	handleRun(response, request, root, "token", sem)
-	if response.Code != http.StatusServiceUnavailable {
-		t.Fatalf("busy executor got %d, want 503", response.Code)
+	wg.Wait()
+	close(errs)
+	for msg := range errs {
+		t.Error(msg)
 	}
 }
 
@@ -240,24 +257,5 @@ func TestRejectSharedAndRedirectedScopes(t *testing.T) {
 		if _, _, err := resolveRunPaths(root, alias, scope); err == nil {
 			t.Fatal("accepted redirected task")
 		}
-	}
-}
-
-type forbiddenBody struct{ t *testing.T }
-
-func (b forbiddenBody) Read([]byte) (int, error) {
-	b.t.Fatal("read request despite full capacity")
-	return 0, nil
-}
-
-func TestBusyDoesNotReadBody(t *testing.T) {
-	sem := make(chan struct{}, 1)
-	sem <- struct{}{}
-	req := httptest.NewRequest(http.MethodPost, "/v1/runs", forbiddenBody{t})
-	req.Header.Set("Authorization", "Bearer fixture")
-	response := httptest.NewRecorder()
-	handleRun(response, req, t.TempDir(), "fixture", sem)
-	if response.Code != http.StatusServiceUnavailable {
-		t.Fatal(response.Code)
 	}
 }
