@@ -52,6 +52,7 @@ func ListWebScanTasksHandler(c *gin.Context) {
 
 	scanModesRaw := httpquery.Values(c, "scanMode")
 	statusFilters := httpquery.Values(c, "status")
+	originFilters := normalizeTaskOriginFilters(httpquery.Values(c, "origin"))
 	search := strings.TrimSpace(c.DefaultQuery("search", ""))
 
 	scanTypeMap := map[string]string{
@@ -79,7 +80,7 @@ func ListWebScanTasksHandler(c *gin.Context) {
 		scanModes = append(scanModes, normalized)
 	}
 
-	listSQL, listArgs, countSQL, countArgs := buildCombinedTasksQueries(scanModes, statusFilters, search, pageSize, offset)
+	listSQL, listArgs, countSQL, countArgs := buildCombinedTasksQueries(scanModes, statusFilters, originFilters, search, pageSize, offset)
 
 	var rows []combinedTaskRow
 	if err := db.Raw(listSQL, listArgs...).Scan(&rows).Error; err != nil {
@@ -225,7 +226,32 @@ func ListWebScanTasksHandler(c *gin.Context) {
 	})
 }
 
-func buildCombinedTasksQueries(scanModes, statuses []string, search string, pageSize, offset int) (string, []interface{}, string, []interface{}) {
+// normalizeTaskOriginFilters maps the origin filter values used by the list UI
+// ("ai" / "human") to the vocabularies understood by the list handler.
+func normalizeTaskOriginFilters(raw []string) []string {
+	origins := make([]string, 0, len(raw))
+	seen := make(map[string]struct{}, len(raw))
+	for _, value := range raw {
+		var origin string
+		switch strings.ToLower(strings.TrimSpace(value)) {
+		case "ai":
+			origin = "ai"
+		case "human", "manual":
+			origin = "human"
+		}
+		if origin == "" {
+			continue
+		}
+		if _, ok := seen[origin]; ok {
+			continue
+		}
+		seen[origin] = struct{}{}
+		origins = append(origins, origin)
+	}
+	return origins
+}
+
+func buildCombinedTasksQueries(scanModes, statuses, origins []string, search string, pageSize, offset int) (string, []interface{}, string, []interface{}) {
 	latestTasksCTE := `
 SELECT t1.* FROM vul_scan_task t1
 INNER JOIN (
@@ -245,6 +271,21 @@ INNER JOIN (
 	if len(statuses) > 0 {
 		normalClauses = append(normalClauses, "t1.status IN ?")
 		normalArgs = append(normalArgs, statuses)
+	}
+	if len(origins) > 0 {
+		createdByAI := make([]bool, 0, len(origins))
+		for _, origin := range origins {
+			switch origin {
+			case "ai":
+				createdByAI = append(createdByAI, true)
+			case "human":
+				createdByAI = append(createdByAI, false)
+			}
+		}
+		if len(createdByAI) > 0 {
+			normalClauses = append(normalClauses, "t1.created_by_ai IN ?")
+			normalArgs = append(normalArgs, createdByAI)
+		}
 	}
 	if search != "" {
 		pattern := "%" + search + "%"

@@ -17,7 +17,7 @@ func TestCombinedTaskListIncludesAIOrigin(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	listSQL, args, _, _ := buildCombinedTasksQueries(nil, nil, "", 20, 0)
+	listSQL, args, _, _ := buildCombinedTasksQueries(nil, nil, nil, "", 20, 0)
 	var rows []combinedTaskRow
 	if err := db.Raw(listSQL, args...).Scan(&rows).Error; err != nil {
 		t.Fatal(err)
@@ -43,7 +43,7 @@ func TestCombinedTaskListFiltersMultipleStatuses(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	listSQL, args, _, _ := buildCombinedTasksQueries(nil, []string{"pending", "completed"}, "", 20, 0)
+	listSQL, args, _, _ := buildCombinedTasksQueries(nil, []string{"pending", "completed"}, nil, "", 20, 0)
 	var rows []combinedTaskRow
 	if err := db.Raw(listSQL, args...).Scan(&rows).Error; err != nil {
 		t.Fatal(err)
@@ -69,7 +69,7 @@ func TestCombinedTaskListFiltersMultipleScanTypes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	listSQL, args, _, _ := buildCombinedTasksQueries([]string{"webscan", "combination"}, nil, "", 20, 0)
+	listSQL, args, _, _ := buildCombinedTasksQueries([]string{"webscan", "combination"}, nil, nil, "", 20, 0)
 	var rows []combinedTaskRow
 	if err := db.Raw(listSQL, args...).Scan(&rows).Error; err != nil {
 		t.Fatal(err)
@@ -81,5 +81,62 @@ func TestCombinedTaskListFiltersMultipleScanTypes(t *testing.T) {
 		if row.ScanType != "webscan" && row.ScanType != "combination" {
 			t.Fatalf("unexpected scan type %q", row.ScanType)
 		}
+	}
+}
+
+func TestCombinedTaskListFiltersTaskOrigin(t *testing.T) {
+	db := testfixture.SQLiteDB(t)
+	for _, task := range []database.VulnScanTask{
+		{ID: "ai", Version: 1, TaskName: "AI scan", ScanType: "webscan", CreatedByAI: true},
+		{ID: "human", Version: 1, TaskName: "Human scan", ScanType: "webscan"},
+	} {
+		if err := db.Create(&task).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, tc := range []struct {
+		name    string
+		origins []string
+		wantIDs []string
+	}{
+		{name: "ai", origins: []string{"ai"}, wantIDs: []string{"ai"}},
+		{name: "human", origins: []string{"human"}, wantIDs: []string{"human"}},
+		{name: "both", origins: []string{"ai", "human"}, wantIDs: []string{"ai", "human"}},
+		{name: "none", origins: nil, wantIDs: []string{"ai", "human"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			listSQL, args, countSQL, countArgs := buildCombinedTasksQueries(nil, nil, tc.origins, "", 20, 0)
+			var rows []combinedTaskRow
+			if err := db.Raw(listSQL, args...).Scan(&rows).Error; err != nil {
+				t.Fatal(err)
+			}
+			if len(rows) != len(tc.wantIDs) {
+				t.Fatalf("task count = %d, want %d", len(rows), len(tc.wantIDs))
+			}
+			want := make(map[string]struct{}, len(tc.wantIDs))
+			for _, id := range tc.wantIDs {
+				want[id] = struct{}{}
+			}
+			for _, row := range rows {
+				if _, ok := want[row.ID]; !ok {
+					t.Fatalf("unexpected task %q", row.ID)
+				}
+			}
+			var total int64
+			if err := db.Raw(countSQL, countArgs...).Scan(&total).Error; err != nil {
+				t.Fatal(err)
+			}
+			if int(total) != len(tc.wantIDs) {
+				t.Fatalf("total = %d, want %d", total, len(tc.wantIDs))
+			}
+		})
+	}
+}
+
+func TestNormalizeTaskOriginFilters(t *testing.T) {
+	got := normalizeTaskOriginFilters([]string{"AI", "manual", "human", "unknown", " ai "})
+	if len(got) != 2 || got[0] != "ai" || got[1] != "human" {
+		t.Fatalf("normalizeTaskOriginFilters() = %v, want [ai human]", got)
 	}
 }

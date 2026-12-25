@@ -36,7 +36,7 @@ import {
 	PopoverTrigger,
 } from '@/components/ui/popover'
 import { Progress } from '@/components/ui/progress'
-import type { WebScanTaskSummary } from '../types'
+import type { TaskListFilters, WebScanTaskSummary } from '../types'
 import { ScanType } from '../types'
 import { formatSchedule, formatScheduleTimestamp } from '../utils/task-schedule'
 import { useI18n } from '@/lib/i18n'
@@ -60,7 +60,7 @@ interface TaskManagementViewProps {
 	onStopTask?: (taskId: string) => void
 	onUpdateTaskName?: (taskId: string, taskName: string) => Promise<boolean>
 	onPageChange?: (page: number, pageSize: number) => void  // 分页变化回调
-	onFilterChange?: (filters: { search?: string; status?: string; scanMode?: string }) => void  // 筛选变化回调
+	onFilterChange?: (filters: TaskListFilters) => void  // 筛选变化回调
 }
 
 export function TaskManagementView({
@@ -99,6 +99,7 @@ export function TaskManagementView({
 	const [searchQuery, setSearchQuery] = useState('')
 	const [statusFilter, setStatusFilter] = useState<string[]>([])
 	const [typeFilter, setTypeFilter] = useState<string[]>([])
+	const [originFilter, setOriginFilter] = useState<string[]>([])
 	const [selectedRows, setSelectedRows] = useState<Set<string>>(new Set())
 	const [createDialogOpen, setCreateDialogOpen] = useState(false)
 	const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -163,7 +164,7 @@ export function TaskManagementView({
 	const hasEnabledSchedule = (task: WebScanTaskSummary) => Boolean(task.scheduleSpec) && task.scheduleEnabled !== false
 
 	// 处理筛选变化
-	const handleFilterChange = (newFilters: { search?: string; status?: string; scanMode?: string }) => {
+	const handleFilterChange = (newFilters: TaskListFilters) => {
 		onFilterChange?.(newFilters)
 	}
 
@@ -180,6 +181,7 @@ export function TaskManagementView({
 				search: value || undefined,
 				status: statusFilter.length > 0 ? statusFilter.join(',') : undefined,
 				scanMode: typeFilter.length > 0 ? typeFilter.join(',') : undefined,
+				origin: originFilter.length > 0 ? originFilter.join(',') : undefined,
 			})
 		}, 300)
 	}
@@ -192,6 +194,7 @@ export function TaskManagementView({
 			search: searchQuery || undefined,
 			status: values.length > 0 ? values.join(',') : undefined,
 			scanMode: typeFilter.length > 0 ? typeFilter.join(',') : undefined,
+			origin: originFilter.length > 0 ? originFilter.join(',') : undefined,
 		})
 	}
 
@@ -203,6 +206,19 @@ export function TaskManagementView({
 			search: searchQuery || undefined,
 			status: statusFilter.length > 0 ? statusFilter.join(',') : undefined,
 			scanMode: values.length > 0 ? values.join(',') : undefined,
+			origin: originFilter.length > 0 ? originFilter.join(',') : undefined,
+		})
+	}
+
+	// 处理发起方式筛选变化
+	const handleOriginFilterChange = (values: string[]) => {
+		if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current)
+		setOriginFilter(values)
+		handleFilterChange({
+			search: searchQuery || undefined,
+			status: statusFilter.length > 0 ? statusFilter.join(',') : undefined,
+			scanMode: typeFilter.length > 0 ? typeFilter.join(',') : undefined,
+			origin: values.length > 0 ? values.join(',') : undefined,
 		})
 	}
 
@@ -333,7 +349,7 @@ export function TaskManagementView({
 		return status === 'running' || status === 'recovering' || status === 'pausing'
 	}
 
-  const activeFilterCount = Number(Boolean(searchQuery.trim())) + Number(statusFilter.length > 0) + Number(typeFilter.length > 0)
+  const activeFilterCount = Number(Boolean(searchQuery.trim())) + Number(statusFilter.length > 0) + Number(typeFilter.length > 0) + Number(originFilter.length > 0)
   const filterControls = <>
     <MultiSelectFilter
       values={statusFilter}
@@ -372,6 +388,20 @@ export function TaskManagementView({
       clearLabel={t.common.clear}
       ariaLabel={t.vulnScan.taskManagement.allTypes}
       onChange={handleTypeFilterChange}
+      className={isMobile ? 'h-11 w-full' : 'w-[140px]'}
+    />
+    <MultiSelectFilter
+      values={originFilter}
+      options={[
+        { value: 'ai', label: t.vulnScan.taskManagement.aiInitiated },
+        { value: 'human', label: t.vulnScan.taskManagement.humanInitiated },
+      ]}
+      allLabel={t.vulnScan.taskManagement.allOrigins}
+      countLabel={t.common.selectedCount}
+      removeLabel={t.common.remove}
+      clearLabel={t.common.clear}
+      ariaLabel={t.vulnScan.taskManagement.originFilter}
+      onChange={handleOriginFilterChange}
       className={isMobile ? 'h-11 w-full' : 'w-[140px]'}
     /></>
   const renderTaskName = (task: WebScanTaskSummary) => <><div className={cn('flex min-w-0 items-center gap-1', !isMobile && 'max-w-[320px] justify-center mx-auto', editingTask?.id === task.id && 'w-full')}>
@@ -528,8 +558,8 @@ export function TaskManagementView({
           activeFilterCount={activeFilterCount}
           onResetFilters={() => {
             if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current)
-            setSearchQuery(''); setStatusFilter([]); setTypeFilter([])
-            handleFilterChange({ search: undefined, status: undefined, scanMode: undefined })
+            setSearchQuery(''); setStatusFilter([]); setTypeFilter([]); setOriginFilter([])
+            handleFilterChange({ search: undefined, status: undefined, scanMode: undefined, origin: undefined })
           }}
           createLabel={t.vulnScan.newTask}
           onCreate={() => setCreateDialogOpen(true)}

@@ -69,6 +69,14 @@ export interface WebScanTask {
 
 export type WebScanTaskSummary = Omit<WebScanTask, 'config'>
 
+export interface TaskListFilters {
+	search?: string
+	status?: string
+	scanMode?: string
+	/** Comma-separated task origins: ai, human */
+	origin?: string
+}
+
 export interface TaskScheduleLog {
 	id: number
 	taskId: string

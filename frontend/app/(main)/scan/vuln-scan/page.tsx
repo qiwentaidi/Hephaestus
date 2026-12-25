@@ -10,6 +10,7 @@ import type {
   WebScanTaskSummary,
   Activity,
   ScanType,
+  TaskListFilters,
 } from './types'
 import { fetchWithAuth } from '@/lib/api'
 import toast from 'react-hot-toast'
@@ -22,6 +23,7 @@ interface TaskQueryParams {
   search?: string
   status?: string
   scanMode?: string
+  origin?: string
 }
 
 export default function WebScanPage() {
@@ -39,11 +41,11 @@ export default function WebScanPage() {
   const [total, setTotal] = useState(0)
   
   // 筛选状态
-  const [filters, setFilters] = useState<{ search?: string; status?: string; scanMode?: string }>({})
+  const [filters, setFilters] = useState<TaskListFilters>({})
   const queryStateRef = useRef({
     currentPage: 1,
     pageSize: 20,
-    filters: {} as { search?: string; status?: string; scanMode?: string },
+    filters: {} as TaskListFilters,
   })
 
   useEffect(() => {
@@ -59,12 +61,14 @@ export default function WebScanPage() {
     const search = params && 'search' in params ? params.search : queryState.filters.search
     const status = params && 'status' in params ? params.status : queryState.filters.status
     const scanMode = params && 'scanMode' in params ? params.scanMode : queryState.filters.scanMode
+    const origin = params && 'origin' in params ? params.origin : queryState.filters.origin
 
     queryParams.set('page', String(page))
     queryParams.set('pageSize', String(size))
     if (search) queryParams.set('search', search)
     if (status) queryParams.set('status', status)
     if (scanMode) queryParams.set('scanMode', scanMode)
+    if (origin) queryParams.set('origin', origin)
 
     const response = await fetchWithAuth(`/api/v1/webscan/tasks?${queryParams.toString()}`)
     if (!response.ok) {
@@ -143,7 +147,7 @@ export default function WebScanPage() {
   }
 
   // 处理筛选变化
-  const handleFilterChange = (newFilters: { search?: string; status?: string; scanMode?: string }) => {
+  const handleFilterChange = (newFilters: TaskListFilters) => {
     setFilters(newFilters)
     setCurrentPage(1) // 筛选变化时重置到第一页
     loadTasks({ page: 1, ...newFilters })
