@@ -1,20 +1,32 @@
 'use client'
 
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent } from 'react'
-import { FileCode, FolderSearch, Globe, Goal, KeyRound, Layers, Network, Server, Wrench } from 'lucide-react'
+import { forwardRef, Fragment, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent } from 'react'
+import { ChevronLeft, ChevronRight, FileCode, FolderSearch, Globe, Goal, KeyRound, Layers, Network, Server, Wrench } from 'lucide-react'
 import { referenceTargets } from '../reference-targets'
 import { getScanTypeLabel } from '@/app/(main)/scan/vuln-scan/history/labels'
 import { useI18n } from '@/lib/i18n'
 import { listReferenceTasks, type ReferenceTask } from '@/lib/api/ai-asset-references'
 import type { GoalModeAction } from '@/lib/ai-goal-mode'
 import { mcpToolTitle, mcpToolSummary, type CallableMCPTool } from '@/lib/api/ai-mcp-tools'
+import { formatWorkbenchText } from '@/lib/ai-workbench-i18n'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Command, CommandList, CommandItem } from '@/components/ui/command'
+import { COMPOSER_COMMAND_GROUP_ORDER, COMPOSER_COMMAND_SUBMENUS, COMPOSER_CURATED_TOOL_NAMES, composerToolGroup, type ComposerCommandGroup } from '../composer-command-groups'
 
 const taskIcons: Record<string, typeof Globe> = {
   webscan: Globe, combination: Layers, subdomain: Network, portscan: Server,
   dirscan: FolderSearch, jsscan: FileCode, crack: KeyRound,
+}
+
+type CommandEntry = {
+  id: string
+  title: string
+  description: string
+  group: ComposerCommandGroup
+  tool?: CallableMCPTool
+  submenuId?: string
+  submenuAnchor?: string
 }
 
 export type ComposerCommand = { kind: '@' | '/'; query: string; start: number; end: number }
@@ -40,6 +52,8 @@ export const ComposerCommandMenu = forwardRef<ComposerCommandMenuHandle, {
   const labels = t.mcpConnections.capabilityLabels
   const mcpCopy = t.mcpComposer
   const [index, setIndex] = useState(0)
+  const [showAllTools, setShowAllTools] = useState(false)
+  const [submenuId, setSubmenuId] = useState<string | null>(null)
   const [page, setPage] = useState(1)
   const [retry, setRetry] = useState(0)
   const key = `${command.query}:${page}:${retry}`
@@ -58,48 +72,123 @@ export const ComposerCommandMenu = forwardRef<ComposerCommandMenuHandle, {
   }, [command.kind, command.query, page, key])
   const needle = command.query.toLowerCase()
   const showGoal = 'goal 目标 计划'.includes(needle)
-  const commands: { title: string; tool?: CallableMCPTool }[] = []
+  const commands: CommandEntry[] = []
   if (command.kind === '/') {
-    if (showGoal) commands.push({ title: zh ? '目标' : 'Goal' })
+    if (showGoal) commands.push({ id: 'goal', title: zh ? '目标' : 'Goal', description: mcpCopy.goalDescription, group: 'mode' })
     for (const tool of tools || []) {
       const title = mcpToolTitle(tool, labels) || tool.name
-      if (!needle || needle === 'mcp' || `${title} ${mcpToolSummary(tool, labels)} ${tool.name} ${tool.displayName} ${tool.sourceName || ''}`.toLowerCase().includes(needle)) {
-        commands.push({ title, tool })
+      const description = mcpToolSummary(tool, labels)
+      if (!needle || needle === 'mcp' || `${title} ${description} ${tool.name} ${tool.displayName} ${tool.sourceName || ''}`.toLowerCase().includes(needle)) {
+        commands.push({ id: `tool:${tool.name}`, title, description, group: composerToolGroup(tool), tool })
       }
     }
   }
+  const submenuLabels: Record<string, string> = {
+    attack_surface_create_jsscan_task: mcpCopy.jsscanSubmenu.newTask,
+    attack_surface_get_jsscan_overview: mcpCopy.jsscanSubmenu.overview,
+    attack_surface_search_jsscan_operations: mcpCopy.jsscanSubmenu.operations,
+    attack_surface_search_jsscan_resources: mcpCopy.jsscanSubmenu.resources,
+    attack_surface_search_jsscan_vulnerabilities: mcpCopy.jsscanSubmenu.vulnerabilities,
+    attack_surface_get_jsscan_evidence: mcpCopy.jsscanSubmenu.evidence,
+    attack_surface_export_jsscan_openapi: mcpCopy.jsscanSubmenu.openapi,
+  }
+  const submenuSpecs = COMPOSER_COMMAND_SUBMENUS.filter(spec => (tools ?? []).some(tool => tool.name === spec.anchorToolName))
+  const submenuToolNames = new Set(submenuSpecs.flatMap(spec => spec.childToolNames))
+  const activeSubmenu = command.kind === '/' && !needle && submenuId
+    ? submenuSpecs.find(spec => spec.id === submenuId)
+    : undefined
+  const rootCommands = commands.filter(entry => !entry.tool || !submenuToolNames.has(entry.tool.name))
+  const submenuParents: CommandEntry[] = submenuSpecs.flatMap(spec => {
+    const anchor = commands.find(entry => entry.tool?.name === spec.anchorToolName)
+    if (!anchor) return []
+    return [{
+      id: `submenu:${spec.id}`,
+      title: anchor.title,
+      description: mcpCopy.jsscanSubmenu.description,
+      group: anchor.group,
+      submenuId: spec.id,
+      submenuAnchor: spec.anchorToolName,
+    }]
+  })
+  let listedCommands = commands
+  if (command.kind === '/') {
+    if (activeSubmenu) {
+      listedCommands = activeSubmenu.childToolNames.flatMap(name => {
+        const entry = commands.find(item => item.tool?.name === name)
+        return entry ? [{ ...entry, title: submenuLabels[name] ?? entry.title }] : []
+      })
+    } else if (!needle && !showAllTools) {
+      listedCommands = [
+        ...commands.filter(item => !item.tool),
+        ...COMPOSER_CURATED_TOOL_NAMES.flatMap(name => {
+          const parent = submenuParents.find(entry => entry.submenuAnchor === name)
+          if (parent) return [parent]
+          return commands.filter(item => item.tool?.name === name)
+        }),
+      ]
+    } else if (!needle) {
+      listedCommands = [...rootCommands, ...submenuParents]
+    }
+  }
+  const orderedCommands = [...listedCommands].sort(
+    (a, b) => COMPOSER_COMMAND_GROUP_ORDER.indexOf(a.group) - COMPOSER_COMMAND_GROUP_ORDER.indexOf(b.group),
+  )
+  const toolsInMenu = orderedCommands.filter(item => item.tool).length
+  const showBrowseAll = command.kind === '/' && !needle && !showAllTools && !activeSubmenu && (tools?.length ?? 0) > toolsInMenu
+  const activeSubmenuParent = activeSubmenu ? submenuParents.find(entry => entry.submenuId === activeSubmenu.id) : undefined
+  const commandGroups: { group: ComposerCommandGroup; items: { entry: CommandEntry; index: number }[] }[] = []
+  orderedCommands.forEach((entry, itemIndex) => {
+    const last = commandGroups[commandGroups.length - 1]
+    if (last?.group === entry.group) last.items.push({ entry, index: itemIndex })
+    else commandGroups.push({ group: entry.group, items: [{ entry, index: itemIndex }] })
+  })
+  const groupLabels: Record<ComposerCommandGroup, string> = {
+    mode: mcpCopy.groupMode,
+    scan: mcpCopy.groupScan,
+    evidence: mcpCopy.groupEvidence,
+    execution: mcpCopy.groupExecution,
+    extension: mcpCopy.groupExtension,
+    other: mcpCopy.groupOther,
+  }
   const tasks = !loading && !result?.error ? result?.tasks || [] : []
-  const count = command.kind === '/' ? commands.length : tasks.length
+  const count = command.kind === '/' ? orderedCommands.length + (showBrowseAll ? 1 : 0) : tasks.length
   const active = Math.min(index, Math.max(0, count - 1))
   const choose = (i: number) => {
     if (command.kind === '@') { if (tasks[i]) onTask(tasks[i]); return }
-    const entry = commands[i]
+    if (showBrowseAll && i === orderedCommands.length) {
+      setShowAllTools(true)
+      setIndex(0)
+      return
+    }
+    const entry = orderedCommands[i]
+    if (entry?.submenuId) {
+      setSubmenuId(entry.submenuId)
+      setIndex(0)
+      return
+    }
     if (entry?.tool) onTool(entry.tool)
     else if (entry) onMode('start')
   }
   useEffect(() => {
     const container = list.current
-    const selected = container?.querySelector<HTMLElement>('[aria-selected="true"]')
+    // `active` is the source of truth; querying aria-selected here can still
+    // point at the previous row while cmdk applies the controlled value.
+    const selected = container?.querySelector<HTMLElement>(`[data-command-index="${active}"]`)
     if (!container || !selected) return
-    const sticky = container.querySelector<HTMLElement>('[data-composer-command-sticky]')
-    if (sticky === selected) {
-      container.scrollTop = 0
-      return
-    }
-    // Scroll only the list: scrollIntoView also moves the conversation and
-    // ignores the sticky goal row, leaving the selection hidden behind it.
+    // Scroll only the list: scrollIntoView would also move the conversation.
     const listRect = container.getBoundingClientRect()
     const selectedRect = selected.getBoundingClientRect()
-    const stickyHeight = sticky?.getBoundingClientRect().height ?? 0
-    if (selectedRect.top < listRect.top + stickyHeight) {
-      container.scrollTop -= listRect.top + stickyHeight - selectedRect.top
-    } else if (selectedRect.bottom > listRect.bottom) {
-      container.scrollTop += selectedRect.bottom - listRect.bottom
-    }
+    if (selectedRect.top < listRect.top) container.scrollTop -= listRect.top - selectedRect.top
+    else if (selectedRect.bottom > listRect.bottom) container.scrollTop += selectedRect.bottom - listRect.bottom
   }, [active, count])
-  useEffect(() => { if (list.current) list.current.scrollTop = 0 }, [page])
+  useEffect(() => { if (list.current) list.current.scrollTop = 0 }, [page, submenuId])
   useImperativeHandle(ref, () => ({ handleKey(event) {
-    if (event.key === 'Escape') { event.preventDefault(); onDismiss(); return true }
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      if (activeSubmenu) { setSubmenuId(null); setIndex(0) }
+      else onDismiss()
+      return true
+    }
     if (['ArrowUp', 'ArrowDown', 'Enter', 'Tab'].includes(event.key)) {
       event.preventDefault()
       if (event.key === 'Enter' || event.key === 'Tab') { if (count) choose(active) }
@@ -110,27 +199,59 @@ export const ComposerCommandMenu = forwardRef<ComposerCommandMenuHandle, {
   } }))
   const rowProps = (i: number) => ({
     value: String(i),
+    'data-command-index': i,
     onMouseDown: (event: React.MouseEvent) => event.preventDefault(),
     onMouseEnter: () => setIndex(i),
     onSelect: () => choose(i),
   })
   const rowStyle = 'w-full cursor-pointer gap-2.5 rounded-lg px-3 text-left text-sm data-[selected=true]:bg-[color-mix(in_oklab,var(--primary)_15%,var(--popover))] data-[selected=true]:text-foreground'
+  const renderCommandRow = (entry: CommandEntry, itemIndex: number) => {
+    const Icon = entry.submenuId ? FileCode : entry.tool ? Wrench : Goal
+    return <CommandItem key={entry.id} data-tool-name={entry.tool?.name} data-command-submenu={entry.submenuId} {...rowProps(itemIndex)}
+      className={cn(rowStyle, 'h-9 py-0')}>
+      <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
+      <span className="max-w-[45%] shrink-0 truncate font-medium" title={entry.tool && entry.tool.name !== entry.title ? entry.tool.name : entry.title}>{entry.title}</span>
+      <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={entry.description}>{entry.description}</span>
+      {entry.submenuId ? <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /> : null}
+    </CommandItem>
+  }
   return <div data-slot="composer-command-menu" className="overflow-hidden rounded-2xl border border-border bg-popover p-1.5 text-popover-foreground shadow-xl">
-    <div className="flex items-center justify-between px-3 py-1.5 text-xs text-muted-foreground">
-      <span>{command.kind === '@' ? (zh ? '引用任务' : 'Reference task') : (zh ? '命令与工具' : 'Commands and tools')}</span>
-      <span className="hidden sm:inline">{zh ? '↑ ↓ 选择　Enter 确认　Esc 关闭' : '↑ ↓ Navigate · Enter Select · Esc Close'}</span>
+    <div className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs text-muted-foreground">
+      {activeSubmenu ? (
+        <span className="flex min-w-0 items-center gap-1">
+          <button
+            type="button"
+            aria-label={zh ? '返回上一级' : 'Back'}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => { setSubmenuId(null); setIndex(0) }}
+            className="inline-flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ChevronLeft aria-hidden="true" className="size-3.5" />
+          </button>
+          <span className="truncate text-foreground">{activeSubmenuParent?.title}</span>
+        </span>
+      ) : (
+        <span>{command.kind === '@' ? (zh ? '引用任务' : 'Reference task') : (zh ? '命令与工具' : 'Commands and tools')}</span>
+      )}
+      <span className="hidden shrink-0 sm:inline">{activeSubmenu ? (zh ? '↑ ↓ 选择　Enter 确认　Esc 返回' : '↑ ↓ Navigate · Enter Select · Esc Back') : (zh ? '↑ ↓ 选择　Enter 确认　Esc 关闭' : '↑ ↓ Navigate · Enter Select · Esc Close')}</span>
     </div>
     <Command shouldFilter={false} value={String(active)} onValueChange={(value) => { if (value !== '') setIndex(Number(value)) }} label={zh ? '输入命令' : 'Input commands'}>
-    <CommandList id="ai-composer-command-list" ref={list} className="max-h-[min(20rem,38dvh)] overflow-y-auto overscroll-contain">
+    <CommandList id="ai-composer-command-list" ref={list} className="max-h-[min(26rem,46dvh)] overflow-y-auto overscroll-contain">
       {command.kind === '/' ? <>
-        {commands.map(({ title, tool }, i) => {
-          const Icon = tool ? Wrench : Goal
-          return <CommandItem key={tool ? `tool:${tool.name}` : 'goal'} data-tool-name={tool?.name} data-composer-command-sticky={!tool ? '' : undefined} {...rowProps(i)}
-            className={cn(rowStyle, 'h-9 py-0', !tool && 'sticky top-0 z-10 bg-popover')}>
-            <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
-            <span className="truncate font-medium" title={tool && tool.name !== title ? tool.name : title}>{title}</span>
-          </CommandItem>
-        })}
+        {activeSubmenu
+          ? orderedCommands.map((entry, itemIndex) => renderCommandRow(entry, itemIndex))
+          : commandGroups.map(({ group, items }) => (
+            <Fragment key={group}>
+              <div role="presentation" data-slot="composer-command-group" className="px-3 pb-1 pt-2 text-xs font-medium text-muted-foreground">{groupLabels[group]}</div>
+              {items.map(({ entry, index: itemIndex }) => renderCommandRow(entry, itemIndex))}
+            </Fragment>
+          ))}
+        {showBrowseAll && <CommandItem data-slot="composer-command-browse-all" {...rowProps(orderedCommands.length)} className={cn(rowStyle, 'h-9 py-0')}>
+          <Layers aria-hidden="true" className="size-4 text-muted-foreground" />
+          <span className="shrink-0 font-medium">{mcpCopy.browseAllTools}</span>
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{formatWorkbenchText(mcpCopy.browseAllToolsHint, { count: tools?.length ?? 0 })}</span>
+          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+        </CommandItem>}
         {toolError ? <div role="alert" className="px-3 py-3 text-sm">{mcpCopy.loadFailed}<p className="mt-1 text-xs text-muted-foreground">{toolError}</p><Button type="button" variant="ghost" size="sm" className="mt-2" onMouseDown={(event) => event.preventDefault()} onClick={onReloadTools}>{t.aiWorkbench.retry}</Button></div>
           : !tools ? <p role="status" className="px-3 py-3 text-sm text-muted-foreground">{mcpCopy.loading}</p>
           : !count ? <p className="px-3 py-3 text-sm text-muted-foreground">{tools.length ? mcpCopy.noMatches : mcpCopy.empty}</p> : null}

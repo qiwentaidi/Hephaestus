@@ -19,19 +19,49 @@ test('task previews render readable targets and keep the count separate from tru
   assert.equal(referenceTargets('[::1]', 'zh').preview, '[::1]')
 })
 
-test('goal and tools share a compact list without source groups or a description panel', () => {
+test('slash commands are grouped and show a one-line description', () => {
   const menu = read('components/ComposerCommandMenu.tsx')
-  assert.match(menu, /if \(showGoal\) commands.push[\s\S]+for \(const tool/)
-  assert.match(menu, /!tool && 'sticky top-0/)
-  assert.doesNotMatch(menu.slice(menu.indexOf('data-slot="composer-command-menu"')), /composer-mcp-label|mcpToolSummary|sourceName|item\.description/)
+  assert.match(menu, /composer-command-group/)
+  assert.match(menu, /commandGroups\.map/)
+  assert.match(menu, /entry\.description/)
+  assert.match(menu, /COMPOSER_CURATED_TOOL_NAMES/)
+  assert.match(menu, /data-slot="composer-command-browse-all"/)
 })
 
-test('keyboard navigation scrolls only the list and keeps the selection below the sticky goal row', () => {
+test('JS / API tools open a submenu in place with a trailing chevron and no count', () => {
+  const menu = read('components/ComposerCommandMenu.tsx')
+  assert.match(menu, /COMPOSER_COMMAND_SUBMENUS/)
+  assert.match(menu, /data-command-submenu=\{entry\.submenuId\}/)
+  assert.match(menu, /setSubmenuId\(entry\.submenuId\)/)
+  assert.match(menu, /activeSubmenu\s*\?\s*orderedCommands\.map/)
+  assert.match(menu, /\{entry\.submenuId \? <ChevronRight/)
+  assert.doesNotMatch(menu, /7 项|7 items/)
+})
+
+test('keyboard navigation scrolls only the command list', () => {
   const menu = read('components/ComposerCommandMenu.tsx')
   assert.doesNotMatch(menu, /\.scrollIntoView\(/)
-  assert.match(menu, /data-composer-command-sticky/)
-  assert.match(menu, /stickyHeight = sticky\?\.getBoundingClientRect\(\)\.height/)
+  assert.match(menu, /data-command-index/)
   assert.match(menu, /container\.scrollTop [-+]= /)
+})
+
+test('tool catalog is assigned to user-facing command groups', () => {
+  const source = read('composer-command-groups.ts')
+  const helper = {}
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  })
+  new Function('exports', outputText)(helper)
+  assert.equal(helper.composerToolGroup({ name: 'attack_surface_create_webscan_task', source: 'platform' }), 'scan')
+  assert.equal(helper.composerToolGroup({ name: 'attack_surface_list_scan_results', source: 'platform' }), 'evidence')
+  assert.equal(helper.composerToolGroup({ name: 'Bash', source: 'system' }), 'execution')
+  assert.equal(helper.composerToolGroup({ name: 'my-tool', source: 'external' }), 'extension')
+  assert.equal(helper.composerToolGroup({ name: 'future-tool', source: 'platform' }), 'other')
+  assert(helper.COMPOSER_CURATED_TOOL_NAMES.includes('attack_surface_create_webscan_task'))
+  const jsscan = helper.COMPOSER_COMMAND_SUBMENUS.find(submenu => submenu.id === 'jsscan')
+  assert.equal(jsscan.anchorToolName, 'attack_surface_create_jsscan_task')
+  assert.equal(jsscan.childToolNames.length, 7)
+  assert(jsscan.childToolNames.includes('attack_surface_search_jsscan_operations'))
 })
 
 test('desktop project strip uses a 40px single-line bar with 4px vertical padding', () => {
