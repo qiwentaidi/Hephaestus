@@ -196,6 +196,15 @@ export const zh = {
       evidence: "证据读取",
       openapi: "OpenAPI 文档",
     },
+    apiDocSubmenu: {
+      description: "从接口文档创建测试任务，查看进度与结果",
+      create: "新建测试任务",
+      listTasks: "任务列表",
+      getTask: "任务状态",
+      listResults: "测试结果",
+      getResult: "结果详情",
+      retest: "重新测试",
+    },
   },
   aiWorkbench: {
     loadEarlier: '加载更早',
@@ -755,6 +764,30 @@ export const zh = {
       "waybackurls": {
         "title": "历史 URL 收集",
         "summary": "从公开历史记录中发现目标 URL。"
+      },
+      "api_doc_test_create_task": {
+        "title": "接口文档测试",
+        "summary": "解析 OpenAPI/Swagger/WSDL/GraphQL 等文档并逐接口发起测试。"
+      },
+      "api_doc_test_get_task": {
+        "title": "接口文档测试状态",
+        "summary": "查询接口文档测试任务的状态、进度和接口统计。"
+      },
+      "api_doc_test_list_tasks": {
+        "title": "接口文档测试任务列表",
+        "summary": "分页列出接口文档测试任务，可按名称、URL 和状态筛选。"
+      },
+      "api_doc_test_list_results": {
+        "title": "接口文档测试结果",
+        "summary": "分页读取接口测试结果摘要，查看状态码、耗时和标签。"
+      },
+      "api_doc_test_get_result": {
+        "title": "接口文档测试结果详情",
+        "summary": "读取单条接口测试结果及分段的请求/响应证据。"
+      },
+      "api_doc_test_retest_task": {
+        "title": "接口文档测试复测",
+        "summary": "按已保存的文档和配置重新执行接口文档测试任务。"
       }
     },
     "invalidEnv": "请按每行 KEY=VALUE 填写环境变量或请求头",

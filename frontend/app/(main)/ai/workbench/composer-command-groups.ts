@@ -13,6 +13,7 @@ export const COMPOSER_CURATED_TOOL_NAMES = [
   'attack_surface_create_portscan_task',
   'subdomain_create_task',
   'attack_surface_create_jsscan_task',
+  'api_doc_test_create_task',
   'retest_vulnerability',
   'generate_target_test_report',
   'attack_surface_list_scan_results',
@@ -40,6 +41,18 @@ export const COMPOSER_COMMAND_SUBMENUS: ComposerCommandSubmenu[] = [
       'attack_surface_export_jsscan_openapi',
     ],
   },
+  {
+    id: 'api-doc-test',
+    anchorToolName: 'api_doc_test_create_task',
+    childToolNames: [
+      'api_doc_test_create_task',
+      'api_doc_test_list_tasks',
+      'api_doc_test_get_task',
+      'api_doc_test_list_results',
+      'api_doc_test_get_result',
+      'api_doc_test_retest_task',
+    ],
+  },
 ]
 
 const TOOL_GROUPS: Record<string, ComposerCommandGroup> = {
@@ -61,6 +74,8 @@ const TOOL_GROUPS: Record<string, ComposerCommandGroup> = {
   'http-framework-test': 'scan',
   miniprogram_list_programs: 'scan',
   miniprogram_decompile: 'scan',
+  api_doc_test_create_task: 'scan',
+  api_doc_test_retest_task: 'scan',
 
   // 结果与验证
   attack_surface_get_scan_task: 'evidence',
@@ -92,6 +107,10 @@ const TOOL_GROUPS: Record<string, ComposerCommandGroup> = {
   update_exploration_goal: 'evidence',
   update_todo_plan: 'evidence',
   upsert_project_fact: 'evidence',
+  api_doc_test_get_task: 'evidence',
+  api_doc_test_list_tasks: 'evidence',
+  api_doc_test_list_results: 'evidence',
+  api_doc_test_get_result: 'evidence',
 
   // 执行环境
   Bash: 'execution',

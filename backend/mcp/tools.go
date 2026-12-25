@@ -199,6 +199,12 @@ func loadMCPToolDefinitions() ([]mcpToolDefinition, error) {
 			}
 			return mcpCallCompanyGetResults(args)
 		},
+		"api_doc_test_create_task":  mcpAPIDocTestCreateTask,
+		"api_doc_test_get_task":     mcpAPIDocTestGetTask,
+		"api_doc_test_list_tasks":   mcpAPIDocTestListTasks,
+		"api_doc_test_list_results": mcpAPIDocTestListResults,
+		"api_doc_test_get_result":   mcpAPIDocTestGetResult,
+		"api_doc_test_retest_task":  mcpAPIDocTestRetestTask,
 	}
 
 	definitions := make([]mcpToolDefinition, 0, len(tools))

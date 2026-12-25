@@ -91,6 +91,16 @@ export const ComposerCommandMenu = forwardRef<ComposerCommandMenuHandle, {
     attack_surface_search_jsscan_vulnerabilities: mcpCopy.jsscanSubmenu.vulnerabilities,
     attack_surface_get_jsscan_evidence: mcpCopy.jsscanSubmenu.evidence,
     attack_surface_export_jsscan_openapi: mcpCopy.jsscanSubmenu.openapi,
+    api_doc_test_create_task: mcpCopy.apiDocSubmenu.create,
+    api_doc_test_list_tasks: mcpCopy.apiDocSubmenu.listTasks,
+    api_doc_test_get_task: mcpCopy.apiDocSubmenu.getTask,
+    api_doc_test_list_results: mcpCopy.apiDocSubmenu.listResults,
+    api_doc_test_get_result: mcpCopy.apiDocSubmenu.getResult,
+    api_doc_test_retest_task: mcpCopy.apiDocSubmenu.retest,
+  }
+  const submenuDescriptions: Record<string, string> = {
+    jsscan: mcpCopy.jsscanSubmenu.description,
+    'api-doc-test': mcpCopy.apiDocSubmenu.description,
   }
   const submenuSpecs = COMPOSER_COMMAND_SUBMENUS.filter(spec => (tools ?? []).some(tool => tool.name === spec.anchorToolName))
   const submenuToolNames = new Set(submenuSpecs.flatMap(spec => spec.childToolNames))
@@ -104,7 +114,7 @@ export const ComposerCommandMenu = forwardRef<ComposerCommandMenuHandle, {
     return [{
       id: `submenu:${spec.id}`,
       title: anchor.title,
-      description: mcpCopy.jsscanSubmenu.description,
+      description: submenuDescriptions[spec.id] ?? anchor.description,
       group: anchor.group,
       submenuId: spec.id,
       submenuAnchor: spec.anchorToolName,
@@ -130,9 +140,11 @@ export const ComposerCommandMenu = forwardRef<ComposerCommandMenuHandle, {
       listedCommands = [...rootCommands, ...submenuParents]
     }
   }
-  const orderedCommands = [...listedCommands].sort(
-    (a, b) => COMPOSER_COMMAND_GROUP_ORDER.indexOf(a.group) - COMPOSER_COMMAND_GROUP_ORDER.indexOf(b.group),
-  )
+  const orderedCommands = activeSubmenu
+    ? listedCommands
+    : [...listedCommands].sort(
+      (a, b) => COMPOSER_COMMAND_GROUP_ORDER.indexOf(a.group) - COMPOSER_COMMAND_GROUP_ORDER.indexOf(b.group),
+    )
   const toolsInMenu = orderedCommands.filter(item => item.tool).length
   const showBrowseAll = command.kind === '/' && !needle && !showAllTools && !activeSubmenu && (tools?.length ?? 0) > toolsInMenu
   const activeSubmenuParent = activeSubmenu ? submenuParents.find(entry => entry.submenuId === activeSubmenu.id) : undefined

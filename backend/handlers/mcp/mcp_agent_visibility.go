@@ -298,6 +298,9 @@ func isExecutionTool(name string) bool {
 	if strings.HasPrefix(name, "attack_surface_create_") {
 		return true
 	}
+	if name == "api_doc_test_create_task" || name == "api_doc_test_retest_task" {
+		return true
+	}
 	return strings.HasPrefix(name, "jwt_")
 }
 

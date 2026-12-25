@@ -188,6 +188,12 @@ var engineNativeTools = map[string]bool{
 	"attack_surface_search_jsscan_vulnerabilities": true,
 	"attack_surface_get_jsscan_evidence":           true,
 	"attack_surface_export_jsscan_openapi":         true,
+	"api_doc_test_create_task":                     true,
+	"api_doc_test_get_task":                        true,
+	"api_doc_test_list_tasks":                      true,
+	"api_doc_test_list_results":                    true,
+	"api_doc_test_get_result":                      true,
+	"api_doc_test_retest_task":                     true,
 	"nuclei_list_templates":                        true,
 	"nuclei_read_template":                         true,
 	"nuclei":                                       true,
@@ -305,7 +311,8 @@ func nativeReadOnly(name string) bool {
 		"attack_surface_search_jsscan_operations", "attack_surface_search_jsscan_resources",
 		"attack_surface_search_jsscan_vulnerabilities", "attack_surface_get_jsscan_evidence",
 		"attack_surface_export_jsscan_openapi", "nuclei_list_templates", "nuclei_read_template",
-		"dns_lookup":
+		"api_doc_test_get_task", "api_doc_test_list_tasks", "api_doc_test_list_results",
+		"api_doc_test_get_result", "dns_lookup":
 		return true
 	}
 	return false

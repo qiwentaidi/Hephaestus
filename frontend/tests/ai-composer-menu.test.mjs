@@ -62,6 +62,10 @@ test('tool catalog is assigned to user-facing command groups', () => {
   assert.equal(jsscan.anchorToolName, 'attack_surface_create_jsscan_task')
   assert.equal(jsscan.childToolNames.length, 7)
   assert(jsscan.childToolNames.includes('attack_surface_search_jsscan_operations'))
+  const apiDoc = helper.COMPOSER_COMMAND_SUBMENUS.find(submenu => submenu.id === 'api-doc-test')
+  assert.equal(apiDoc.anchorToolName, 'api_doc_test_create_task')
+  assert.equal(apiDoc.childToolNames.length, 6)
+  assert(helper.COMPOSER_CURATED_TOOL_NAMES.includes('api_doc_test_create_task'))
 })
 
 test('desktop project strip uses a 40px single-line bar with 4px vertical padding', () => {

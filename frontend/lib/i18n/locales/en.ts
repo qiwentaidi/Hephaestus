@@ -198,6 +198,15 @@ export const en: Locale = {
       evidence: "Evidence",
       openapi: "OpenAPI document",
     },
+    apiDocSubmenu: {
+      description: "Test documented endpoints, then inspect progress and results",
+      create: "New test task",
+      listTasks: "Task list",
+      getTask: "Task status",
+      listResults: "Test results",
+      getResult: "Result detail",
+      retest: "Rerun task",
+    },
   },
   aiWorkbench: {
     loadEarlier: 'Load earlier',
@@ -757,6 +766,30 @@ export const en: Locale = {
       "waybackurls": {
         "title": "Historical URLs",
         "summary": "Discover target URLs in public historical records."
+      },
+      "api_doc_test_create_task": {
+        "title": "API documentation test",
+        "summary": "Parse OpenAPI/Swagger/WSDL/GraphQL documents and test each documented endpoint."
+      },
+      "api_doc_test_get_task": {
+        "title": "API doc test status",
+        "summary": "Read an API documentation test task's status, progress and endpoint counts."
+      },
+      "api_doc_test_list_tasks": {
+        "title": "API doc test tasks",
+        "summary": "List API documentation test tasks with name, URL and status filters."
+      },
+      "api_doc_test_list_results": {
+        "title": "API doc test results",
+        "summary": "Page through API test results with status codes, timings and tags."
+      },
+      "api_doc_test_get_result": {
+        "title": "API doc result detail",
+        "summary": "Read one API test result and segmented request/response evidence."
+      },
+      "api_doc_test_retest_task": {
+        "title": "API doc test rerun",
+        "summary": "Rerun an API documentation test task with its saved document and settings."
       }
     },
     "invalidEnv": "Enter environment variables or headers as KEY=VALUE, one per line",

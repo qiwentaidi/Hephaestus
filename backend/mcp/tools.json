@@ -1297,5 +1297,340 @@
       },
       "required": ["app_id", "version"]
     }
+  },
+  {
+    "moduleKey": "api_doc_test",
+    "moduleName": "API Documentation Test",
+    "moduleNameI18n": {
+      "en": "API Documentation Test",
+      "zh": "接口文档测试"
+    },
+    "name": "api_doc_test_create_task",
+    "title": "Create API Documentation Test Task",
+    "titleI18n": {
+      "en": "Create API Documentation Test Task",
+      "zh": "创建接口文档测试任务"
+    },
+    "version": "1.0.0",
+    "description": "Create an API documentation test task from an authorized OpenAPI/Swagger/WSDL/GraphQL/text document and run it in the background. The task parses the document and sends real HTTP requests to each documented endpoint. Returns a taskId; use api_doc_test_get_task for progress and api_doc_test_list_results for results.",
+    "descriptionI18n": {
+      "en": "Create an API documentation test task from an authorized OpenAPI/Swagger/WSDL/GraphQL/text document and run it in the background. The task parses the document and sends real HTTP requests to each documented endpoint. Returns a taskId; use api_doc_test_get_task for progress and api_doc_test_list_results for results.",
+      "zh": "从已授权的 OpenAPI/Swagger/WSDL/GraphQL/普通文本文档创建接口文档测试任务并在后台执行。任务会解析文档并逐接口发送真实 HTTP 请求。返回 taskId；用 api_doc_test_get_task 查询进度，用 api_doc_test_list_results 读取结果。"
+    },
+    "permission": "write",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "sourceUrl": {
+          "type": "string",
+          "description": "Authorized API documentation URL."
+        },
+        "baseUrl": {
+          "type": "string",
+          "description": "Optional API base URL. Inferred from the document when omitted."
+        },
+        "documentType": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "openapi",
+            "swagger",
+            "wsdl",
+            "graphql",
+            "text"
+          ],
+          "default": "auto",
+          "description": "Document type; auto detects the type."
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Optional request headers for test requests, such as Authorization or Cookie."
+        },
+        "timeoutSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30,
+          "default": 10,
+          "description": "Per-endpoint request timeout in seconds; maximum 30."
+        }
+      },
+      "required": [
+        "sourceUrl"
+      ]
+    }
+  },
+  {
+    "moduleKey": "api_doc_test",
+    "moduleName": "API Documentation Test",
+    "moduleNameI18n": {
+      "en": "API Documentation Test",
+      "zh": "接口文档测试"
+    },
+    "name": "api_doc_test_get_task",
+    "title": "Get API Documentation Test Task",
+    "titleI18n": {
+      "en": "Get API Documentation Test Task",
+      "zh": "获取接口文档测试任务"
+    },
+    "version": "1.0.0",
+    "description": "Get an API documentation test task's status, progress, endpoint counts and error. Read-only. Wait and poll this tool until the task completes; then read results with api_doc_test_list_results.",
+    "descriptionI18n": {
+      "en": "Get an API documentation test task's status, progress, endpoint counts and error. Read-only. Wait and poll this tool until the task completes; then read results with api_doc_test_list_results.",
+      "zh": "查询接口文档测试任务的状态、进度、接口统计和错误信息；只读。任务未完成时等待后再次查询，完成后用 api_doc_test_list_results 读取结果。"
+    },
+    "permission": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "type": "string",
+          "description": "API documentation test task ID."
+        }
+      },
+      "required": [
+        "taskId"
+      ]
+    }
+  },
+  {
+    "moduleKey": "api_doc_test",
+    "moduleName": "API Documentation Test",
+    "moduleNameI18n": {
+      "en": "API Documentation Test",
+      "zh": "接口文档测试"
+    },
+    "name": "api_doc_test_list_tasks",
+    "title": "List API Documentation Test Tasks",
+    "titleI18n": {
+      "en": "List API Documentation Test Tasks",
+      "zh": "获取接口文档测试任务列表"
+    },
+    "version": "1.0.0",
+    "description": "List API documentation test tasks with pagination and optional task name/URL search and status filter. Read-only.",
+    "descriptionI18n": {
+      "en": "List API documentation test tasks with pagination and optional task name/URL search and status filter. Read-only.",
+      "zh": "分页列出接口文档测试任务，可按任务名称、文档 URL 关键词和状态筛选；只读。"
+    },
+    "permission": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "search": {
+          "type": "string",
+          "description": "Optional task name or document URL keyword."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "running",
+            "completed",
+            "failed",
+            "cancelled"
+          ],
+          "description": "Optional task status filter."
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        },
+        "pageSize": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "default": 20
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "moduleKey": "api_doc_test",
+    "moduleName": "API Documentation Test",
+    "moduleNameI18n": {
+      "en": "API Documentation Test",
+      "zh": "接口文档测试"
+    },
+    "name": "api_doc_test_list_results",
+    "title": "List API Documentation Test Results",
+    "titleI18n": {
+      "en": "List API Documentation Test Results",
+      "zh": "获取接口文档测试结果"
+    },
+    "version": "1.0.0",
+    "description": "List API documentation test results for a task with pagination. Returns URL, method, status code, response length, duration, tags and error summaries without full request/response bodies. Use api_doc_test_get_result to read one result's evidence.",
+    "descriptionI18n": {
+      "en": "List API documentation test results for a task with pagination. Returns URL, method, status code, response length, duration, tags and error summaries without full request/response bodies. Use api_doc_test_get_result to read one result's evidence.",
+      "zh": "按 taskId 分页读取接口文档测试结果摘要（URL、方法、状态码、响应长度、耗时、标签和错误），不包含完整请求/响应正文；使用 api_doc_test_get_result 读取单条证据。"
+    },
+    "permission": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "type": "string",
+          "description": "API documentation test task ID."
+        },
+        "search": {
+          "type": "string",
+          "description": "Optional endpoint URL or summary keyword."
+        },
+        "method": {
+          "type": "string",
+          "description": "Optional HTTP method filter."
+        },
+        "statusCode": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Optional HTTP response status code filter."
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        },
+        "pageSize": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "default": 20
+        }
+      },
+      "required": [
+        "taskId"
+      ]
+    }
+  },
+  {
+    "moduleKey": "api_doc_test",
+    "moduleName": "API Documentation Test",
+    "moduleNameI18n": {
+      "en": "API Documentation Test",
+      "zh": "接口文档测试"
+    },
+    "name": "api_doc_test_get_result",
+    "title": "Get API Documentation Test Result",
+    "titleI18n": {
+      "en": "Get API Documentation Test Result",
+      "zh": "读取接口文档测试结果"
+    },
+    "version": "1.0.0",
+    "description": "Read one API documentation test result with request/response headers and a bounded body slice. The body is sliced by Unicode characters using offset/length; continue with bodyNextOffset. field defaults to response.",
+    "descriptionI18n": {
+      "en": "Read one API documentation test result with request/response headers and a bounded body slice. The body is sliced by Unicode characters using offset/length; continue with bodyNextOffset. field defaults to response.",
+      "zh": "读取单条接口文档测试结果的请求/响应头和正文片段。正文按 Unicode 字符使用 offset/length 分段，使用返回的 bodyNextOffset 继续。field 省略时读取 response。"
+    },
+    "permission": "read",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "type": "string",
+          "description": "API documentation test task ID."
+        },
+        "resultId": {
+          "type": "string",
+          "description": "Result ID returned by api_doc_test_list_results."
+        },
+        "field": {
+          "type": "string",
+          "enum": [
+            "request",
+            "response"
+          ],
+          "default": "response",
+          "description": "Body to read; defaults to response."
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Character offset into the body; continue with the returned bodyNextOffset."
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16000,
+          "default": 8000,
+          "description": "Maximum characters to read, default 8000, maximum 16000."
+        }
+      },
+      "required": [
+        "taskId",
+        "resultId"
+      ]
+    }
+  },
+  {
+    "moduleKey": "api_doc_test",
+    "moduleName": "API Documentation Test",
+    "moduleNameI18n": {
+      "en": "API Documentation Test",
+      "zh": "接口文档测试"
+    },
+    "name": "api_doc_test_retest_task",
+    "title": "Retest API Documentation Test Task",
+    "titleI18n": {
+      "en": "Retest API Documentation Test Task",
+      "zh": "重新测试接口文档测试任务"
+    },
+    "version": "1.0.0",
+    "description": "Rerun an existing API documentation test task with its saved document URL, base URL, document type and headers. Running tasks are rejected.",
+    "descriptionI18n": {
+      "en": "Rerun an existing API documentation test task with its saved document URL, base URL, document type and headers. Running tasks are rejected.",
+      "zh": "重新执行接口文档测试任务，沿用其已保存的文档 URL、baseUrl、文档类型和请求头；正在运行的任务会被拒绝。"
+    },
+    "permission": "write",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "type": "string",
+          "description": "API documentation test task ID."
+        }
+      },
+      "required": [
+        "taskId"
+      ]
+    }
   }
 ]
