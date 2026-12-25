@@ -26,6 +26,14 @@ test('goal and tools share a compact list without source groups or a description
   assert.doesNotMatch(menu.slice(menu.indexOf('data-slot="composer-command-menu"')), /composer-mcp-label|mcpToolSummary|sourceName|item\.description/)
 })
 
+test('keyboard navigation scrolls only the list and keeps the selection below the sticky goal row', () => {
+  const menu = read('components/ComposerCommandMenu.tsx')
+  assert.doesNotMatch(menu, /\.scrollIntoView\(/)
+  assert.match(menu, /data-composer-command-sticky/)
+  assert.match(menu, /stickyHeight = sticky\?\.getBoundingClientRect\(\)\.height/)
+  assert.match(menu, /container\.scrollTop [-+]= /)
+})
+
 test('desktop project strip uses a 40px single-line bar with 4px vertical padding', () => {
   const composer = read('page.tsx')
   const stripClass = composer.match(/data-slot="ai-workbench-project-strip"[\s\S]{0,300}?className=\{cn\(\s*'([^']+)'/)?.[1] ?? ''

@@ -78,7 +78,24 @@ export const ComposerCommandMenu = forwardRef<ComposerCommandMenuHandle, {
     else if (entry) onMode('start')
   }
   useEffect(() => {
-    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
+    const container = list.current
+    const selected = container?.querySelector<HTMLElement>('[aria-selected="true"]')
+    if (!container || !selected) return
+    const sticky = container.querySelector<HTMLElement>('[data-composer-command-sticky]')
+    if (sticky === selected) {
+      container.scrollTop = 0
+      return
+    }
+    // Scroll only the list: scrollIntoView also moves the conversation and
+    // ignores the sticky goal row, leaving the selection hidden behind it.
+    const listRect = container.getBoundingClientRect()
+    const selectedRect = selected.getBoundingClientRect()
+    const stickyHeight = sticky?.getBoundingClientRect().height ?? 0
+    if (selectedRect.top < listRect.top + stickyHeight) {
+      container.scrollTop -= listRect.top + stickyHeight - selectedRect.top
+    } else if (selectedRect.bottom > listRect.bottom) {
+      container.scrollTop += selectedRect.bottom - listRect.bottom
+    }
   }, [active, count])
   useEffect(() => { if (list.current) list.current.scrollTop = 0 }, [page])
   useImperativeHandle(ref, () => ({ handleKey(event) {
@@ -104,11 +121,11 @@ export const ComposerCommandMenu = forwardRef<ComposerCommandMenuHandle, {
       <span className="hidden sm:inline">{zh ? '↑ ↓ 选择　Enter 确认　Esc 关闭' : '↑ ↓ Navigate · Enter Select · Esc Close'}</span>
     </div>
     <Command shouldFilter={false} value={String(active)} onValueChange={(value) => { if (value !== '') setIndex(Number(value)) }} label={zh ? '输入命令' : 'Input commands'}>
-    <CommandList id="ai-composer-command-list" ref={list} className={cn('max-h-[min(20rem,38dvh)] overflow-y-auto overscroll-contain', command.kind === '/' && showGoal && 'scroll-pt-9')}>
+    <CommandList id="ai-composer-command-list" ref={list} className="max-h-[min(20rem,38dvh)] overflow-y-auto overscroll-contain">
       {command.kind === '/' ? <>
         {commands.map(({ title, tool }, i) => {
           const Icon = tool ? Wrench : Goal
-          return <CommandItem key={tool ? `tool:${tool.name}` : 'goal'} data-tool-name={tool?.name} {...rowProps(i)}
+          return <CommandItem key={tool ? `tool:${tool.name}` : 'goal'} data-tool-name={tool?.name} data-composer-command-sticky={!tool ? '' : undefined} {...rowProps(i)}
             className={cn(rowStyle, 'h-9 py-0', !tool && 'sticky top-0 z-10 bg-popover')}>
             <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
             <span className="truncate font-medium" title={tool && tool.name !== title ? tool.name : title}>{title}</span>
