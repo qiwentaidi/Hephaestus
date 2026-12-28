@@ -1,5 +1,6 @@
 "use client";
 
+import { useDesktopSidebarMotion } from "./useDesktopSidebarMotion";
 import { useState, useSyncExternalStore, useEffect, useMemo, useRef, useCallback, type WheelEvent } from "react";
 import Image from "next/image";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -309,8 +310,11 @@ export default function MainLayout({
 	const pathname = usePathname();
 	const searchParams = useSearchParams();
 	const router = useRouter();
-	const isSidebarCompact = sidebarCollapsed && !narrowViewport;
 	const inSettings = pathname === "/backend-logs" || pathname === "/settings" || pathname.startsWith("/settings/");
+	const desktopSidebar = desktopMode && !narrowViewport && !inSettings;
+	const { sidebarRef, rowRef, moving, expanding, prepareToggle } = useDesktopSidebarMotion(desktopSidebar);
+	const movingInset = desktopSidebar && moving && sidebarVariant === "inset";
+	const isSidebarCompact = sidebarCollapsed && !narrowViewport && !moving;
 	const lastWorkRoute = useRef("/dashboard");
 	const currentRoute = pathname + (searchParams?.toString() ? `?${searchParams.toString()}` : "");
 
@@ -980,7 +984,7 @@ export default function MainLayout({
 									}}
 								>
 									<item.icon className="w-4 h-4 shrink-0" />
-									{!isSidebarCompact && <span className="ml-2">{item.title}</span>}
+									{!isSidebarCompact && <span data-sidebar-fade className="ml-2">{item.title}</span>}
 								</Button>
 							</PopoverTrigger>
 							<PopoverContent
@@ -1028,12 +1032,13 @@ export default function MainLayout({
 						onClick={() => toggleExpand(item.title)}
 					>
 						<item.icon className="w-4 h-4 flex-shrink-0" />
-						<span className={cn(
+						<span data-sidebar-fade className={cn(
 							"ml-2 transition-opacity duration-300 ease-in-out whitespace-nowrap flex-1 text-left",
 							isSidebarCompact ? "opacity-0 w-0 overflow-hidden" : "opacity-100"
 						)}>{item.title}</span>
 						{!isSidebarCompact && (
 							<ChevronRight
+								data-sidebar-fade
 								className={cn(
 									"w-4 h-4 ml-auto flex-shrink-0 transition-transform duration-300 ease-in-out",
 									(expandedItem === item.title) && "rotate-90"
@@ -1046,6 +1051,8 @@ export default function MainLayout({
 							"grid transition-[grid-template-rows,opacity] duration-300 ease-in-out",
 							expandedItem === item.title ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
 						)}
+						data-sidebar-submenu
+						data-sidebar-fade={expandedItem === item.title || undefined}
 						aria-hidden={expandedItem !== item.title}
 						inert={expandedItem !== item.title}
 					>
@@ -1096,7 +1103,7 @@ export default function MainLayout({
 					onClick={() => navigateTo(item.href, item.title)}
 				>
 					<item.icon className="w-4 h-4 flex-shrink-0" />
-						<span className={cn(
+						<span data-sidebar-fade className={cn(
 							"ml-2 transition-opacity duration-300 ease-in-out whitespace-nowrap",
 							isSidebarCompact ? "opacity-0 w-0 overflow-hidden" : "opacity-100"
 						)}>{item.title}</span>
@@ -1108,9 +1115,12 @@ export default function MainLayout({
 
 	const navigation = (
 			<aside
+				ref={sidebarRef}
 				data-hephaestus-sidebar
 				className={cn(
-					"flex h-full min-h-0 shrink-0 flex-col bg-card transition-all duration-300 ease-in-out overflow-hidden",
+					"flex h-full min-h-0 shrink-0 flex-col bg-card overflow-hidden",
+					!desktopSidebar && "transition-all duration-300 ease-in-out",
+					moving && "relative pointer-events-none",
 					!narrowViewport && sidebarVariant === "sidebar" && "border-r border-border",
 					!narrowViewport && sidebarVariant === "inset" && "rounded-xl border border-border shadow-sm",
 					!narrowViewport && sidebarVariant === "floating" && "rounded-xl border border-border shadow-xl shadow-black/10",
@@ -1118,15 +1128,20 @@ export default function MainLayout({
 				)}
 			>
 				<div
+					data-sidebar-brand
+					data-sidebar-fade
 					className={cn(
-						"relative flex items-center overflow-hidden transition-[height] duration-300 ease-in-out",
+						"flex items-center overflow-hidden",
+						moving ? "absolute inset-x-0 top-0" : "relative",
+						!desktopSidebar && "transition-[height] duration-300 ease-in-out",
 						desktopMode && isSidebarCompact ? "h-0" : "h-[58px]",
 						isSidebarCompact ? "justify-center px-0" : "px-3"
 					)}
 				>
 					<div
 						className={cn(
-							"flex items-center transition-opacity duration-300 ease-in-out min-w-0",
+							"flex items-center min-w-0",
+							!desktopSidebar && "transition-opacity duration-300 ease-in-out",
 							desktopMode ? "gap-2.5" : "gap-2",
 							isSidebarCompact ? "opacity-0 w-0 overflow-hidden" : "opacity-100 w-auto"
 						)}
@@ -1196,7 +1211,7 @@ export default function MainLayout({
 										{user.username.slice(0, 2).toUpperCase()}
 									</AvatarFallback>
 								</Avatar>
-								{!isSidebarCompact && <span className="truncate text-sm font-medium">{user.username}</span>}
+								{!isSidebarCompact && <span data-sidebar-fade className="truncate text-sm font-medium">{user.username}</span>}
 							</button>
 						</DropdownMenuTrigger>
 						{renderUserMenuContent()}
@@ -1215,14 +1230,26 @@ export default function MainLayout({
 				<DesktopTitlebar
 					sidebarCollapsed={sidebarCollapsed}
 					showSidebarToggle={!inSettings && !narrowViewport}
-					onToggleSidebar={() => setSidebarCollapsed((collapsed) => !collapsed)}
+					onToggleSidebar={() => {
+						prepareToggle(sidebarCollapsed);
+						setSidebarCollapsed((collapsed) => !collapsed);
+					}}
 				/>
 			)}
+			{/* Keep the inset frame outside the translated row. Its left edge
+			    stays in place while the sidebar's right edge travels with main. */}
+			<div className={movingInset
+				? "relative m-3 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl after:pointer-events-none after:absolute after:inset-y-0 after:left-0 after:w-6 after:rounded-l-xl after:border-y after:border-l after:border-border"
+				: "contents"
+			}>
 			<div
+				ref={rowRef}
 				data-sidebar-variant={inSettings ? undefined : sidebarVariant}
 				className={cn(
 					"flex min-h-0 flex-1",
-					!inSettings && !narrowViewport && sidebarVariant !== "sidebar" && "md:gap-3 md:p-3",
+					moving && "-mr-48 will-change-transform",
+					!inSettings && !narrowViewport && sidebarVariant !== "sidebar" && "md:gap-3",
+					!inSettings && !narrowViewport && sidebarVariant !== "sidebar" && !movingInset && "md:p-3",
 				)}
 			>
 				{inSettings ? null : narrowViewport ? <Sheet open={mobileNavigationOpen} onOpenChange={setMobileNavigationOpen}>
@@ -1235,6 +1262,7 @@ export default function MainLayout({
 		<main
 			data-hephaestus-main
 			className={cn(
+				moving && expanding && pathname === "/dashboard" && "[&_[data-dashboard-grid]]:mr-48",
 				"min-h-0 min-w-0 flex-1 flex flex-col overflow-hidden",
 				!inSettings && !narrowViewport && sidebarVariant === "inset" && "rounded-xl border border-border bg-card shadow-sm",
 			)}
@@ -1305,6 +1333,7 @@ export default function MainLayout({
 				</div>
 			</AliveScope>
 		</main>
+			</div>
 			</div>
 		<AboutDialog open={aboutDialogOpen} onOpenChange={setAboutDialogOpen} />
 		<ChangePasswordDialog open={changePasswordDialogOpen} onOpenChange={setChangePasswordDialogOpen} />

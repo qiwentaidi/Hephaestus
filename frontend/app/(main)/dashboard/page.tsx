@@ -1361,13 +1361,13 @@ export default function DashboardPage() {
       )}
       aria-busy={isLoading}
     >
-      <div className="space-y-3 p-3 sm:space-y-4 sm:p-4">
+      <div data-dashboard-grid className="space-y-3 p-3 sm:space-y-4 sm:p-4">
         {/* 第一行：资产统计 + 任务统计 */}
         <div className="grid grid-cols-12 gap-3">
           {/* 资产统计卡片 */}
           <Card className="col-span-12 p-3 transition-all group hover:border-blue-500/35 sm:p-4 xl:col-span-6">
             <div className="mb-2 flex min-h-[32px] items-center justify-between">
-              <div className="flex items-center gap-2">
+              <div data-dashboard-label className="flex items-center gap-2">
                 <div className="w-7 h-7 rounded-lg bg-blue-500/10 border border-blue-500/35 flex items-center justify-center">
                   <Server className="w-3.5 h-3.5 text-blue-700 dark:text-blue-300" />
                 </div>
@@ -1379,7 +1379,7 @@ export default function DashboardPage() {
                 0
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+            <div data-dashboard-metrics className="grid grid-cols-2 gap-2 lg:grid-cols-4">
               <Link
                 href="/asset-center?category=ip"
                 className="flex min-w-0 min-h-[58px] items-center gap-2.5 rounded-lg border border-blue-500/35 bg-blue-500/10 p-2 transition-colors hover:bg-blue-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
@@ -1446,7 +1446,7 @@ export default function DashboardPage() {
           {/* 任务统计卡片 */}
           <Card className="col-span-12 p-3 transition-all group hover:border-primary/50 sm:p-4 xl:col-span-6">
             <div className="mb-2 flex min-h-[32px] items-center justify-between">
-              <div className="flex items-center gap-2">
+              <div data-dashboard-label className="flex items-center gap-2">
                 <div className="w-7 h-7 rounded-lg bg-primary/20 flex items-center justify-center">
                   <Scan className="w-3.5 h-3.5 text-primary" />
                 </div>
@@ -1458,7 +1458,7 @@ export default function DashboardPage() {
                 {stats.tasks.total}
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-4">
+            <div data-dashboard-metrics className="grid grid-cols-2 gap-1.5 lg:grid-cols-4">
               <div className="flex min-w-0 min-h-[58px] items-center gap-2.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-2">
                 <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md border border-emerald-500/30 bg-emerald-500/15">
                   <CheckCircle2 className="h-4 w-4 text-emerald-700 dark:text-emerald-300" />
@@ -1518,7 +1518,7 @@ export default function DashboardPage() {
         {/* 第二行：漏洞统计 */}
         <Card className="p-3 transition-all group hover:border-foreground/20 sm:p-4">
           <Link href="/vulnerabilities" className="mb-3 flex items-center justify-between rounded-lg transition-[filter,box-shadow] hover:brightness-110 [.shadcn-light_&]:hover:filter-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background">
-            <div className="flex items-center gap-2">
+            <div data-dashboard-label className="flex items-center gap-2">
               <div className="w-7 h-7 rounded-lg bg-red-500/10 border border-red-500/35 flex items-center justify-center">
                 <Bug className="w-3.5 h-3.5 text-red-700 dark:text-red-300" />
               </div>
@@ -1536,7 +1536,7 @@ export default function DashboardPage() {
                 <ShieldAlert className="h-3.5 w-3.5" />
                 <span>{t.dashboard.vulnStats.severityTitle}</span>
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 sm:gap-1.5">
+              <div data-dashboard-metrics className="grid grid-cols-2 gap-2 sm:grid-cols-5 sm:gap-1.5">
                 <Link href="/vulnerabilities?severity=critical" className={`flex min-h-[58px] items-center rounded-lg border p-2 text-center transition-[filter,box-shadow] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background ${findingSeverityBadgeClassName("critical")}`}>
                   <div className="min-w-0 flex-1">
                     <p className="text-xl font-bold leading-none text-foreground">
@@ -1594,7 +1594,7 @@ export default function DashboardPage() {
                 <ListChecks className="h-3.5 w-3.5" />
                 <span>{t.dashboard.vulnStats.disposalTitle}</span>
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 sm:gap-1.5">
+              <div data-dashboard-metrics className="grid grid-cols-2 gap-2 sm:grid-cols-5 sm:gap-1.5">
                 <Link href="/vulnerabilities?status=open" className={`flex min-h-[58px] items-center rounded-lg border p-2 text-center transition-[filter,box-shadow] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background ${findingStatusBadgeClassName("open")}`}>
                   <div className="min-w-0 flex-1">
                     <p className="text-xl font-bold leading-none text-foreground">
