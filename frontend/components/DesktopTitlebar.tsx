@@ -1,7 +1,9 @@
 "use client";
 
 import { MouseEvent, useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Copy, Minus, PanelLeftClose, PanelLeftOpen, PanelTop, PanelTopClose, Rocket, Settings, Square, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Copy, Minus, PanelLeft, PanelTop, Rocket, Settings, Square, X } from "lucide-react";
+import { SquarePaddingLeft } from "@/components/icons/square-padding-left";
+import { SquarePaddingTop } from "@/components/icons/square-padding-top";
 import { usePathname } from "next/navigation";
 import { DesktopResizeHandles, type DesktopResizeEdge } from "@/components/DesktopResizeHandles";
 import { DesktopScreenshotButton } from "@/components/DesktopScreenshotButton";
@@ -268,7 +270,7 @@ export function DesktopTitlebar({ sidebarCollapsed = false, showSidebarToggle = 
 									aria-expanded={!sidebarCollapsed}
 									onClick={onToggleSidebar}
 								>
-									{sidebarCollapsed ? <PanelLeftOpen className="h-3.5 w-3.5" /> : <PanelLeftClose className="h-3.5 w-3.5" />}
+									{sidebarCollapsed ? <PanelLeft className="h-3.5 w-3.5" /> : <SquarePaddingLeft className="h-3.5 w-3.5" />}
 								</Button>
 							</TooltipTrigger>
 							<TooltipContent>{t.desktopTitlebar.toggleSidebar}</TooltipContent>
@@ -375,7 +377,7 @@ export function DesktopTitlebar({ sidebarCollapsed = false, showSidebarToggle = 
 									{contentTabsEnabled ? (
 										<PanelTop className="h-3.5 w-3.5" />
 									) : (
-										<PanelTopClose className="h-3.5 w-3.5" />
+										<SquarePaddingTop className="h-3.5 w-3.5" />
 									)}
 								</Button>
 							</TooltipTrigger>
