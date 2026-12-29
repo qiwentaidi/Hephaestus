@@ -174,7 +174,7 @@ export function SettingsContent() {
             <AIConfigTab />
           </TabsContent>
 
-          {/* Token 使用 */}
+          {/* 用量统计 */}
           <TabsContent value="token-usage" className="m-0 scan-panel-enter">
             <TokenUsageTab />
           </TabsContent>

@@ -77,7 +77,6 @@ import {
 	RefreshCw,
 	BrainCircuit,
 	Bug,
-	Star,
 	Gauge,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -101,7 +100,6 @@ import { subscribeContentTabsEnabled, subscribeSidebarVariant, type SidebarVaria
 import { emptySidebarPinsSnapshot, parseSidebarPins, readSidebarPinsSnapshot, subscribeSidebarPins, toggleSidebarPin } from "@/lib/sidebar-pins";
 import { getLayoutRoutePath, mergeLayoutTab, type LayoutTab } from "@/lib/layout-tabs";
 import { confirmNavigation } from "@/lib/navigation-guard";
-import { ProductRatingDialog } from "./ProductRatingDialog";
 
 type NavChild = { title: string; href: string; icon?: typeof LayoutDashboard };
 type NavItem = {
@@ -284,8 +282,6 @@ export default function MainLayout({
 	});
 	const [aboutDialogOpen, setAboutDialogOpen] = useState(false);
 	const [changePasswordDialogOpen, setChangePasswordDialogOpen] = useState(false);
-	const [ratingDialogOpen, setRatingDialogOpen] = useState(false);
-	const userMenuTriggerRef = useRef<HTMLButtonElement>(null);
 	const [contentTabsEnabled, setContentTabsEnabled] = useState(false);
 	const [sidebarVariant, setSidebarVariant] = useState<SidebarVariant>("sidebar");
 	const [layoutTabs, setLayoutTabs] = useState<LayoutTab[]>([]);
@@ -522,9 +518,6 @@ export default function MainLayout({
 			side="top"
 			sideOffset={8}
 			collisionPadding={{ top: 12, right: 12, bottom: 20, left: 12 }}
-			onCloseAutoFocus={(event) => {
-				if (ratingDialogOpen) event.preventDefault();
-			}}
 			className={cn(
 				"max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto rounded-2xl border-border/60 bg-popover/95 p-2 shadow-xl backdrop-blur-xl",
 				isSidebarCompact ? "w-60" : "w-[var(--radix-dropdown-menu-trigger-width)]"
@@ -575,14 +568,6 @@ export default function MainLayout({
 			>
 				<HelpCircle className="w-4 h-4" />
 				<span>{t.sidebar.about}</span>
-			</DropdownMenuItem>
-			<DropdownMenuItem
-				aria-haspopup="dialog"
-				className="cursor-pointer rounded-xl px-3 py-2.5"
-				onSelect={() => setRatingDialogOpen(true)}
-			>
-				<Star className="w-4 h-4" />
-				<span>{t.sidebar.rating.title}</span>
 			</DropdownMenuItem>
 			<DropdownMenuSeparator className="my-2" />
 			<DropdownMenuItem
@@ -1210,7 +1195,6 @@ export default function MainLayout({
 					<DropdownMenu>
 						<DropdownMenuTrigger asChild>
 							<button
-								ref={userMenuTriggerRef}
 								aria-label={user.username}
 								className={cn(
 									"flex min-w-0 items-center gap-3 rounded-lg transition-colors outline-none hover:bg-sidebar-hover focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-sidebar-hover",
@@ -1348,7 +1332,6 @@ export default function MainLayout({
 			</div>
 		<AboutDialog open={aboutDialogOpen} onOpenChange={setAboutDialogOpen} />
 		<ChangePasswordDialog open={changePasswordDialogOpen} onOpenChange={setChangePasswordDialogOpen} />
-		<ProductRatingDialog open={ratingDialogOpen} onOpenChange={setRatingDialogOpen} triggerRef={userMenuTriggerRef} />
 		{(updateInfo || configUpdateInfo) && (
 			<UpdateDialog
 				open={updateDialogOpen}
