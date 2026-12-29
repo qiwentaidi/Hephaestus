@@ -138,10 +138,9 @@ const themes = [
   },
 ]
 
-const sidebarVariants: Array<{ id: SidebarVariant; labelKey: 'sidebar' | 'inset' | 'floating' }> = [
+const sidebarVariants: Array<{ id: SidebarVariant; labelKey: 'sidebar' | 'inset' }> = [
   { id: 'sidebar', labelKey: 'sidebar' },
   { id: 'inset', labelKey: 'inset' },
-  { id: 'floating', labelKey: 'floating' },
 ]
 
 export function ThemeTab() {
@@ -342,7 +341,7 @@ export function ThemeTab() {
             <p className="text-sm text-muted-foreground">{t.theme.sidebarStyle.description}</p>
           </div>
         </div>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {sidebarVariants.map(({ id, labelKey }) => {
             const isActive = sidebarVariant === id
             return (
@@ -364,12 +363,10 @@ export function ThemeTab() {
                       'w-10 shrink-0 bg-sidebar',
                       id === 'sidebar' && 'border-r border-border',
                       id === 'inset' && 'rounded-l-md border border-border',
-                      id === 'floating' && 'rounded-md border border-border shadow-sm',
                     )} />
                     <div className={cn(
                       'flex-1 bg-background',
                       id === 'inset' && 'rounded-r-md border border-border',
-                      id === 'floating' && 'rounded-md',
                     )} />
                   </div>
                 </div>

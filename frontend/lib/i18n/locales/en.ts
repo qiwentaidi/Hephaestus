@@ -2333,10 +2333,6 @@ export const en: Locale = {
           title: "Inset",
           description: "Navigation and workspace sit in separate rounded surfaces.",
         },
-        floating: {
-          title: "Floating",
-          description: "A detached navigation panel with gentle elevation.",
-        },
       },
     },
     themeSwitcher: {

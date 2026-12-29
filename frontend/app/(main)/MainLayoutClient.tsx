@@ -1119,7 +1119,6 @@ export default function MainLayout({
 					moving && "relative pointer-events-none",
 					!narrowViewport && sidebarVariant === "sidebar" && "border-r border-border",
 					!narrowViewport && sidebarVariant === "inset" && "rounded-xl border border-border shadow-sm",
-					!narrowViewport && sidebarVariant === "floating" && "rounded-xl border border-border shadow-xl shadow-black/10",
 					narrowViewport ? "w-full [&_nav_button]:min-h-11" : isSidebarCompact ? "w-16" : "w-64"
 				)}
 			>

@@ -7,10 +7,10 @@ export const APPEARANCE_TABS_EVENT = 'hephaestus:appearance-tabs-changed'
 export const SIDEBAR_VARIANT_STORAGE_KEY = 'hephaestus:appearance:sidebar-variant'
 export const APPEARANCE_SIDEBAR_VARIANT_EVENT = 'hephaestus:appearance:sidebar-variant-changed'
 
-export type SidebarVariant = 'sidebar' | 'inset' | 'floating'
+export type SidebarVariant = 'sidebar' | 'inset'
 
 const isSidebarVariant = (value: string | null): value is SidebarVariant =>
-  value === 'sidebar' || value === 'inset' || value === 'floating'
+  value === 'sidebar' || value === 'inset'
 
 export function getContentTabsEnabled() {
   if (typeof window === 'undefined') {

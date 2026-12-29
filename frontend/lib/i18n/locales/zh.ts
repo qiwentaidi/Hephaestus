@@ -2298,10 +2298,6 @@ export const zh = {
           title: "内嵌",
           description: "导航与工作区分别置于圆角面板中。",
         },
-        floating: {
-          title: "悬浮",
-          description: "带轻微层次感的独立导航面板。",
-        },
       },
     },
     themeSwitcher: {
