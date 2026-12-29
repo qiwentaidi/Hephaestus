@@ -24,14 +24,15 @@ import (
 type TaskPayload struct {
 	Generation int64
 
-	ID       string
-	Version  int
-	ItemID   uint
-	AgentID  string
-	TaskName string
-	ScanType string
-	Targets  []string
-	Config   map[string]interface{}
+	ID          string
+	Version     int
+	ItemID      uint
+	AgentID     string
+	TaskName    string
+	ScanType    string
+	Targets     []string
+	Config      map[string]interface{}
+	LocalWorker bool // embedded worker: its asset files are local to the main service
 }
 
 type NodeUpsertOption struct {
@@ -717,15 +718,16 @@ func claimNextAgentTaskWithDB(db *gorm.DB, node database.ScanAgentNode, supporte
 	}
 
 	return &TaskPayload{
-		Generation: claimed.Generation + 1,
-		ID:         claimed.TaskID,
-		Version:    claimed.Version,
-		ItemID:     claimed.ItemID,
-		AgentID:    agentID,
-		TaskName:   claimed.TaskName,
-		ScanType:   claimed.ScanType,
-		Targets:    claimTargets(claimed.Target, claimed.Targets),
-		Config:     config,
+		Generation:  claimed.Generation + 1,
+		ID:          claimed.TaskID,
+		Version:     claimed.Version,
+		ItemID:      claimed.ItemID,
+		AgentID:     agentID,
+		TaskName:    claimed.TaskName,
+		ScanType:    claimed.ScanType,
+		Targets:     claimTargets(claimed.Target, claimed.Targets),
+		Config:      config,
+		LocalWorker: node.LocalWorker,
 	}, nil
 }
 
@@ -1211,8 +1213,15 @@ func executeAgentTaskWithDB(ctx context.Context, db *gorm.DB, payload *TaskPaylo
 		if result.RowsAffected == 0 {
 			return nil
 		}
-		if err := agentasset.SyncTaskAssetFilesWithContext(ctx, db, payload.ID, payload.Version); err != nil {
-			logger.Warning("[agent] 任务产物同步失败: id=%s version=%d item=%d err=%v", payload.ID, payload.Version, payload.ItemID, err)
+		// An embedded worker shares the main service's filesystem: the HTTP
+		// handler serves its screenshot/favicon files directly from the local
+		// asset directory, so copying their bytes into scan_asset_file is
+		// redundant. A remote worker still syncs only the fingerprints produced
+		// by this item (never the whole task's fingerprint set).
+		if !payload.LocalWorker {
+			if err := agentasset.SyncTaskAssetFilesForItem(ctx, db, payload.ID, payload.Version, payload.ItemID); err != nil {
+				logger.Warning("[agent] 任务产物同步失败: id=%s version=%d item=%d err=%v", payload.ID, payload.Version, payload.ItemID, err)
+			}
 		}
 		_ = AggregateAgentTaskProgress(db, payload.ID, payload.Version)
 		return nil
@@ -1260,8 +1269,10 @@ func executeAgentTaskWithDB(ctx context.Context, db *gorm.DB, payload *TaskPaylo
 		}
 	}
 
-	if err := agentasset.SyncTaskAssetFilesWithContext(ctx, db, payload.ID, payload.Version); err != nil {
-		logger.Warning("[agent] 任务产物同步失败: id=%s version=%d err=%v", payload.ID, payload.Version, err)
+	if !payload.LocalWorker {
+		if err := agentasset.SyncTaskAssetFilesWithContext(ctx, db, payload.ID, payload.Version); err != nil {
+			logger.Warning("[agent] 任务产物同步失败: id=%s version=%d err=%v", payload.ID, payload.Version, err)
+		}
 	}
 	if current.ParentCombinationID != "" {
 		return taskstate.SaveCombinationCheckpoint(db, payload.ID, payload.Version, payload.ScanType, payload.ScanType+":completed", 100, nil)

@@ -148,6 +148,7 @@ func ExecuteLocalScanWithContext(ctx context.Context, taskID string, targets []s
 	taskName := task.TaskName // 缓存任务名称，避免每次发现漏洞都查询数据库
 	isCombinationTask := parseCombinationTaskFlag(config)
 	isAgentItemTask := parseAgentItemTaskFlag(config)
+	agentItemID := parseAgentItemID(config)
 	checkpoint := taskstate.ScanCheckpoint(task, "webscan", isCombinationTask)
 	stage := checkpoint.Stage
 
@@ -257,7 +258,7 @@ func ExecuteLocalScanWithContext(ctx context.Context, taskID string, targets []s
 		}
 
 		// 保存指纹结果到数据库
-		saveFingerprintResult(db, taskID, currentVersion, infoResult)
+		saveFingerprintResult(db, taskID, currentVersion, agentItemID, infoResult)
 		processed := int(fingerprintProcessed.Add(1))
 
 		// FIX(BUG 2): 漏洞指纹入库前移到暂停/取消检查之前。
@@ -742,6 +743,30 @@ func parseCombinationTaskFlag(config map[string]interface{}) bool {
 	}
 }
 
+// parseAgentItemID returns the worker item that produced these fingerprint
+// rows. Older task-level executions have no item id and return 0.
+func parseAgentItemID(config map[string]interface{}) uint {
+	switch value := config["agentItemID"].(type) {
+	case uint:
+		return value
+	case uint64:
+		return uint(value)
+	case int:
+		if value > 0 {
+			return uint(value)
+		}
+	case int64:
+		if value > 0 {
+			return uint(value)
+		}
+	case float64:
+		if value > 0 {
+			return uint(value)
+		}
+	}
+	return 0
+}
+
 func parseAgentItemTaskFlag(config map[string]interface{}) bool {
 	raw, ok := config["agentItemMode"]
 	if !ok {
@@ -1169,7 +1194,7 @@ func parseHeaders(headersStr string) []string {
 }
 
 // saveFingerprintResult 保存指纹结果到数据库
-func saveFingerprintResult(db *gorm.DB, taskID string, version int, result types.InfoResult) {
+func saveFingerprintResult(db *gorm.DB, taskID string, version int, sourceItemID uint, result types.InfoResult) {
 	// 将 Fingerprints 切片转换为 JSON 字符串
 	fingerprintsJSON, _ := json.Marshal(result.Fingerprints)
 	// 将 HighRiskFingerprints 切片转换为 JSON 字符串
@@ -1191,6 +1216,7 @@ func saveFingerprintResult(db *gorm.DB, taskID string, version int, result types
 		Screenshot:           agentasset.NormalizeScanAssetFilename(result.Screenshot),
 		Favicon:              agentasset.NormalizeScanAssetFilename(result.Favicon),
 		IconHash:             FaviconIconHash(result.Favicon),
+		SourceItemID:         sourceItemID,
 		Host:                 result.Host,
 		Scheme:               result.Scheme,
 		Port:                 result.Port,
@@ -1213,6 +1239,7 @@ func saveFingerprintResult(db *gorm.DB, taskID string, version int, result types
 				"screenshot":             fingerprint.Screenshot,
 				"favicon":                fingerprint.Favicon,
 				"icon_hash":              fingerprint.IconHash,
+				"source_item_id":         fingerprint.SourceItemID,
 				"host":                   fingerprint.Host,
 				"scheme":                 fingerprint.Scheme,
 				"port":                   fingerprint.Port,

@@ -614,6 +614,7 @@ type FingerprintInfo struct {
 	Screenshot           string    `gorm:"column:screenshot;type:text" json:"screenshot"`
 	Favicon              string    `gorm:"column:favicon;type:text" json:"favicon"`                                                // favicon图片路径
 	IconHash             string    `gorm:"column:icon_hash;type:varchar(32);index:idx_fingerprint_info_icon_hash" json:"iconHash"` // FOFA-compatible favicon MMH3 hash
+	SourceItemID         uint      `gorm:"column:source_item_id;default:0;index" json:"-"`                                         // worker item that produced this row; 0 for legacy rows
 	Host                 string    `gorm:"column:host;type:varchar(255)" json:"host"`
 	Scheme               string    `gorm:"column:scheme;type:varchar(50)" json:"scheme"`
 	Port                 int       `gorm:"column:port" json:"port"`
@@ -1386,8 +1387,8 @@ func (ScanAgentCommand) TableName() string {
 // ScanAssetFile Agent/服务端上传的截图与图标文件
 type ScanAssetFile struct {
 	ID            uint      `gorm:"primaryKey;autoIncrement" json:"id"`
-	AssetType     string    `gorm:"column:asset_type;type:varchar(20);not null;index:idx_scan_asset_file_type_name,priority:1;unique" json:"assetType"` // screenshot / favicon
-	FileName      string    `gorm:"column:file_name;type:varchar(255);not null;index:idx_scan_asset_file_type_name,priority:2;unique" json:"fileName"`
+	AssetType     string    `gorm:"column:asset_type;type:varchar(20);not null;uniqueIndex:idx_scan_asset_file_type_name,priority:1" json:"assetType"` // screenshot / favicon
+	FileName      string    `gorm:"column:file_name;type:varchar(255);not null;uniqueIndex:idx_scan_asset_file_type_name,priority:2" json:"fileName"`
 	ContentType   string    `gorm:"column:content_type;type:varchar(100)" json:"contentType"`
 	Data          []byte    `gorm:"column:data" json:"-"`
 	Size          int64     `gorm:"column:size;default:0" json:"size"`

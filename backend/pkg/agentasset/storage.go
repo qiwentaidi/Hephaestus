@@ -284,12 +284,30 @@ func SyncTaskAssetFilesToStorage(db *gorm.DB, taskID string, version int) error 
 }
 
 func SyncTaskAssetFilesWithContext(ctx context.Context, db *gorm.DB, taskID string, version int) error {
+	return syncTaskAssetFiles(ctx, db, taskID, version, 0)
+}
+
+// SyncTaskAssetFilesForItem syncs only the fingerprint rows written by one
+// worker item. The item id is stored on each fingerprint row, so a large task
+// does not re-scan every earlier target's screenshots after each item completes.
+func SyncTaskAssetFilesForItem(ctx context.Context, db *gorm.DB, taskID string, version int, itemID uint) error {
+	if itemID == 0 {
+		return SyncTaskAssetFilesWithContext(ctx, db, taskID, version)
+	}
+	return syncTaskAssetFiles(ctx, db, taskID, version, itemID)
+}
+
+func syncTaskAssetFiles(ctx context.Context, db *gorm.DB, taskID string, version int, itemID uint) error {
 	if db == nil || strings.TrimSpace(taskID) == "" || version <= 0 {
 		return nil
 	}
 
+	query := db.Select("screenshot", "favicon").Where("task_id = ? AND version = ?", taskID, version)
+	if itemID > 0 {
+		query = query.Where("source_item_id = ?", itemID)
+	}
 	var fps []database.FingerprintInfo
-	if err := db.Select("screenshot", "favicon").Where("task_id = ? AND version = ?", taskID, version).Find(&fps).Error; err != nil {
+	if err := query.Find(&fps).Error; err != nil {
 		return err
 	}
 	if len(fps) == 0 {

@@ -2,6 +2,8 @@ package agentruntime
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -76,6 +78,172 @@ func TestDesktopSQLiteWorkerClaimsLocalModeItemsWithCapacity(t *testing.T) {
 	next, err := claimNextAgentTaskWithDB(db, node, []string{"webscan"}, 30*time.Second)
 	if err != nil || next == nil || next.ID != secondID {
 		t.Fatalf("desktop sqlite next claim = %+v, err = %v; want %s", next, err, secondID)
+	}
+}
+
+func TestDesktopSQLiteItemCompletionSyncsOnlyItsOwnAssets(t *testing.T) {
+	config.SetRuntimeMode(config.RuntimeModeDesktop)
+	t.Cleanup(func() { config.SetRuntimeMode(config.RuntimeModeServer) })
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "worker-assets.db")+"?_busy_timeout=5000&_txlock=immediate"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(
+		&database.VulnScanTask{},
+		&database.VulnScanTaskItem{},
+		&database.ScanAgentNode{},
+		&database.ScanSchedule{},
+		&database.FingerprintInfo{},
+		&database.ScanAssetFile{},
+	); err != nil {
+		t.Fatal(err)
+	}
+	node := database.ScanAgentNode{
+		AgentID: "remote-worker", Enabled: true, ScanWorker: true, LocalWorker: false,
+		ScanConcurrency: 2, AIConcurrency: 1, Status: "online",
+		LastHeartbeat: time.Now(), SupportedTypes: `["webscan"]`,
+	}
+	if err := db.Create(&node).Error; err != nil {
+		t.Fatal(err)
+	}
+	taskID := pendingMultiTargetScanFixture(t, db, "webscan", 2, time.Now().Add(-time.Hour))
+	shotDir := t.TempDir()
+	legacyScreenshot := filepath.Join(shotDir, "legacy.webp")
+	if err := os.WriteFile(legacyScreenshot, []byte("legacy"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&database.FingerprintInfo{
+		TaskID: taskID, Version: 1, URL: "https://legacy.example.test", Screenshot: legacyScreenshot,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	oldHandler := scanexec.Handlers["webscan"]
+	scanexec.Handlers["webscan"] = func(_ context.Context, taskID string, targets []string, cfg map[string]interface{}) error {
+		itemID := uint(0)
+		switch value := cfg["agentItemID"].(type) {
+		case uint:
+			itemID = value
+		case float64:
+			itemID = uint(value)
+		case int:
+			itemID = uint(value)
+		}
+		path := filepath.Join(shotDir, fmt.Sprintf("shot-%d.webp", itemID))
+		if err := os.WriteFile(path, []byte(fmt.Sprintf("image-%d", itemID)), 0o600); err != nil {
+			return err
+		}
+		return db.Create(&database.FingerprintInfo{
+			TaskID: taskID, Version: 1, URL: targets[0], Screenshot: path, SourceItemID: itemID,
+		}).Error
+	}
+	t.Cleanup(func() { scanexec.Handlers["webscan"] = oldHandler })
+
+	claim := func() *TaskPayload {
+		t.Helper()
+		payload, err := claimNextAgentTaskWithDB(db, node, []string{"webscan"}, 30*time.Second)
+		if err != nil || payload == nil {
+			t.Fatalf("claim = %+v, err = %v", payload, err)
+		}
+		return payload
+	}
+	first := claim()
+	if err := executeAgentTaskWithDB(context.Background(), db, first); err != nil {
+		t.Fatal(err)
+	}
+	var assets []database.ScanAssetFile
+	if err := db.Find(&assets).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(assets) != 1 || assets[0].FileName != fmt.Sprintf("shot-%d.webp", first.ItemID) {
+		t.Fatalf("first item synced %+v; want only its own asset and not the legacy item_id=0 row", assets)
+	}
+
+	second := claim()
+	if err := executeAgentTaskWithDB(context.Background(), db, second); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Find(&assets).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(assets) != 2 {
+		t.Fatalf("assets after both items = %+v, want the two item-scoped assets", assets)
+	}
+	for _, asset := range assets {
+		if asset.FileName == "legacy.webp" {
+			t.Fatal("legacy unowned fingerprint was synced by an unrelated item")
+		}
+	}
+	var parent database.VulnScanTask
+	if err := db.Where("id = ? AND version = ?", taskID, 1).First(&parent).Error; err != nil {
+		t.Fatal(err)
+	}
+	if parent.Status != "completed" {
+		t.Fatalf("parent status = %q, want completed", parent.Status)
+	}
+}
+
+func TestDesktopSQLiteLocalWorkerSkipsAssetDBMirror(t *testing.T) {
+	config.SetRuntimeMode(config.RuntimeModeDesktop)
+	t.Cleanup(func() { config.SetRuntimeMode(config.RuntimeModeServer) })
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "worker-local-assets.db")+"?_busy_timeout=5000&_txlock=immediate"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(
+		&database.VulnScanTask{},
+		&database.VulnScanTaskItem{},
+		&database.ScanAgentNode{},
+		&database.ScanSchedule{},
+		&database.FingerprintInfo{},
+		&database.ScanAssetFile{},
+	); err != nil {
+		t.Fatal(err)
+	}
+	node := database.ScanAgentNode{
+		AgentID: "local-worker", Enabled: true, ScanWorker: true, LocalWorker: true,
+		ScanConcurrency: 1, AIConcurrency: 1, Status: "online",
+		LastHeartbeat: time.Now(), SupportedTypes: `["webscan"]`,
+	}
+	if err := db.Create(&node).Error; err != nil {
+		t.Fatal(err)
+	}
+	taskID := pendingMultiTargetScanFixture(t, db, "webscan", 1, time.Now().Add(-time.Hour))
+	screenshot := filepath.Join(t.TempDir(), "local-shot.webp")
+	if err := os.WriteFile(screenshot, []byte("local-image"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	oldHandler := scanexec.Handlers["webscan"]
+	scanexec.Handlers["webscan"] = func(_ context.Context, taskID string, targets []string, cfg map[string]interface{}) error {
+		return db.Create(&database.FingerprintInfo{
+			TaskID: taskID, Version: 1, URL: targets[0], Screenshot: screenshot,
+		}).Error
+	}
+	t.Cleanup(func() { scanexec.Handlers["webscan"] = oldHandler })
+
+	payload, err := claimNextAgentTaskWithDB(db, node, []string{"webscan"}, 30*time.Second)
+	if err != nil || payload == nil {
+		t.Fatalf("claim = %+v, err = %v", payload, err)
+	}
+	if !payload.LocalWorker {
+		t.Fatal("claimed payload lost the local-worker marker")
+	}
+	if err := executeAgentTaskWithDB(context.Background(), db, payload); err != nil {
+		t.Fatal(err)
+	}
+	var assets int64
+	if err := db.Model(&database.ScanAssetFile{}).Count(&assets).Error; err != nil {
+		t.Fatal(err)
+	}
+	if assets != 0 {
+		t.Fatalf("local worker wrote %d scan_asset_file rows; want local-file-only", assets)
+	}
+	var fp database.FingerprintInfo
+	if err := db.Where("task_id = ? AND version = ?", taskID, 1).First(&fp).Error; err != nil {
+		t.Fatal(err)
+	}
+	if fp.Screenshot != screenshot {
+		t.Fatalf("local worker changed screenshot path to %q; want local path unchanged", fp.Screenshot)
 	}
 }
 
