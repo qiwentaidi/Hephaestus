@@ -5,6 +5,8 @@ import { formatWorkbenchText, localizeAssistantText, localizeBackendText, locali
 import { useProjectSessions, type ProjectSessionPage } from './use-project-sessions'
 import { sessionTitle } from './session-title'
 import { SESSION_GROUP_VISIBLE_LIMIT, sessionGroupPagination } from './session-pagination'
+import { WorkbenchModelSelector, modelValue } from './components/WorkbenchModelSelector'
+import { ToolOutput } from './components/ToolOutput'
 import { TokenUsage } from './components/TokenUsage'
 import { ProjectTokenUsage } from './components/ProjectTokenUsage'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -144,7 +146,7 @@ type ComposerSnapshot = {
   mcpTools: CallableMCPTool[]
 }
 type SessionSideChatMessage = AIWorkbenchSideChatMessage & { id: string }
-type ThinkingActivity = { id?: string; eventType?: string; toolName?: string; title: string; detail?: string; rawDetail?: string; status?: string; type?: AIWorkbenchChatItem['type']; roundBoundary?: boolean; blockedMatch?: AIWorkbenchBlockedMatch | null; blockedPhase?: string; retry?: ModelRetryNotice }
+type ThinkingActivity = { id?: string; eventType?: string; toolName?: string; title: string; detail?: string; rawDetail?: string; inputSummary?: string; durationMs?: number; exitCode?: number; status?: string; type?: AIWorkbenchChatItem['type']; roundBoundary?: boolean; blockedMatch?: AIWorkbenchBlockedMatch | null; blockedPhase?: string; retry?: ModelRetryNotice }
 
 function displayText(value?: string | null) { return (value || '').trim() }
 function compactText(value?: string | null, max = 96) {
@@ -152,7 +154,7 @@ function compactText(value?: string | null, max = 96) {
   return text.length <= max ? text : `${text.slice(0, max - 1)}…`
 }
 function turnElementId(turnId: string) { return `ai-workbench-turn-${turnId}` }
-function modelValue(option?: AIWorkbenchModelOption | null) { return option ? `${option.providerId}::${option.model}` : '' }
+
 function splitModelValue(value: string) { const [providerId = '', model = ''] = value.split('::'); return { providerId, model } }
 function defaultWorkbenchModelValue(options: AIWorkbenchModelOption[]) {
   const available = (option: AIWorkbenchModelOption) => option.configured && option.enabled
@@ -236,12 +238,14 @@ function activityLabel(item: AIWorkbenchChatItem) {
     default: return compactText(item.label || item.description, 72)
   }
 }
-function activityDetail(item: AIWorkbenchChatItem): { text: string; raw?: string } {
+function activityDetail(item: AIWorkbenchChatItem): { text: string; raw?: string; exitCode?: number } {
   if (['reasoning', 'assistant_commentary'].includes(String(item.metadata?.eventType))) return { text: item.description || item.marker?.description || '' }
   const detail = item.tool?.errorMessage || item.tool?.outputSummary || item.tool?.inputSummary || item.marker?.description || item.description
-  if (item.type === 'tool') {
+  const status = activityStatus(item)
+  if (item.type === 'tool' && status && status !== 'blocked' && !activeStatuses.has(status)) {
     const outcome = displayNormaToolOutcome(detail)
-    if (outcome) return { text: outcome.text, raw: outcome.raw }
+    if (outcome) return outcome
+    if (detail) return { text: detail }
   }
   const title = activityLabel(item)
   const text = compactText(detail, 520)
@@ -257,11 +261,11 @@ function activityEntry(item: AIWorkbenchChatItem): ThinkingActivity | null {
   if (eventType === 'iteration') return null
   const title = activityLabel(item)
   if (!title) return null
-  const { text: detail, raw: rawDetail } = activityDetail(item)
+  const { text: detail, raw: rawDetail, exitCode } = activityDetail(item)
   const retry = eventType === 'model_retry'
     ? modelRetryNotice(item.marker?.description || item.description || detail, item.metadata?.attempt, item.metadata?.maxRetries)
     : null
-  return { id: item.id, eventType, toolName: item.tool?.name, title, detail, rawDetail, status: activityStatus(item), type: item.type, roundBoundary: item.metadata?.roundBoundary === true, blockedMatch: item.tool?.blockedMatch || null, blockedPhase: item.tool?.blockedPhase, retry: retry || undefined }
+  return { id: item.id, eventType, toolName: item.tool?.name, title, detail, rawDetail, exitCode, durationMs: item.tool?.durationMs, inputSummary: item.tool?.inputSummary, status: activityStatus(item), type: item.type, roundBoundary: item.metadata?.roundBoundary === true, blockedMatch: item.tool?.blockedMatch || null, blockedPhase: item.tool?.blockedPhase, retry: retry || undefined }
 }
 function getActivities(items?: AIWorkbenchChatItem[] | null) {
   const activities: ThinkingActivity[] = []
@@ -772,6 +776,14 @@ function ProjectGroup({ project, projects, sessionPage, onLoadSessions, moving, 
   )
 }
 
+function activityToolKind(activity: ThinkingActivity) {
+  const operation = (activity.toolName || activity.title).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_:./-]+/g, ' ').toLowerCase()
+  if (/\b(image|images|screenshot|screenshots)\b|图片|图像|截图/.test(operation)) return 'image'
+  if (/\b(file|files|filesystem|directory|directories|folder|folders|patch)\b|文件|目录/.test(operation)) return 'file'
+  if (/\b(exec|execute|command|commands|shell|terminal|bash|powershell|python|script|scripts|stdin)\b|命令|终端|脚本/.test(operation)) return 'terminal'
+  return 'other'
+}
+
 function renderActivityStepIcon(activity: ThinkingActivity) {
   if (activity.eventType === 'reasoning') return <MessageSquare />
   if (activity.eventType === 'assistant_commentary') return <Text />
@@ -786,10 +798,10 @@ function renderActivityStepIcon(activity: ThinkingActivity) {
 
   // Prefer the actual operation name; old history may only carry a display label.
   // Never classify from detail text, which can mention unrelated files or commands.
-  const operation = (activity.toolName || activity.title).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_:./-]+/g, ' ').toLowerCase()
-  if (/\b(image|images|screenshot|screenshots)\b|图片|图像|截图/.test(operation)) return <Images />
-  if (/\b(file|files|filesystem|directory|directories|folder|folders|patch)\b|文件|目录/.test(operation)) return <FileText />
-  if (/\b(exec|execute|command|commands|shell|terminal|bash|powershell|python|script|scripts|stdin)\b|命令|终端|脚本/.test(operation)) return <SquareTerminal />
+  const kind = activityToolKind(activity)
+  if (kind === 'image') return <Images />
+  if (kind === 'file') return <FileText />
+  if (kind === 'terminal') return <SquareTerminal />
   if (activity.type === 'tool' || activity.toolName || /工具/.test(activity.title)) return <Wrench />
   return <MessageSquare />
 }
@@ -869,20 +881,32 @@ const ActivityStep = memo(function ActivityStep({ activity, activeNode }: { acti
     </TraceCollapsible>
   }
   const terminalTool = activity.type === 'tool' && Boolean(status) && !activeStatuses.has(status)
-  const expandableTool = terminalTool && (Boolean(activity.detail) || Boolean(activity.rawDetail) || Boolean(activity.blockedMatch))
+  const expandableTool = terminalTool && (Boolean(activity.inputSummary) || Boolean(activity.detail) || Boolean(activity.rawDetail) || Boolean(activity.blockedMatch))
   const showInlineDetail = Boolean(activity.detail) && !terminalTool
+  const terminal = expandableTool && activityToolKind(activity) === 'terminal'
   if (expandableTool) {
     return <TraceCollapsible open={detailsOpen} onOpenChange={setDetailsOpen} className="min-w-0">
       <TraceCollapsibleTrigger className={cn('w-full', toneClass)} chevronClassName={inlineTraceChevronClass}>
         <TraceLine status={traceStatus} className={toneClass}>
           {icon}
           {title}
+          {activity.durationMs != null && activity.durationMs > 0 && <TraceDescription className="shrink-0 text-xs tabular-nums">
+            {activity.durationMs < 1000 ? `${activity.durationMs} ms` : formatDuration(activity.durationMs, l)}
+          </TraceDescription>}
         </TraceLine>
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent className="max-w-full">
         <div className="max-h-80 space-y-2 overflow-auto text-xs leading-5">
           {status === 'blocked' && activity.blockedMatch ? <BlockedRuleDetails match={activity.blockedMatch} phase={activity.blockedPhase} language={language} /> : null}
-          {activity.detail ? <div className="min-w-0 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]">{status === 'blocked' ? redactBlockedText(activity.detail, language, 900) : activity.detail}</div> : null}
+          {status === 'blocked' ? (
+            <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">{redactBlockedText(activity.detail || '', language, 900)}</div>
+          ) : <>
+            {activity.inputSummary && activity.inputSummary !== activity.detail && <div className="whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">{activity.inputSummary}</div>}
+            {detail && (terminal || /[\r\n]|^\s*(?:\{|\[)/.test(detail) || detail.length > 520
+              ? <ToolOutput text={detail} terminal={terminal} onCopy={text => copyMessageContent(text, l)} />
+              : <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">{detail}</div>)}
+            {activity.exitCode != null && <div className="font-mono text-muted-foreground">{l.exitCode} {activity.exitCode}</div>}
+          </>}
           {activity.rawDetail && status !== 'blocked' ? <details className="group/raw mt-2 border-t border-border/60 pt-2">
             <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
               <ChevronRight aria-hidden="true" className="h-3 w-3 shrink-0 transition-transform group-open/raw:rotate-90" />
@@ -906,6 +930,8 @@ const ActivityStep = memo(function ActivityStep({ activity, activeNode }: { acti
 }, (previous, next) => previous.activeNode === next.activeNode
   && previous.activity.id === next.activity.id && previous.activity.status === next.activity.status
   && previous.activity.title === next.activity.title && previous.activity.detail === next.activity.detail
+  && previous.activity.durationMs === next.activity.durationMs && previous.activity.exitCode === next.activity.exitCode
+  && previous.activity.inputSummary === next.activity.inputSummary
   && previous.activity.rawDetail === next.activity.rawDetail
   && previous.activity.eventType === next.activity.eventType && previous.activity.type === next.activity.type
   && previous.activity.roundBoundary === next.activity.roundBoundary
@@ -1679,11 +1705,6 @@ function CompoundComposer({ composerRef, bootstrap, projects, selectedProjectId,
   const [editingQuote, setEditingQuote] = useState(false)
   const [quoteDraft, setQuoteDraft] = useState(quote?.content || '')
   const models = bootstrap?.modelOptions.options || []
-  // Phones cannot show the desktop provider · model label, so the trigger
-  // carries the model name alone and the provider stays in the list.
-  const selectedModelOption = models.find((option) => modelValue(option) === selectedModel)
-  const selectedModelLabel = selectedModelOption ? [selectedModelOption.providerName, selectedModelOption.model].filter(Boolean).join(' · ') : l.selectModel
-  const mobileModelLabel = selectedModelOption?.model || l.selectModel
   useEffect(() => {
     setEditingQuote(false)
     setQuoteDraft(quote?.content || '')
@@ -1768,7 +1789,8 @@ function CompoundComposer({ composerRef, bootstrap, projects, selectedProjectId,
       {referenceTask ? <AssetReferencePicker inline initialTask={referenceTask} open onOpenChange={(open) => { if (!open) { dismissCommands(); focusComposer() } }} onSelect={(reference) => { onAssetReferencesChange([...assetReferences, reference]); consumeCommand() }} /> : <ComposerCommandMenu key={`${command.kind}:${command.start}:${command.query}`} ref={commandMenuRef} command={command} onMode={chooseMode} onTask={setReferenceTask} tools={toolCatalog} toolError={toolCatalogError} onTool={chooseTool} onReloadTools={() => { setToolCatalog(null); setToolCatalogError(''); setToolCatalogRevision(revision => revision + 1) }} onDismiss={dismissCommands} />}
     </div> : null}
     <div data-slot="ai-workbench-composer-shell" className="relative z-10 max-h-[calc(var(--app-viewport-height,100dvh)-10rem)] overflow-y-auto overscroll-contain md:max-h-none md:overflow-visible pointer-events-auto mx-auto w-full max-w-none rounded-2xl border border-[var(--input-panel-border)] bg-[var(--input-panel-bg)] p-2.5 shadow-[0_18px_54px_rgba(0,0,0,0.28)] backdrop-blur-xl md:p-3">
-    {quote ? <div className="group relative mb-2 inline-flex px-1">
+    {quote || mcpTools.length || assetReferences.length || attachments.length ? <div className="mb-1 flex flex-wrap items-center gap-2 px-1">
+    {quote ? <div className="group relative inline-flex">
       <HoverCard openDelay={120} closeDelay={100}>
         <HoverCardTrigger asChild>
           <button type="button" aria-label={l.viewQuote} className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-[var(--input-panel-action-border)] px-2 pr-8 text-xs text-muted-foreground transition-colors hover:bg-[var(--input-panel-action-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -1790,12 +1812,25 @@ function CompoundComposer({ composerRef, bootstrap, projects, selectedProjectId,
       </HoverCard>
       <Button type="button" size="icon" variant="ghost" className="pointer-events-none absolute right-1 top-1/2 h-6 w-6 -translate-y-1/2 rounded-full border border-[var(--input-panel-action-border)] text-muted-foreground opacity-0 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100" aria-label={l.removeQuote} onClick={onQuoteRemove}><X className="h-3.5 w-3.5" /></Button>
     </div> : null}
-    {mcpTools.length ? <div data-slot="composer-mcp-tools" aria-label={t.mcpComposer.selected} className="mb-2 flex flex-wrap gap-2 px-1">{mcpTools.map(tool => {
+    {mcpTools.length ? <div data-slot="composer-mcp-tools" aria-label={t.mcpComposer.selected} className="flex min-w-0 flex-wrap gap-2">{mcpTools.map(tool => {
       const title = mcpToolTitle(tool, t.mcpConnections.capabilityLabels)
       return <span key={tool.name} className="inline-flex max-w-full items-center gap-1.5 rounded-xl border border-[var(--input-panel-action-border)] bg-[var(--input-panel-action-bg)] py-1 pl-2.5 pr-1 text-xs text-muted-foreground"><Wrench aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 truncate" title={tool.name}>{title}{tool.sourceName ? ` · ${tool.sourceName}` : ''}</span><Button type="button" size="icon" variant="ghost" className="h-6 w-6 shrink-0 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground" aria-label={formatWorkbenchText(t.mcpComposer.remove, { name: title })} onClick={() => onMCPToolsChange(mcpTools.filter(selected => selected.name !== tool.name))}><X aria-hidden="true" className="h-3.5 w-3.5" /></Button></span>
     })}</div> : null}
-    {assetReferences.length ? <div className="mb-2 px-1"><AssetReferenceChips references={assetReferences} onRemove={(index) => onAssetReferencesChange(assetReferences.filter((_, i) => i !== index))} /></div> : null}
-    {attachments.length ? <div className="mb-2 flex flex-wrap gap-2 px-1 pt-1">{attachments.map((attachment) => <div key={attachment.id} className="group relative flex h-16 min-w-16 max-w-48 items-center gap-2 overflow-hidden rounded-lg border border-[var(--input-panel-action-border)] bg-[var(--input-panel-action-bg)] pr-2">{attachment.type.startsWith('image/') ? <Image src={attachment.dataUrl} alt={attachment.name} width={64} height={64} unoptimized className="h-16 w-16 object-cover" /> : <div className="flex h-16 w-12 shrink-0 items-center justify-center bg-[var(--input-panel-action-bg)]"><FileText className="h-5 w-5 text-muted-foreground" /></div>}{!attachment.type.startsWith('image/') ? <span className="truncate text-xs text-foreground">{attachment.name}</span> : null}<button type="button" aria-label={formatWorkbenchText(l.removeAttachment, { name: attachment.name })} onClick={() => onAttachmentsChange(attachments.filter((item) => item.id !== attachment.id))} className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm hover:bg-background"><X className="h-3 w-3" /></button></div>)}</div> : null}
+    {assetReferences.length ? <div className="min-w-0"><AssetReferenceChips references={assetReferences} onRemove={(index) => onAssetReferencesChange(assetReferences.filter((_, i) => i !== index))} /></div> : null}
+    {attachments.map((attachment, index) => (
+      <span key={attachment.id} className="inline-flex h-8 min-w-0 max-w-48 items-center gap-1.5 rounded-xl border border-[var(--input-panel-action-border)] bg-[var(--input-panel-action-bg)] px-1 text-xs">
+        {attachment.type.startsWith('image/')
+          ? <Image src={attachment.dataUrl} alt="" width={24} height={24} unoptimized className="size-6 shrink-0 rounded-lg object-cover" />
+          : <FileText className="ml-1 size-3.5 shrink-0 text-muted-foreground" />}
+        <span title={attachment.name} className="truncate">{attachment.name}</span>
+        <Button type="button" size="icon" variant="ghost" className="size-6 shrink-0 rounded-full text-muted-foreground"
+          aria-label={formatWorkbenchText(l.removeAttachment, { name: attachment.name })}
+          onClick={() => onAttachmentsChange(attachments.filter((_, i) => i !== index))}>
+          <X className="size-3.5" />
+        </Button>
+      </span>
+    ))}
+    </div> : null}
     <Textarea ref={textareaRef} data-slot="ai-workbench-composer-textarea" value={value} onChange={(event) => {
       const next = event.target.value
       onChange(next)
@@ -1804,7 +1839,7 @@ function CompoundComposer({ composerRef, bootstrap, projects, selectedProjectId,
     }} onCompositionEnd={(event) => updateCommand(event.currentTarget.value, event.currentTarget.selectionStart)} onClick={(event) => updateCommand(event.currentTarget.value, event.currentTarget.selectionStart)} onKeyUp={(event) => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) updateCommand(event.currentTarget.value, event.currentTarget.selectionStart) }} aria-haspopup="listbox" aria-controls={command && !referenceTask ? 'ai-composer-command-list' : undefined} aria-expanded={Boolean(command && !referenceTask)} onPaste={handlePaste} onKeyDown={handleKeyDown} disabled={disabled} placeholder={placeholder} aria-label={placeholder} className="h-11 min-h-11 max-h-11 md:h-24 md:min-h-24 md:max-h-24 resize-none overflow-y-auto border-0 !bg-transparent px-2 py-2 text-base md:text-[15px] leading-6 shadow-none focus-visible:ring-0" />
     <div data-slot="ai-workbench-composer-footer" className="mt-0.5 flex flex-wrap items-center gap-1 bg-transparent md:mt-1"><input ref={fileInputRef} type="file" multiple className="hidden" onChange={handleFileChange} /><Tooltip><TooltipTrigger asChild><Button type="button" size="icon" variant="ghost" onClick={() => fileInputRef.current?.click()} disabled={disabled || attachments.length >= 6} className="h-11 w-11 md:h-9 md:w-9 rounded-lg hover:bg-[var(--input-panel-action-bg-hover)]" aria-label={l.addAttachment}><Plus className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent>{l.attachmentHint}</TooltipContent></Tooltip>
     {goalMode !== 'chat' ? <><span aria-hidden="true" className="mx-1 h-4 w-px shrink-0 bg-border" /><Tooltip><TooltipTrigger asChild><Button type="button" variant="ghost" disabled={disabled} data-slot="goal-mode-chip" aria-label={language === 'zh' ? '移除目标模式' : 'Remove goal mode'} onClick={() => { onGoalModeChange('chat'); focusComposer() }} className="group h-8 gap-2 rounded-full border-0 bg-transparent px-2.5 text-sm font-normal text-muted-foreground shadow-none hover:bg-muted/60 hover:text-muted-foreground focus-visible:bg-muted/60"><span aria-hidden="true" className="relative size-[18px] shrink-0"><Goal data-slot="goal-mode-icon" className="absolute inset-0 size-[18px] transition-opacity group-hover:opacity-0 group-focus-visible:opacity-0 [@media(hover:none)]:opacity-0" /><XCircle data-slot="goal-mode-remove" className="absolute inset-0 size-[18px] fill-current opacity-0 transition-opacity [&_path]:stroke-[var(--input-panel-bg)] group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-100" /></span><span>{language === 'zh' ? '目标' : 'Goal'}</span></Button></TooltipTrigger><TooltipContent side="top" sideOffset={8} className="rounded-xl px-3 py-2 text-sm font-semibold [&_[data-slot=tooltip-arrow]]:hidden">{language === 'zh' ? '明确目标' : 'Define a goal'}</TooltipContent></Tooltip></> : null}<div className="min-w-0 flex-1" />
-      <Select value={selectedModel} onValueChange={onModelChange} disabled={disabled || working}><SelectTrigger data-slot="ai-workbench-model-trigger" aria-label={selectedModelOption ? `${l.selectModel}: ${selectedModelLabel}` : l.selectModel} className="flex h-9 w-auto min-w-0 max-w-[calc(100%_-_6.5rem)] justify-start gap-1.5 rounded-lg border-0 !bg-transparent px-2 text-xs shadow-none hover:!bg-[var(--input-panel-action-bg-hover)] focus:ring-0 md:h-9 md:min-w-[180px] md:max-w-[260px] md:gap-2 md:px-2"><span className="min-w-0 truncate md:hidden">{mobileModelLabel}</span><span className={cn('hidden min-w-0 truncate md:inline', !selectedModelOption && 'text-muted-foreground')}>{selectedModelLabel}</span></SelectTrigger><SelectContent align="end">{models.map((model) => { const value = modelValue(model); return <SelectItem key={value} value={value} disabled={!model.configured || !model.enabled}>{model.providerName} · {model.model}</SelectItem> })}</SelectContent></Select>
+      <WorkbenchModelSelector options={models} value={selectedModel} onChange={onModelChange} disabled={disabled || working} />
       <Button type="button" size="icon" variant="ghost" onClick={showStop ? onStop : onSubmit} disabled={showStop ? stopping : sendBlocked || !canSubmit} aria-label={showStop ? l.stopExecution : working ? l.queueSend : l.send} className={cn('ml-0.5 h-9 w-9 shrink-0 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 md:ml-1 md:h-7 md:w-7')}>{stopping || (sending && !working) ? <Loader2 className="h-4 w-4 animate-spin" /> : showStop ? <Square className="h-4 w-4 fill-current md:h-3.5 md:w-3.5" /> : <ArrowUp className="h-5 w-5 md:h-4 md:w-4" />}</Button>
     </div>
   </div></div></div>
@@ -1864,10 +1899,7 @@ function SessionSideChat({ messages, contextText, draft, model, modelOptions, li
         <Textarea autoFocus value={draft} disabled={loadingHistory} onChange={(event) => onDraftChange(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (canSend) onSubmit() } }} placeholder={l.sidePlaceholder} aria-label={l.sideInput} className="h-24 min-h-24 max-h-24 resize-none overflow-y-auto border-0 !bg-transparent px-1 py-2 text-base md:text-sm leading-6 shadow-none focus-visible:ring-0" />
         <div className="mt-1 flex min-w-0 items-center gap-1">
           <div className="min-w-0 flex-1" />
-          <Select value={model} onValueChange={onModelChange} disabled={sending || loadingHistory}>
-            <SelectTrigger data-slot="ai-workbench-side-chat-model-trigger" aria-label={l.selectModel} className="flex h-9 w-9 items-center justify-center rounded-lg border-0 !bg-transparent px-0 text-xs shadow-none hover:!bg-[var(--input-panel-action-bg-hover)] focus:ring-0 md:w-auto md:max-w-[210px] md:justify-start md:gap-1.5 md:px-2"><BrainCircuit className="h-4 w-4 shrink-0 text-primary" /><SelectValue className="hidden md:block" placeholder={l.selectModel} /></SelectTrigger>
-            <SelectContent align="end">{modelOptions.map((option) => { const value = modelValue(option); return <SelectItem key={value} value={value} disabled={!option.configured || !option.enabled}>{option.providerName} · {option.model}</SelectItem> })}</SelectContent>
-          </Select>
+          <WorkbenchModelSelector sideChat options={modelOptions} value={model} onChange={onModelChange} disabled={sending || loadingHistory} />
           <Button type="button" size="icon" variant="ghost" className={cn('h-9 w-9 shrink-0 rounded-lg hover:bg-[var(--input-panel-action-bg-hover)]', sending ? 'text-foreground' : 'text-primary')} aria-label={sending ? l.stopSideChat : l.sendSideQuestion} onClick={sending ? onStop : onSubmit} disabled={!sending && !canSend}>{sending ? <Square className="h-4 w-4 fill-current" /> : <SendHorizontal className="h-5 w-5" />}</Button>
         </div>
       </div>
