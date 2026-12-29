@@ -136,7 +136,10 @@ export function SettingsContent() {
       </div>
       <aside className="hidden h-full min-h-0 w-64 shrink-0 flex-col border-r border-border/70 bg-card/50 p-3 md:flex">
         {backButton}
-        <TabsList className="flex h-auto min-h-0 w-full flex-col items-stretch justify-start gap-5 overflow-y-auto overscroll-contain border-0 bg-transparent p-0 shadow-none">
+        <TabsList
+          data-settings-navigation="true"
+          className="flex h-auto min-h-0 w-full flex-col items-stretch justify-start gap-5 overflow-y-auto overscroll-contain border-0 bg-transparent p-0 shadow-none"
+        >
           {groups.map(({ title, items }) => (
             <div key={title} role="group" aria-label={title} className="flex shrink-0 flex-col gap-0.5">
               <div className="px-3 pb-1 text-xs font-medium text-muted-foreground">{title}</div>

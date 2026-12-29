@@ -1958,6 +1958,22 @@ html.graphite, .graphite {
     color: var(--primary);
   }
 
+  /* The vertical settings navigation already owns its surface and selection
+     states; Flame's horizontal tab treatment must not add a second layer. */
+  html.flame [data-slot='tabs-list'][data-settings-navigation],
+  .flame [data-slot='tabs-list'][data-settings-navigation] {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  html.flame [data-slot='tabs-list'][data-settings-navigation] [data-slot='tabs-trigger'][data-state='active'],
+  .flame [data-slot='tabs-list'][data-settings-navigation] [data-slot='tabs-trigger'][data-state='active'] {
+    background-image: none;
+    border-color: transparent;
+    box-shadow: none;
+  }
+
   html.flame [data-slot='combination-preset-card'],
   .flame [data-slot='combination-preset-card'] {
     background:
