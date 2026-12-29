@@ -1,5 +1,6 @@
 'use client'
 
+import { ExecutorUpdateDot, ExecutorUpdatePanel } from '@/components/ExecutorUpdatePanel'
 import { useRouter, usePathname } from 'next/navigation'
 import { type ReactNode, useContext, useCallback, useEffect, useState } from 'react'
 import { Select, SelectContent, SelectGroup, SelectLabel, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -128,7 +129,7 @@ export function SettingsContent() {
                 <SelectLabel>{title}</SelectLabel>
                 {items.map(({ value, label, icon: Icon }) => (
                   <SelectItem key={value} value={value} className="min-h-11">
-                    <span className="flex items-center gap-2"><Icon className="size-4 shrink-0" />{label}</span>
+                    <span className="flex items-center gap-2"><Icon className="size-4 shrink-0" />{label}{(value === 'execution' || value === 'update') && <ExecutorUpdateDot />}</span>
                   </SelectItem>
                 ))}
               </SelectGroup>
@@ -145,7 +146,7 @@ export function SettingsContent() {
               {items.map(({ value, label, icon: Icon }) => (
                 <TabsTrigger key={value} value={value}
                   className="h-9 w-full flex-none justify-start gap-2 px-3 data-[state=active]:border-transparent data-[state=active]:bg-muted data-[state=active]:shadow-none">
-                  <Icon className="size-4" />{label}
+                  <Icon className="size-4" />{label}{(value === 'execution' || value === 'update') && <ExecutorUpdateDot />}
                 </TabsTrigger>
               ))}
             </div>
@@ -210,6 +211,7 @@ export function SettingsContent() {
 
           {/* 系统更新 */}
           <CenteredSettingsTab value="update" title={t.settings.tabs.update}>
+            <ExecutorUpdatePanel />
             <SystemUpdateTab />
           </CenteredSettingsTab>
 

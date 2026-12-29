@@ -62,7 +62,10 @@ func ConfiguredClient() *Client {
 			Transport: &http.Transport{DisableKeepAlives: true, DialContext: (&net.Dialer{Timeout: time.Second}).DialContext},
 		}, baseURL: "http://" + address, token: strings.TrimSpace(string(token))}
 	}
-	path := os.Getenv(SocketEnv)
+	return SocketClient(os.Getenv(SocketEnv))
+}
+
+func SocketClient(path string) *Client {
 	if path == "" {
 		return nil
 	}

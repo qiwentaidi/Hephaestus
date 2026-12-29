@@ -1,5 +1,7 @@
 "use client";
 
+import { ExecutorUpdateDot } from '@/components/ExecutorUpdatePanel'
+import { useExecutorUpdate } from '@/lib/executor-update'
 import { useDesktopSidebarMotion } from "./useDesktopSidebarMotion";
 import { useState, useSyncExternalStore, useEffect, useMemo, useRef, useCallback, type WheelEvent } from "react";
 import Image from "next/image";
@@ -286,6 +288,7 @@ export default function MainLayout({
 	const [contentTabsEnabled, setContentTabsEnabled] = useState(false);
 	const [sidebarVariant, setSidebarVariant] = useState<SidebarVariant>("sidebar");
 	const [layoutTabs, setLayoutTabs] = useState<LayoutTab[]>([]);
+	useExecutorUpdate()
 	const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
 	const [currentVersion, setCurrentVersion] = useState("");
 	const [updateInfo, setUpdateInfo] = useState<any>(null);
@@ -542,7 +545,7 @@ export default function MainLayout({
 			</DropdownMenuLabel>
 			<DropdownMenuSeparator className="my-2" />
 			<DropdownMenuItem className="cursor-pointer rounded-xl px-3 py-2.5" onSelect={() => navigateTo("/settings")}>
-				<Settings className="size-4" />{t.sidebar.settings}
+				<Settings className="size-4" />{t.sidebar.settings}<ExecutorUpdateDot />
 			</DropdownMenuItem>
 			<DropdownMenuItem
 				className="cursor-pointer rounded-xl px-3 py-2.5"

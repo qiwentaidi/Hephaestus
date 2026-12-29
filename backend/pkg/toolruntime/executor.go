@@ -12,8 +12,11 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 
 	"hephaestus-backend/pkg/execution"
+	"hephaestus-backend/pkg/executordeploy"
 	"hephaestus-backend/pkg/socketauth"
 	"hephaestus-backend/pkg/workspace"
 )
@@ -224,9 +227,63 @@ type RunResult struct {
 	DurationMS    int64  `json:"duration_ms"`
 }
 
+type ExecutorInfo struct {
+	Legacy        bool   `json:"legacy,omitempty"`
+	Version       string `json:"version"`
+	Mode          string `json:"mode"`
+	Arch          string `json:"arch"`
+	Active        int    `json:"active"`
+	WorkerMatches *bool  `json:"workerMatches,omitempty"`
+}
+
+func (e *Executor) Info(ctx context.Context) (ExecutorInfo, error) {
+	var info ExecutorInfo
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, e.baseURL+"/v1/version", nil)
+	if err != nil {
+		return info, err
+	}
+	token, err := e.requestToken()
+	if err != nil {
+		return info, err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	res, err := e.client.Do(req)
+	if err != nil {
+		return info, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode == 404 {
+		info.Legacy = true
+		return info, e.Ping(ctx)
+	}
+	if res.StatusCode != 200 {
+		return info, fmt.Errorf("version HTTP %d", res.StatusCode)
+	}
+	err = json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&info)
+	return info, err
+}
+
+// Hold new calls while the manager rotates its socket. Never fall back to local.
+var executorRuns sync.RWMutex
+
+func TryExecutorMaintenance() (func(), bool) {
+	if !executorRuns.TryLock() {
+		return nil, false
+	}
+	return executorRuns.Unlock, true
+}
+
 // Run executes one command. The caller owns the context deadline; the executor
 // enforces its own timeout as a second guard.
 func (e *Executor) Run(ctx context.Context, req RunRequest) (RunResult, error) {
+	for !executorRuns.TryRLock() {
+		select {
+		case <-ctx.Done():
+			return RunResult{}, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	defer executorRuns.RUnlock()
 	// Apply the allowlist at the serialization boundary even for direct callers.
 	filtered := make(map[string]string)
 	for key, value := range req.Env {
@@ -237,6 +294,17 @@ func (e *Executor) Run(ctx context.Context, req RunRequest) (RunResult, error) {
 	req.Env = filtered
 	if strings.TrimSpace(req.ScopeRoot) == "" && strings.TrimSpace(req.Workdir) != "" {
 		req.ScopeRoot = workspace.ScopeRoot(req.Workdir)
+	}
+	// The existing Web data volume stays in place. Only task paths are
+	// translated into the manager namespace, never the platform config root.
+	if e.sessionSocket == filepath.Join(executordeploy.WebSocketDir, "executor.sock") {
+		for _, field := range []*string{&req.ScopeRoot, &req.Workdir} {
+			rel, err := filepath.Rel(executordeploy.WebDataDir, *field)
+			if err != nil || !filepath.IsLocal(rel) || rel == "." {
+				return RunResult{}, fmt.Errorf("invalid task workspace")
+			}
+			*field = filepath.Join("/work", rel)
+		}
 	}
 	body, err := json.Marshal(req)
 	if err != nil {

@@ -10,7 +10,8 @@ ARG GOPROXY
 WORKDIR /src
 COPY backend/ ./
 RUN GOPROXY="${GOPROXY}" CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/executor ./cmd/executor && \
-    GOPROXY="${GOPROXY}" CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/executor-manager ./cmd/executor-manager
+    GOPROXY="${GOPROXY}" CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/executor-manager ./cmd/executor-manager && \
+    GOPROXY="${GOPROXY}" CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/docker-updater ./cmd/docker-updater
 
 FROM alpine:3.24
 RUN apk add --no-cache \
@@ -30,7 +31,7 @@ RUN apk add --no-cache \
     && python3 -m pip install --no-cache-dir --break-system-packages --root-user-action=ignore \
         "sqlmap==1.10.10" \
     && rm -rf /root/.cache/pip
-COPY --from=build /out/executor /out/executor-manager /usr/local/bin/
+COPY --from=build /out/executor /out/executor-manager /out/docker-updater /usr/local/bin/
 RUN mkdir -p /work/.home && chmod 0777 /work /work/.home
 ENV HEPHAESTUS_EXECUTOR_ADDR=:9099 \
     HEPHAESTUS_EXECUTOR_ROOT=/work \

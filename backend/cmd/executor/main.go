@@ -16,12 +16,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"hephaestus-backend/pkg/safefile"
 	"hephaestus-backend/pkg/socketauth"
+	"hephaestus-backend/pkg/version"
 	"hephaestus-backend/pkg/workspace"
 )
 
@@ -142,7 +145,20 @@ func main() {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
 	})
+	var active atomic.Int64
+	mux.HandleFunc("GET /v1/version", func(w http.ResponseWriter, r *http.Request) {
+		if !authorized(r, token) {
+			http.Error(w, "unauthorized", 401)
+			return
+		}
+		info := map[string]any{"version": version.Version, "mode": "shared", "arch": runtime.GOARCH, "active": active.Load()}
+
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(info)
+	})
 	mux.HandleFunc("POST /v1/runs", func(w http.ResponseWriter, r *http.Request) {
+		active.Add(1)
+		defer active.Add(-1)
 		handleRun(w, r, absRoot, token, quotas)
 	})
 

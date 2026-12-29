@@ -1,5 +1,6 @@
 "use client";
 
+import { ExecutorUpdateDot } from '@/components/ExecutorUpdatePanel'
 import { MouseEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Copy, Minus, PanelLeft, PanelTop, Rocket, Settings, Square, X } from "lucide-react";
 import { SquarePaddingLeft } from "@/components/icons/square-padding-left";
@@ -347,12 +348,12 @@ export function DesktopTitlebar({ sidebarCollapsed = false, showSidebarToggle = 
 									<Button
 										variant="ghost"
 										size="icon"
-										className="h-7 w-7 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+										className="relative h-7 w-7 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
 										onClick={() => {
 											void handleOpenSettings();
 										}}
 									>
-										<Settings className="h-3.5 w-3.5" />
+										<Settings className="h-3.5 w-3.5" /><span className="absolute right-0 top-0"><ExecutorUpdateDot /></span>
 									</Button>
 								</TooltipTrigger>
 								<TooltipContent>{t.sidebar.settings}</TooltipContent>

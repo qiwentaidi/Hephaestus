@@ -15,6 +15,7 @@ import (
 )
 
 type executionConfigRequest struct {
+	ModeOnly      bool   `json:"modeOnly"`
 	Mode          string `json:"mode"`
 	ExecutorURL   string `json:"executorUrl"`
 	ExecutorAuth  string `json:"executorAuth"`
@@ -71,6 +72,12 @@ func GetExecutionConfigHandler(c *gin.Context) {
 }
 
 func UpdateExecutionConfigHandler(c *gin.Context) {
+	deploymentMu.Lock()
+	defer deploymentMu.Unlock()
+	if deploymentActive() {
+		c.JSON(409, gin.H{"error": "deployment_active"})
+		return
+	}
 	var req executionConfigRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "无效的执行环境配置: " + err.Error()})
@@ -93,7 +100,11 @@ func UpdateExecutionConfigHandler(c *gin.Context) {
 
 	// The environment owns the endpoint while HEPHAESTUS_EXECUTOR_URL is set;
 	// changing the mode (including local) remains allowed from the UI.
-	if effective.EndpointSource != execution.SourceEnv && next.Mode != execution.ModeLocal {
+	if req.ModeOnly && next.Mode == execution.ModeIsolated && effective.ExecutorURL == "" {
+		c.JSON(400, gin.H{"error": "missing_executor"})
+		return
+	}
+	if !req.ModeOnly && effective.EndpointSource != execution.SourceEnv && next.Mode != execution.ModeLocal {
 		auth, err := normalizeExecutionAuth(req.ExecutorAuth)
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
@@ -122,14 +133,8 @@ func UpdateExecutionConfigHandler(c *gin.Context) {
 		next.ExecutorToken = token
 	}
 
-	previous := execution.Stored()
-	if err := execution.Store(next); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
-		return
-	}
-	if err := database.SetSetting(database.SettingKeyExecution, next); err != nil {
-		_ = execution.Store(previous)
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": "保存执行环境配置失败: " + err.Error()})
+	if err := persistExecution(next); err != nil {
+		c.JSON(500, gin.H{"error": "保存执行环境配置失败: " + err.Error()})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "执行环境配置已保存", "data": executionConfigView()})
@@ -176,4 +181,16 @@ func TestExecutionConfigHandler(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "执行器连接成功"})
+}
+
+func persistExecution(next execution.Settings) error {
+	previous := execution.Stored()
+	if err := execution.Store(next); err != nil {
+		return err
+	}
+	if err := database.SetSetting(database.SettingKeyExecution, next); err != nil {
+		_ = execution.Store(previous)
+		return err
+	}
+	return nil
 }

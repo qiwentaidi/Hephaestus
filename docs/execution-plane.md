@@ -51,13 +51,18 @@ docker compose -f docker-compose.yml -f docker-compose.executor-workers.yml up -
 docker compose -f docker-compose.yml -f docker-compose.executor.yml up -d --build
 ```
 
-### Linux 二进制主程序
+### 从界面部署
 
-主程序不是容器时，可以在新建智能编排表单的「关联任务」下方看到「执行器」状态；未配置隔离执行器且当前为 Linux Docker 宿主机时，会显示「生成一键部署命令」。点击后在部署对话框里复制以 `sudo` 执行的命令；执行器连接检测成功后，才会把本机 Unix socket + `socket-session` 连接配置写入后端并启用隔离执行。连接失败不会保存配置，也不会改变当前执行方式。
+在 Web 或桌面端打开「设置 → 执行环境」，也可以从新建智能编排的「执行器」区域进入。点击「部署隔离执行器」，复制整条命令，在运行主程序的 Linux 宿主机终端执行。请保持主程序运行。命令 15 分钟内有效，只能领取一次，请勿转发。关闭弹窗不影响安装，可重新打开查看进度。
 
-生成的命令把当前数据目录按相同绝对路径 bind mount 给 manager/worker，在 `/etc/hephaestus-executor` 写入每任务 worker 的 Compose 项目，启动后调用同样的宿主网络策略脚本。默认镜像为 `ghcr.io/qiwentaidi/hephaestus-executor:latest`（需包含 `executor` 和 `executor-manager`，与主程序镜像随 `v*` tag 同版本发布），可用 `HEPHAESTUS_EXECUTOR_IMAGE` 覆盖。生成的 manager 配置通过 `HEPHAESTUS_EXECUTOR_SOCKET_UID`/`HEPHAESTUS_EXECUTOR_SOCKET_GID` 把 socket 与 0600 session 文件交给当前后端用户读取，避免要求二进制以 root 运行；manager/worker 仍以 root 执行以保留授权测试所需的 `NET_RAW`。
+宿主机需要 sudo、Bash、Docker Compose V2、iptables、ip、flock 和 sha256sum。原生程序使用 curl 访问本机回环地址，标准 Docker Web 使用 docker exec 在 Web 容器内领取脚本。命令先校验脚本摘要，再写入 `/etc/hephaestus-executor`，建立网络并应用防火墙策略，最后启动每任务 Worker 管理器。管理器通过 socket-session 认证且 Worker 镜像一致后，主程序自动保存连接。失败时不会写入新绑定，宿主机已安装的文件或服务可能保留。
 
-此入口要求本机是 Linux 且后端不在容器内；桌面端和容器内主程序分别使用远程 executor 或上面的 Compose overlay。宿主防火墙规则在重启后不保留，需要重新执行生成的命令或 `deploy/executor-network/apply.sh`。
+- Linux 原生 Web 和 Linux 桌面端复用原数据目录和 `/run/hephaestus-executor`。一键部署要求主程序进程以 root 运行：worker 只保留 `NET_RAW`，需要写入后端创建的任务目录；非 root 时界面会提示权限不足，不生成部署命令。标准 Docker Web 的后端容器默认以 root 运行。
+- 标准 Linux Docker Web 复用 `/var/lib/hephaestus` 卷，只把 data 子目录只读挂载到管理器的 `/work`，每个 Worker 只挂载自己的任务目录。IPC 与更新器分别使用卷中的独立目录。Web 和 Worker 不需要 Docker socket。
+- 默认镜像为 `ghcr.io/qiwentaidi/hephaestus-executor:latest`。新部署要求镜像支持认证版本查询。使用新版官方镜像和 systemd 时，命令还会安装 `hephaestus-executor-update.service`，通过私有 Unix socket 管理执行器更新并在服务启动时重装网络策略。没有该服务时，重启后请重新执行 `/etc/hephaestus-executor/apply-network.sh`。
+- macOS、Windows 原生后端、跨主机和自定义容器目录暂不支持该部署命令。已有远程连接和环境变量配置仍有效。解除绑定不会删除容器或数据，原自动模式会切换为隔离模式，避免解绑后静默在本机执行。环境变量接管地址或强制自动模式时无法从界面解绑。
+
+### 手动 Compose 部署
 
 两个 override 二选一，不要同时叠加。共享 override 做了四件事：
 
@@ -187,3 +192,16 @@ sudo iptables -S HEPH-EXEC-FWD
 - [ ] 共享 executor 模式的任务间 loopback 网络与进程可见性已按残余风险登记；需要任务间隔离的部署已使用每任务 worker 模式
 - [ ] 任务配额已按部署设置；超限命令返回 `quota_exceeded`，任务证据保留
 - [ ] executor 异常重启后 `HEPHAESTUS_EXECUTOR_STATE_DIR/runs` 无遗留条目、任务 `.tmp/run-*` 被回收，既有任务证据仍在
+
+## 执行器版本与更新
+
+Web 和桌面端都可在「设置 → 执行环境」或「设置 → 系统更新」检查执行器。已配置执行器时，应用打开后检查 GHCR 的执行器镜像索引，成功结果缓存 12 小时。「检查更新」会跳过缓存。旧服务仅返回健康状态时，托管部署从运行容器的镜像标签读取版本，其他部署显示版本未知。主程序先于镜像发布时，每分钟重新检查，直到 GHCR 发布对应版本。
+
+- **通过界面部署** 优先使用上述独立更新服务。
+- **使用 Compose overlay 的 Docker Web** 使用 [宿主机更新器](docker-deployment.md#升级)。已有安装需要重新构建并重启新版 docker-updater。保留与当前部署对应的 docker-compose.executor-workers.yml 或 docker-compose.executor.yml，项目名和目录必须匹配。旧版更新器不支持执行器管理时，可在原项目目录执行界面中的命令，自动选择运行中的共享服务或独立任务管理器。不要给 Web 容器挂 Docker socket。
+- **原生 Linux** 支持内置部署命令创建的 /etc/hephaestus-executor/docker-compose.yml 和默认 Unix socket。未安装独立更新服务时，运行应用的账号须已能使用 Docker Compose V2，否则使用手动步骤。
+- **自管本机 Compose（含桌面端）** 对已连接的官方镜像自动匹配本机 Docker 项目。使用现有 Unix socket 的绑定挂载，或使用回环地址的端口映射与原令牌，无需另填项目名。只接管能唯一匹配的 executor 或 executor-manager，且本地 Compose 配置必须与运行时一致。远程 Docker 上下文、缺少原部署变量或配置变动时不自动重建。
+- **显式指定本机项目** 可在启动应用前设置 HEPHAESTUS_EXECUTOR_COMPOSE_DIR 为可信项目的绝对目录、HEPHAESTUS_EXECUTOR_COMPOSE_PROJECT 为项目名、HEPHAESTUS_EXECUTOR_URL 为对应 Unix socket 或 http://127.0.0.1:端口，并沿用原认证配置。此方式要求 docker-compose.yml 完整定义 executor 或 executor-manager 中的一项，包括原有卷、网络、安全限制、健康检查和认证。应用进程需能调用 docker。不要将可由任务写入的目录用作 Compose 项目。
+- **远程或非托管环境** 在执行器主机按界面提示操作。使用自定义部署时，保留原有启动参数和挂载，更新 Manager 和 Worker 的镜像引用。页面会轮询连接和版本，旧服务不支持版本查询时需在主机核实。
+
+点击更新后，宿主机按 GHCR 索引摘要拉取镜像并校验版本标签。应用等待活跃会话和命令结束，最多等待约两小时，等待期间请保持应用运行。只重建执行器服务，健康检查或连接验证失败时尝试恢复旧镜像。更新不会修改用户维护的 Compose 源文件。若要手动重新创建整个项目，请先将原配置中固定的镜像版本同步为已升级版本，避免重新部署旧镜像。

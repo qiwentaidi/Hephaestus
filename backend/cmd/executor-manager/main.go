@@ -7,6 +7,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -16,12 +17,15 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"hephaestus-backend/pkg/socketauth"
+	"hephaestus-backend/pkg/version"
 	"hephaestus-backend/pkg/workspace"
 )
 
@@ -309,7 +313,26 @@ func main() {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
 	})
+	var active atomic.Int64
+	mux.HandleFunc("GET /v1/version", func(w http.ResponseWriter, r *http.Request) {
+		if !authorizedRequest(r, token) {
+			http.Error(w, "unauthorized", 401)
+			return
+		}
+		info := map[string]any{"version": version.Version, "mode": "worker", "arch": runtime.GOARCH, "active": active.Load()}
+
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		self, e1 := docker.run(ctx, "inspect", "--format", "{{.Image}}", cfg.selfID)
+		worker, e2 := docker.ImageID(ctx, cfg.image)
+		info["workerMatches"] = e1 == nil && e2 == nil && self != "" && self == worker
+
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(info)
+	})
 	mux.HandleFunc("POST /v1/runs", func(w http.ResponseWriter, r *http.Request) {
+		active.Add(1)
+		defer active.Add(-1)
 		manager.handleRuns(w, r, token)
 	})
 	server := &http.Server{

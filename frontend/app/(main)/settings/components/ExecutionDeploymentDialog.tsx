@@ -1,211 +1,106 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Check, CheckCircle2, Copy, Loader2, RefreshCw, TriangleAlert } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Check, Copy, Loader2, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { Label } from '@/components/ui/label'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { copyToClipboard } from '@/lib/clipboard'
 import {
-  saveExecutionConfig,
-  testExecutionConfig,
-  type ExecutionAuthMode,
-  type ExecutionConfig,
-  type ExecutionDeploymentPlan,
-  type ExecutionMode,
+  beginExecutionDeployment, getExecutionConfig, getExecutionDeploymentPlan,
+  type ExecutionConfig, type ExecutionDeploymentPlan, type ExecutionMode,
 } from '@/lib/api/execution'
+import { refreshExecutor } from '@/lib/executor-update'
 import { useI18n } from '@/lib/i18n'
 import toast from '@/lib/toast'
 
-type DeploymentStatus = 'idle' | 'waiting' | 'connected' | 'timeout'
-
-interface ExecutionDeploymentDialogProps {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  plan: ExecutionDeploymentPlan
+interface DeploymentProps {
   mode: ExecutionMode
-  config: ExecutionConfig
   onConfigSaved: (config: ExecutionConfig) => void
+  onClose: () => void
+  resume?: ExecutionDeploymentPlan
 }
 
-export function ExecutionDeploymentDialog({
-  open,
-  onOpenChange,
-  plan,
-  mode,
-  config,
-  onConfigSaved,
-}: ExecutionDeploymentDialogProps) {
+export function ExecutionDeploymentDialog({ mode, onConfigSaved, onClose, resume }: DeploymentProps) {
   const { t } = useI18n()
-  const i18n = t.executionEnvironment.deploy
-  const command = plan.command ?? ''
-  const executorUrl = plan.executorUrl ?? ''
-  const executorAuth: ExecutionAuthMode = plan.executorAuth ?? 'socket-session'
-  const configured = !!executorUrl && config.executorUrl === executorUrl && config.executorAuth === executorAuth
-
-  const [saving, setSaving] = useState(false)
+  const i = t.executionEnvironment.deploy
+  const [plan, setPlan] = useState(resume)
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
-  const [status, setStatus] = useState<DeploymentStatus>('idle')
-  const [retry, setRetry] = useState(0)
-  const [armed, setArmed] = useState(configured)
+  const [revision, setRevision] = useState(0)
+  const [initialMode] = useState(mode)
+  const phase = plan?.phase
+  const command = plan?.command
 
   useEffect(() => {
-    if (!open || !armed || !executorUrl) return
     let cancelled = false
-    let timer: ReturnType<typeof setTimeout> | undefined
-    let attempts = 0
-
-    const check = async () => {
-      attempts += 1
+    let timer: ReturnType<typeof setTimeout>
+    const poll = async (generate: boolean) => {
       try {
-        await testExecutionConfig({
-          mode,
-          executorUrl,
-          executorAuth,
-          executorToken: '',
-        })
-      } catch {
+        const next = generate ? await beginExecutionDeployment(initialMode) : await getExecutionDeploymentPlan(true)
         if (cancelled) return
-        if (attempts >= 40) {
-          setStatus('timeout')
+        setPlan(next)
+        setError('')
+        if (next.phase === 'connected') {
+          const updated = await getExecutionConfig()
+          if (cancelled) return
+          onConfigSaved(updated)
+          void refreshExecutor(false, true)
+          toast.success(i.connected)
           return
         }
-        setStatus('waiting')
-        timer = setTimeout(() => void check(), 3000)
-        return
-      }
-
-      if (cancelled) return
-      if (configured) {
-        setStatus('connected')
-        return
-      }
-
-      // Only activate isolation after the executor actually answers. Saving
-      // first would make the task form show "isolated" while the endpoint is
-      // still unreachable and every AI command would fail.
-      setSaving(true)
-      try {
-        const next = await saveExecutionConfig({
-          mode,
-          executorUrl,
-          executorAuth,
-          executorToken: '',
-        })
-        onConfigSaved(next)
-        if (cancelled) return
-        setStatus('connected')
-        toast.success(i18n.connected)
+        if (!next.phase || ['timeout', 'changed', 'failed'].includes(next.phase)) {
+          setError(next.phase === 'timeout' ? i.timeout : i.failed)
+          return
+        }
       } catch (cause) {
         if (cancelled) return
-        const message = `${i18n.saveFailed}: ${cause instanceof Error ? cause.message : ''}`
-        setError(message)
-        setStatus('timeout')
-        toast.error(message)
-      } finally {
-        if (!cancelled) setSaving(false)
+        setError(cause instanceof Error && cause.message === 'busy' ? i.busy : cause instanceof Error && cause.message === 'permission' ? i.unavailablePermission : i.failed)
+        if (generate) return
       }
+      timer = setTimeout(() => void poll(false), 2200)
     }
-    void check()
+    // Let Strict Mode dispose the first render before requesting a ticket.
+    timer = setTimeout(() => void poll(revision > 0 || !resume?.phase), 0)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [revision, initialMode, resume, onConfigSaved, i.connected, i.failed, i.busy, i.timeout, i.unavailablePermission])
 
-    return () => {
-      cancelled = true
-      if (timer) clearTimeout(timer)
-    }
-  }, [open, armed, configured, executorUrl, executorAuth, mode, retry, onConfigSaved, i18n.connected, i18n.saveFailed])
-
-  const handlePrimary = async () => {
+  const steps = [i.waiting, i.installing, i.verifying, i.connected]
+  const current = phase === 'connected' ? 3 : phase === 'verifying' ? 2 : phase === 'installing' ? 1 : 0
+  const copy = async () => {
     if (!command) return
-    setError('')
     const ok = await copyToClipboard(command)
     setCopied(ok)
-    if (ok) {
-      toast.success(i18n.copied)
-    } else {
-      toast.error(i18n.copyFailed)
-    }
-    if (!armed) setArmed(true)
+    if (ok) toast.success(i.copied)
+    else toast.error(i.copyFailed)
   }
-
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-3xl">
+    <Dialog open onOpenChange={open => { if (!open) onClose() }}>
+      <DialogContent className="min-w-0 sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>{i18n.dialogTitle}</DialogTitle>
-          <DialogDescription>{i18n.dialogDescription}</DialogDescription>
+          <DialogTitle>{i.dialogTitle}</DialogTitle>
+          <DialogDescription>{plan?.container ? i.containerHint : i.dialogDescription}</DialogDescription>
         </DialogHeader>
-
-        <div className="grid gap-2">
-          <Label htmlFor="execution-deployment-command">{i18n.commandLabel}</Label>
-          <pre
-            id="execution-deployment-command"
-            tabIndex={0}
-            className="max-h-[min(45vh,28rem)] overflow-auto rounded-md border border-border/70 bg-muted/30 p-3 text-xs leading-relaxed break-normal whitespace-pre font-mono select-all"
-          >
-            <code>{command}</code>
-          </pre>
-          <p className="text-xs leading-relaxed text-muted-foreground">{i18n.commandHint}</p>
-        </div>
-
-        {(configured || armed) && (
-          <div role="status" aria-live="polite" className="flex min-h-8 flex-wrap items-center gap-2 text-sm">
-            {status === 'connected' ? (
-              <CheckCircle2 className="size-4 shrink-0 text-primary" />
-            ) : status === 'waiting' || status === 'idle' ? (
-              <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
-            ) : (
-              <TriangleAlert className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
-            )}
-            <span className={status === 'connected' ? 'text-primary' : 'text-muted-foreground'}>
-              {status === 'connected' ? i18n.connected : status === 'timeout' ? i18n.timeout : i18n.waiting}
-            </span>
-            {status === 'timeout' && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setStatus('waiting')
-                  setRetry((value) => value + 1)
-                }}
-              >
-                <RefreshCw className="size-3.5" />
-                {i18n.recheck}
-              </Button>
-            )}
+        {command && <div className="min-w-0 space-y-2">
+          <pre aria-label={i.commandLabel} tabIndex={0} className="max-h-40 select-all overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-3 text-xs leading-5"><code>{command}</code></pre>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground">{i.commandHint}</span>
+            <Button size="sm" type="button" onClick={copy}>{copied ? <Check /> : <Copy />}{copied ? i.copied : i.copy}</Button>
           </div>
-        )}
-
-        {error && (
-          <Alert variant="destructive">
-            <TriangleAlert />
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-
+        </div>}
+        <ol aria-live="polite" className="space-y-3 border-t pt-4 text-sm">
+          {steps.map((label, index) => (
+            <li key={label} className={'flex items-center gap-2 ' + (index > current ? 'text-muted-foreground' : '')}>
+              {index < current || current === 3 ? <Check className="size-4 text-primary" />
+                : index === current && !error ? <Loader2 className="size-4 animate-spin text-primary" />
+                : <span className="mx-0.5 size-3 rounded-full border border-current opacity-40" />}
+              {label}
+            </li>
+          ))}
+        </ol>
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-            {i18n.close}
-          </Button>
-          <Button type="button" onClick={() => void handlePrimary()} disabled={saving || !command || !executorUrl}>
-            {saving ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : copied ? (
-              <Check className="size-4" />
-            ) : (
-              <Copy className="size-4" />
-            )}
-            {copied ? i18n.copied : i18n.copy}
-          </Button>
+          {error && <Button type="button" variant="outline" onClick={() => { setPlan(undefined); setCopied(false); setError(''); setRevision(n => n + 1) }}><RefreshCw />{i.regenerate}</Button>}
+          <Button type="button" variant="outline" onClick={onClose}>{i.close}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

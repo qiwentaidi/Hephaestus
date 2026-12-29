@@ -46,6 +46,7 @@ type updater struct {
 	desktopAddress         string
 	mu                     sync.Mutex
 	job                    job
+	executorHost           dockerupdate.ExecutorHost
 }
 
 func main() {
@@ -53,7 +54,14 @@ func main() {
 	dir := flag.String("project-directory", ".", "Directory containing the Compose files")
 	activate := flag.Bool("activate", false, "Start the published image and connect it to this updater")
 	desktopPort := flag.Int("desktop-port", 18182, "Loopback port used by Docker Desktop on macOS")
+	socket := flag.String("executor-socket", "", "Serve only the fixed host executor project on a private Unix socket")
+	uid := flag.Int("executor-uid", -1, "Owner of the executor updater socket")
+	gid := flag.Int("executor-gid", -1, "Group of the executor updater socket")
 	flag.Parse()
+	if *socket != "" {
+		log.Fatal(serveExecutorOnly(*socket, *uid, *gid))
+		return
+	}
 	if err := run(*dir, *project, *activate, *desktopPort); err != nil {
 		log.Fatal(err)
 	}
@@ -77,6 +85,7 @@ func run(dir, project string, activate bool, desktopPort int) error {
 			return err
 		}
 	}
+	u.executorHost = dockerupdate.ExecutorHost{Dir: u.dir, Project: u.project, Files: u.composeFiles}
 	ipc := filepath.Join(u.stateDir, "ipc")
 	if err := os.MkdirAll(ipc, 0700); err != nil {
 		return err
@@ -121,6 +130,8 @@ func run(dir, project string, activate bool, desktopPort int) error {
 		}
 	}
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /executor", u.executor)
+	mux.HandleFunc("POST /executor/{op}", u.executor)
 	mux.HandleFunc("GET /release", u.check)
 	mux.HandleFunc("GET /status", u.status)
 	mux.HandleFunc("POST /pull", u.startPull)
@@ -242,6 +253,13 @@ func (u *updater) verifyImage(ctx context.Context, image, expectedVersion string
 
 func (u *updater) compose(ctx context.Context, image string, args ...string) (string, error) {
 	composeArgs := append([]string{"compose", "-p", u.project}, u.composeFiles...)
+	// Preserve the execution plane mounts and environment during Web upgrades.
+	if target, err := u.executorHost.Target(ctx); err == nil {
+		composeArgs = append(composeArgs, "-f", dockerupdate.ExecutorOverlay(target.Service))
+		if len(args) > 0 && args[0] == "up" {
+			args = append([]string{"up", "--no-deps"}, args[1:]...)
+		}
+	}
 	cmd := exec.CommandContext(ctx, "docker", append(composeArgs, args...)...)
 	cmd.Dir = u.dir
 	cmd.Env = append(os.Environ(), "HEPHAESTUS_IMAGE="+image, dockerupdate.AddressEnv+"="+u.desktopAddress)
@@ -471,4 +489,72 @@ func reply(w http.ResponseWriter, code int, value any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(value)
+}
+
+func (u *updater) executor(w http.ResponseWriter, r *http.Request) {
+	host := &u.executorHost
+	if r.Method == http.MethodGet {
+		target, err := host.Target(r.Context())
+		if err != nil {
+			reply(w, 404, dockerupdate.Status{Error: "unmanaged"})
+			return
+		}
+		reply(w, 200, target)
+		return
+	}
+	v := readVersion(w, r)
+	if v == "" {
+		return
+	}
+	if !u.mu.TryLock() {
+		reply(w, 409, dockerupdate.Status{Error: "busy"})
+		return
+	}
+	defer u.mu.Unlock()
+	if u.job.Phase == dockerupdate.Pulling || u.job.Phase == dockerupdate.Restarting {
+		reply(w, 409, dockerupdate.Status{Error: "busy"})
+		return
+	}
+	// Only image transfers and replacements may outlive the normal API deadline.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(16 * time.Minute))
+	ctx, cancel := context.WithTimeout(r.Context(), 13*time.Minute)
+	defer cancel()
+	if err := host.Change(ctx, r.PathValue("op"), v); err != nil {
+		reply(w, 500, dockerupdate.Status{Error: err.Error()})
+		return
+	}
+	reply(w, 200, dockerupdate.Status{Version: v})
+}
+
+// The dedicated updater cannot replace the Web service. Socket ownership
+// restricts access to the local backend account, outside the worker mounts.
+func serveExecutorOnly(socket string, uid, gid int) error {
+	if !filepath.IsAbs(socket) || filepath.Base(socket) != "control.sock" || uid < 0 || gid < 0 {
+		return errors.New("invalid executor socket settings")
+	}
+	if st, err := os.Lstat(socket); err == nil {
+		if st.Mode()&os.ModeSocket == 0 {
+			return errors.New("unexpected updater socket path")
+		}
+		if err := os.Remove(socket); err != nil {
+			return err
+		}
+	}
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	if err = os.Chmod(socket, 0600); err != nil {
+		return err
+	}
+	if err = os.Chown(socket, uid, gid); err != nil {
+		return err
+	}
+	u := &updater{executorHost: dockerupdate.ExecutorHost{Dir: "/etc/hephaestus-executor", Project: "hephaestus-executor", Files: []string{"-f", "docker-compose.yml"}, Native: true}}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /executor", u.executor)
+	mux.HandleFunc("POST /executor/{op}", u.executor)
+	server := http.Server{Handler: mux, ReadTimeout: 5 * time.Second, WriteTimeout: 25 * time.Second}
+	return server.Serve(listener)
 }

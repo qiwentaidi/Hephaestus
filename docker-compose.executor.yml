@@ -34,6 +34,7 @@ services:
     build:
       context: .
       dockerfile: docker/executor.Dockerfile
+    image: "${HEPHAESTUS_EXECUTOR_IMAGE:-hephaestus-executor:local}"
     container_name: hephaestus-executor
     environment:
       HEPHAESTUS_EXECUTOR_AUTH: socket-session

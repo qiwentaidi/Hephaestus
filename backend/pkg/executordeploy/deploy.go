@@ -35,6 +35,7 @@ const (
 // the backend's task workdirs and the worker containers agree.
 type Host struct {
 	DataDir      string
+	WebContainer bool
 	SocketDir    string
 	Image        string
 	DockerSocket string
@@ -68,23 +69,39 @@ func Build(host Host) (Plan, error) {
 	host.DockerSocket = filepath.Clean(host.DockerSocket)
 	host.Image = strings.TrimSpace(host.Image)
 
+	workMount := yamlString(host.DataDir)
+	dataSource, socketSource := yamlString(host.DataDir), yamlString(host.SocketDir)
+	if host.WebContainer {
+		workMount = yamlString("/work")
+		dataSource = `"${HEPH_WEB_ROOT:?}/data"`
+		socketSource = `"${HEPH_WEB_ROOT:?}/executor-ipc"`
+	}
 	compose := fmt.Sprintf(composeTemplate,
 		yamlString(host.Image),
 		yamlString(host.Image),
 		yamlString(host.Image),
-		yamlString(host.DataDir),
+		workMount,
 		host.UID,
 		host.GID,
 		yamlString(host.DockerSocket),
-		yamlString(host.DataDir),
-		yamlString(host.DataDir),
-		yamlString(host.SocketDir),
+		dataSource,
+		workMount,
+		socketSource,
 	)
+	// Only the manager needs to publish credentials into the backend user's
+	// private IPC directory. Worker capabilities remain unchanged.
+	if host.UID != 0 || host.GID != 0 {
+		compose = strings.Replace(compose, "cap_drop: [ALL]", "cap_drop: [ALL]\n    cap_add: [CHOWN, DAC_OVERRIDE]", 1)
+	}
+	socketDir := shellQuote(host.SocketDir)
+	if host.WebContainer {
+		socketDir = `"$HEPH_WEB_ROOT/executor-ipc"`
+	}
 	script := fmt.Sprintf(scriptTemplate,
-		shellQuote(host.SocketDir),
+		socketDir,
 		host.UID,
 		host.GID,
-		shellQuote(host.SocketDir),
+		socketDir,
 		shellQuote(composeFile),
 		compose,
 		policyFile,
@@ -156,8 +173,10 @@ cat > %s <<'HEPH_EXECUTOR_NETWORK_POLICY'
 HEPH_EXECUTOR_NETWORK_POLICY
 chmod 0755 %s
 
-docker compose -f %s up -d --remove-orphans
+compose=%s
+docker compose -f "$compose" up -d --no-deps executor-network-bootstrap
 bash %s
+docker compose -f "$compose" up -d --no-deps --force-recreate --wait --wait-timeout 120 executor-manager
 
 echo "Executor is starting. Return to Hephaestus and wait for the connection check."
 `
