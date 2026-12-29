@@ -78,6 +78,7 @@ import {
 	BrainCircuit,
 	Bug,
 	Star,
+	Gauge,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SettingsBackContext } from "./settings/components/SettingsBackContext";
@@ -546,6 +547,13 @@ export default function MainLayout({
 			<DropdownMenuSeparator className="my-2" />
 			<DropdownMenuItem className="cursor-pointer rounded-xl px-3 py-2.5" onSelect={() => navigateTo("/settings")}>
 				<Settings className="size-4" />{t.sidebar.settings}<ExecutorUpdateDot />
+			</DropdownMenuItem>
+			<DropdownMenuItem
+				className="cursor-pointer rounded-xl px-3 py-2.5"
+				onSelect={() => navigateTo("/settings?tabs=token-usage")}
+			>
+				<Gauge className="size-4" />
+				<span>{t.settings.tabs.tokenUsage}</span>
 			</DropdownMenuItem>
 			<DropdownMenuItem
 				className="cursor-pointer rounded-xl px-3 py-2.5"

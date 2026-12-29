@@ -50,7 +50,6 @@ import {
   Flame,
   ShieldCheck,
   TrendingDown,
-  Gauge,
 } from "lucide-react";
 import { fetchWithAuth } from "@/lib/api";
 import { getWebSocketBaseURL } from "@/lib/env";
@@ -63,14 +62,11 @@ import {
   ResponsiveContainer,
   AreaChart,
   Area,
-  BarChart,
-  Bar,
 } from "recharts";
 
 // 图表容器高度同时用于外层 div 和 ResponsiveContainer。Recharts 3 在首次渲染时
 // 尺寸还是 -1，只给百分比宽高会触发 "width(-1) and height(-1)" 告警。
 const VULN_TREND_CHART_HEIGHT = 220;
-const TOKEN_USAGE_CHART_HEIGHT = 200;
 const SYSTEM_METRIC_SPARKLINE_HEIGHT = 70;
 
 type SystemStatsSnapshot = {
@@ -121,22 +117,6 @@ type SystemStatsHistoryResponse = {
     latest?: Partial<SystemStatsSnapshot>;
     samples?: SystemStatsHistorySample[];
   };
-};
-
-type TokenUsagePoint = {
-  date: string;
-  totalTokens: number;
-  inputTokens: number;
-  outputTokens: number;
-  cacheReadTokens: number;
-};
-
-type DashboardTokenUsage = {
-  totalTokens: number;
-  inputTokens: number;
-  outputTokens: number;
-  cacheReadTokens: number;
-  trend: TokenUsagePoint[];
 };
 
 // 新的统一任务接口
@@ -285,8 +265,6 @@ const formatCompactCount = (value: number) => {
   return `${parseFloat(scaledValue.toFixed(digits))}${unit.suffix}`;
 };
 
-type TokenUsageChartPoint = TokenUsagePoint & { historyTokens: number };
-
 function DashboardDateRange({
   value,
   onChange,
@@ -314,57 +292,6 @@ function DashboardDateRange({
           {days}{dayLabel}
         </button>
       ))}
-    </div>
-  );
-}
-
-function TokenUsageTooltip({
-  active,
-  payload,
-  label,
-  messages,
-}: {
-  active?: boolean;
-  payload?: Array<{ payload?: TokenUsageChartPoint }>;
-  label?: string | number;
-  messages: {
-    total: string;
-    input: string;
-    output: string;
-    history: string;
-    cache: string;
-  };
-}) {
-  const point = payload?.[0]?.payload;
-  if (!active || !point) {
-    return null;
-  }
-  const rows: Array<[string, number]> = [
-    [messages.total, point.totalTokens],
-    [messages.input, point.inputTokens],
-    [messages.output, point.outputTokens],
-  ];
-  if (point.historyTokens > 0) {
-    rows.push([messages.history, point.historyTokens]);
-  }
-  if (point.cacheReadTokens > 0) {
-    rows.push([messages.cache, point.cacheReadTokens]);
-  }
-  return (
-    <div className="min-w-[188px] rounded-lg border border-border bg-popover px-3 py-2 text-xs shadow-lg">
-      <p className="mb-1.5 font-semibold text-foreground">
-        {String(label ?? point.date)}
-      </p>
-      <div className="space-y-1">
-        {rows.map(([name, value]) => (
-          <div key={name} className="flex items-center justify-between gap-6">
-            <span className="text-muted-foreground">{name}</span>
-            <span className="font-medium tabular-nums text-foreground">
-              {value.toLocaleString("en-US")}
-            </span>
-          </div>
-        ))}
-      </div>
     </div>
   );
 }
@@ -555,15 +482,6 @@ export default function DashboardPage() {
   >([]);
   const [vulnTrendDays, setVulnTrendDays] = useState(30);
   const [trendLoading, setTrendLoading] = useState(false);
-  const [tokenUsage, setTokenUsage] = useState<DashboardTokenUsage>({
-    totalTokens: 0,
-    inputTokens: 0,
-    outputTokens: 0,
-    cacheReadTokens: 0,
-    trend: [],
-  });
-  const [tokenUsageDays, setTokenUsageDays] = useState(30);
-  const [tokenUsageLoading, setTokenUsageLoading] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   // 系统性能监控状态
@@ -622,98 +540,6 @@ export default function DashboardPage() {
     };
     loadTrendData();
   }, [vulnTrendDays]);
-
-  useEffect(() => {
-    if (pathname !== "/dashboard") return;
-    let active = true;
-    setTokenUsageLoading(true);
-    fetchWithAuth(`/api/v1/dashboard/token-usage?days=${tokenUsageDays}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!active || !data?.success || !data.data) return;
-        const byDate = new Map<string, TokenUsagePoint>(
-          (Array.isArray(data.data.trend) ? data.data.trend : []).map(
-            (point: TokenUsagePoint) => [point.date, point],
-          ),
-        );
-        // The API groups usage by UTC date, so fill missing days with UTC keys.
-        // Using local midnight here would drop the newest day for UTC+ zones.
-        const today = new Date();
-        const completeTrend = Array.from({ length: tokenUsageDays }, (_, index) => {
-          const date = new Date(
-            Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()),
-          );
-          date.setUTCDate(date.getUTCDate() - tokenUsageDays + 1 + index);
-          const key = date.toISOString().slice(0, 10);
-          return byDate.get(key) || {
-            date: key,
-            totalTokens: 0,
-            inputTokens: 0,
-            outputTokens: 0,
-            cacheReadTokens: 0,
-          };
-        });
-        setTokenUsage({
-          totalTokens: Number(data.data.totalTokens || 0),
-          inputTokens: Number(data.data.inputTokens || 0),
-          outputTokens: Number(data.data.outputTokens || 0),
-          cacheReadTokens: Number(data.data.cacheReadTokens || 0),
-          trend: completeTrend,
-        });
-      })
-      .catch(() => undefined)
-      .finally(() => active && setTokenUsageLoading(false));
-    return () => {
-      active = false;
-    };
-  }, [pathname, tokenUsageDays]);
-
-  const tokenUsageSummary = useMemo(() => {
-    const points = tokenUsage.trend;
-    const total = points.reduce(
-      (sum, point) => sum + Number(point.totalTokens || 0),
-      0,
-    );
-    const input = points.reduce(
-      (sum, point) => sum + Number(point.inputTokens || 0),
-      0,
-    );
-    const output = points.reduce(
-      (sum, point) => sum + Number(point.outputTokens || 0),
-      0,
-    );
-    const cache = points.reduce(
-      (sum, point) => sum + Number(point.cacheReadTokens || 0),
-      0,
-    );
-    // Historical rows may only carry a total, so keep the unmatched remainder
-    // visible instead of pretending input + output covers the whole range.
-    const detailed = input + output;
-    const history = Math.max(total - detailed, 0);
-    const denominator = Math.max(total, detailed, 1);
-    const chartData: TokenUsageChartPoint[] = points.map((point) => {
-      const pointTotal = Number(point.totalTokens || 0);
-      const pointDetailed =
-        Number(point.inputTokens || 0) + Number(point.outputTokens || 0);
-      return {
-        ...point,
-        historyTokens: Math.max(pointTotal - pointDetailed, 0),
-      };
-    });
-    return {
-      total,
-      input,
-      output,
-      cache,
-      history,
-      chartData,
-      hasUsage: total > 0 || detailed > 0,
-      inputShare: input / denominator,
-      outputShare: output / denominator,
-      historyShare: history / denominator,
-      cacheInputShare: input > 0 ? cache / input : 0,
-    };
-  }, [tokenUsage.trend]);
 
   // WebSocket 连接获取系统性能数据
   useEffect(() => {
@@ -2018,238 +1844,6 @@ export default function DashboardPage() {
             </div>
           </Card>
         </div>
-
-        {/* Token 使用汇总 */}
-        <Card className="p-4 transition-all hover:border-blue-500/35">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <Gauge className="h-4 w-4 text-blue-700 dark:text-blue-300" />
-              {t.dashboard.tokenUsage.title}
-            </h3>
-            <DashboardDateRange
-              value={tokenUsageDays}
-              onChange={setTokenUsageDays}
-              dayLabel={t.dashboard.vulnTrend.days}
-            />
-          </div>
-          <div className="grid gap-5 lg:grid-cols-[318px_minmax(0,1fr)] lg:items-stretch">
-            <div className="min-w-0">
-              <p className="text-[11px] font-medium text-muted-foreground">
-                {t.dashboard.tokenUsage.rangeTotal.replace(
-                  "{days}",
-                  String(tokenUsageDays),
-                )}
-              </p>
-              <p className="mt-1.5 text-3xl font-bold leading-none tracking-tight text-foreground tabular-nums">
-                {formatCompactCount(tokenUsageSummary.total)}
-              </p>
-              <p className="mt-1.5 text-[11px] text-muted-foreground">
-                {t.dashboard.tokenUsage.cumulative}{" "}
-                {tokenUsage.totalTokens.toLocaleString("en-US")} ·{" "}
-                {t.tokenUsage.recordedOnly}
-              </p>
-              <div
-                className="mt-4 flex h-2 overflow-hidden rounded-full bg-muted"
-                role="img"
-                aria-label={`${t.dashboard.tokenUsage.inputShort} ${(tokenUsageSummary.inputShare * 100).toFixed(1)}%, ${t.dashboard.tokenUsage.outputShort} ${(tokenUsageSummary.outputShare * 100).toFixed(1)}%`}
-              >
-                <span
-                  className="h-full bg-blue-500"
-                  style={{ width: `${tokenUsageSummary.inputShare * 100}%` }}
-                />
-                <span
-                  className="h-full bg-amber-500"
-                  style={{ width: `${tokenUsageSummary.outputShare * 100}%` }}
-                />
-                {tokenUsageSummary.history > 0 ? (
-                  <span
-                    className="h-full bg-muted-foreground/30"
-                    style={{ width: `${tokenUsageSummary.historyShare * 100}%` }}
-                  />
-                ) : null}
-              </div>
-              <div className="mt-3 space-y-2 text-[11.5px]">
-                <div className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500" />
-                  <span className="text-muted-foreground">
-                    {t.dashboard.tokenUsage.inputShort}
-                  </span>
-                  <span className="font-semibold text-foreground tabular-nums">
-                    {formatCompactCount(tokenUsageSummary.input)}
-                  </span>
-                  <span className="ml-auto text-muted-foreground tabular-nums">
-                    {(tokenUsageSummary.inputShare * 100).toFixed(1)}%
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
-                  <span className="text-muted-foreground">
-                    {t.dashboard.tokenUsage.outputShort}
-                  </span>
-                  <span className="font-semibold text-foreground tabular-nums">
-                    {formatCompactCount(tokenUsageSummary.output)}
-                  </span>
-                  <span className="ml-auto text-muted-foreground tabular-nums">
-                    {(tokenUsageSummary.outputShare * 100).toFixed(1)}%
-                  </span>
-                </div>
-                {tokenUsageSummary.history > 0 ? (
-                  <div className="flex items-center gap-2">
-                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground/40" />
-                    <span className="text-muted-foreground">
-                      {t.dashboard.tokenUsage.historyOnly}
-                    </span>
-                    <span className="font-semibold text-foreground tabular-nums">
-                      {formatCompactCount(tokenUsageSummary.history)}
-                    </span>
-                    <span className="ml-auto text-muted-foreground tabular-nums">
-                      {(tokenUsageSummary.historyShare * 100).toFixed(1)}%
-                    </span>
-                  </div>
-                ) : null}
-              </div>
-              {tokenUsageSummary.cache > 0 ? (
-                <div className="mt-3 flex items-center gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-[11px]">
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
-                  <span className="text-muted-foreground">
-                    {t.tokenUsage.cacheRead}
-                  </span>
-                  <span className="font-semibold text-foreground tabular-nums">
-                    {formatCompactCount(tokenUsageSummary.cache)}
-                  </span>
-                  {tokenUsageSummary.input > 0 ? (
-                    <span className="ml-auto text-muted-foreground tabular-nums">
-                      {t.dashboard.tokenUsage.cacheShare.replace(
-                        "{percent}",
-                        (tokenUsageSummary.cacheInputShare * 100).toFixed(1),
-                      )}
-                    </span>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-            <div className="flex min-w-0 flex-col">
-              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] text-muted-foreground">
-                  {t.dashboard.tokenUsage.dailyUsage}
-                </span>
-                <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
-                  <span className="flex items-center gap-1.5">
-                    <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />
-                    {t.dashboard.tokenUsage.inputShort}
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                    {t.dashboard.tokenUsage.outputShort}
-                  </span>
-                  {tokenUsageSummary.history > 0 ? (
-                    <span className="flex items-center gap-1.5">
-                      <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/40" />
-                      {t.dashboard.tokenUsage.historyOnly}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-              <div
-                className="min-h-0 w-full text-muted-foreground"
-                style={{ height: TOKEN_USAGE_CHART_HEIGHT }}
-              >
-                {tokenUsageLoading ? (
-                  <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-                    {t.dashboard.tokenUsage.loading}
-                  </div>
-                ) : !tokenUsageSummary.hasUsage ? (
-                  <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">
-                    {t.dashboard.tokenUsage.noData}
-                  </div>
-                ) : (
-                  <ResponsiveContainer
-                    width="100%"
-                    height={TOKEN_USAGE_CHART_HEIGHT}
-                  >
-                    <BarChart
-                      data={tokenUsageSummary.chartData}
-                      margin={{ top: 8, right: 4, left: 0, bottom: 0 }}
-                      barCategoryGap="28%"
-                    >
-                      <CartesianGrid
-                        vertical={false}
-                        strokeDasharray="3 4"
-                        stroke="var(--border)"
-                        opacity={0.7}
-                      />
-                      <XAxis
-                        dataKey="date"
-                        tick={{ fontSize: 10, fill: "currentColor" }}
-                        tickFormatter={(value) => String(value).slice(5)}
-                        tickLine={false}
-                        axisLine={false}
-                        tickMargin={6}
-                        interval={
-                          tokenUsageDays > 14
-                            ? Math.ceil(tokenUsageDays / 10)
-                            : 0
-                        }
-                      />
-                      <YAxis
-                        tick={{ fontSize: 10, fill: "currentColor" }}
-                        tickFormatter={(value) =>
-                          formatCompactCount(Number(value))
-                        }
-                        tickLine={false}
-                        axisLine={false}
-                        width={42}
-                      />
-                      <RechartsTooltip
-                        cursor={{ fill: "var(--muted)", opacity: 0.6 }}
-                        content={
-                          <TokenUsageTooltip
-                            messages={{
-                              total: t.tokenUsage.total,
-                              input: t.dashboard.tokenUsage.inputShort,
-                              output: t.dashboard.tokenUsage.outputShort,
-                              history: t.dashboard.tokenUsage.historyOnly,
-                              cache: t.tokenUsage.cacheRead,
-                            }}
-                          />
-                        }
-                      />
-                      <Bar
-                        dataKey="inputTokens"
-                        stackId="token"
-                        style={{ fill: "var(--color-blue-500)" }}
-                        radius={[2, 2, 0, 0]}
-                        maxBarSize={26}
-                        isAnimationActive={false}
-                      />
-                      <Bar
-                        dataKey="outputTokens"
-                        stackId="token"
-                        style={{ fill: "var(--color-amber-500)" }}
-                        radius={[2, 2, 0, 0]}
-                        maxBarSize={26}
-                        isAnimationActive={false}
-                      />
-                      {tokenUsageSummary.history > 0 ? (
-                        <Bar
-                          dataKey="historyTokens"
-                          stackId="token"
-                          style={{
-                            fill: "var(--muted-foreground)",
-                            fillOpacity: 0.32,
-                          }}
-                          radius={[2, 2, 0, 0]}
-                          maxBarSize={26}
-                          isAnimationActive={false}
-                        />
-                      ) : null}
-                    </BarChart>
-                  </ResponsiveContainer>
-                )}
-              </div>
-            </div>
-          </div>
-        </Card>
 
         {/* 第四行：服务器性能监控 */}
         <div className="grid grid-cols-12 gap-3">

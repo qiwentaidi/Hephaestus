@@ -1,11 +1,11 @@
 'use client'
 
 import { ExecutorUpdateDot, ExecutorUpdatePanel } from '@/components/ExecutorUpdatePanel'
-import { useRouter, usePathname } from 'next/navigation'
+import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { type ReactNode, useContext, useCallback, useEffect, useState } from 'react'
 import { Select, SelectContent, SelectGroup, SelectLabel, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ArrowLeft, Server, PlugZap, ScrollText, Settings, Key, BookOpen, Bell, Palette, FileText, Languages, RefreshCw, Bot, ArrowLeftRight, Trash2, Shield } from 'lucide-react'
+import { ArrowLeft, Server, PlugZap, ScrollText, Settings, Key, BookOpen, Bell, Palette, FileText, Languages, RefreshCw, Bot, ArrowLeftRight, Trash2, Shield, Gauge } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SettingsBackContext } from './SettingsBackContext'
 import { ScanConfigTab } from './ScanConfigTab'
@@ -20,6 +20,7 @@ import { LanguageTab } from './LanguageTab'
 import { SystemUpdateTab } from './SystemUpdateTab'
 import { DataCleanupTab } from './DataCleanupTab'
 import { ExecutionEnvironmentTab } from './ExecutionEnvironmentTab'
+import { TokenUsageTab } from './TokenUsageTab'
 import { useI18n } from '@/lib/i18n'
 import dynamic from 'next/dynamic'
 import { isDesktopRuntime } from '@/lib/desktop'
@@ -28,7 +29,7 @@ import { BackendLogsTab } from './BackendLogsTab'
 const AgentsTab = dynamic(() => import('../../scan/vuln-scan/agents/page'))
 const McpTab = dynamic(() => import('../../platform/mcp/page'))
 
-const SETTINGS_TAB_VALUES = ['scan', 'space', 'ai', 'mcp', 'execution', 'notification', 'dict', 'appearance', 'template', 'migration', 'language', 'logs', 'update', 'cleanup']
+const SETTINGS_TAB_VALUES = ['scan', 'space', 'ai', 'token-usage', 'mcp', 'execution', 'notification', 'dict', 'appearance', 'template', 'migration', 'language', 'logs', 'update', 'cleanup']
 const LEGACY_SETTINGS_TAB_ALIASES: Record<string, string> = { dingtalk: 'notification' }
 
 function CenteredSettingsTab({ value, title, description, children }: {
@@ -60,6 +61,8 @@ export function SettingsContent() {
   )
   const router = useRouter()
   const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const requestQuery = searchParams.toString()
   const [desktop, setDesktop] = useState<boolean>()
   useEffect(() => { void isDesktopRuntime().then(setDesktop) }, [])
   const groups = [
@@ -76,6 +79,7 @@ export function SettingsContent() {
     ] },
     { title: t.settings.groups.ai, items: [
       { value: 'ai', label: t.settings.tabs.ai, icon: Bot },
+      { value: 'token-usage', label: t.settings.tabs.tokenUsage, icon: Gauge },
       { value: 'mcp', label: t.settings.tabs.mcp, icon: PlugZap },
       { value: 'execution', label: t.settings.tabs.execution, icon: Shield },
     ] },
@@ -91,25 +95,18 @@ export function SettingsContent() {
   ]
   const validTab = useCallback((value: string) => SETTINGS_TAB_VALUES.includes(value) ||
     (value === 'agents' && desktop === false), [desktop])
-  const [activeTab, setActiveTab] = useState('scan')
+  const requestedTab = new URLSearchParams(requestQuery).get('tabs')
+  const normalizedTab = requestedTab ? LEGACY_SETTINGS_TAB_ALIASES[requestedTab] || requestedTab : ''
+  const activeTab = validTab(normalizedTab) ? normalizedTab : 'scan'
   useEffect(() => {
-    const syncTabFromLocation = () => {
-      const requestedTab = new URLSearchParams(window.location.search).get('tabs')
-      const normalizedTab = requestedTab ? LEGACY_SETTINGS_TAB_ALIASES[requestedTab] || requestedTab : ''
-      setActiveTab(validTab(normalizedTab) ? normalizedTab : 'scan')
-      if (requestedTab && normalizedTab !== requestedTab && LEGACY_SETTINGS_TAB_ALIASES[requestedTab]) {
-        const params = new URLSearchParams(window.location.search)
-        params.set('tabs', normalizedTab)
-        router.replace(`${pathname}?${params.toString()}`, { scroll: false })
-      }
+    if (requestedTab && normalizedTab !== requestedTab && LEGACY_SETTINGS_TAB_ALIASES[requestedTab]) {
+      const params = new URLSearchParams(requestQuery)
+      params.set('tabs', normalizedTab)
+      router.replace(`${pathname}?${params.toString()}`, { scroll: false })
     }
-    syncTabFromLocation()
-    window.addEventListener('popstate', syncTabFromLocation)
-    return () => window.removeEventListener('popstate', syncTabFromLocation)
-  }, [pathname, router, validTab])
+  }, [normalizedTab, pathname, requestQuery, requestedTab, router])
   const handleTabChange = (value: string) => {
     if (!validTab(value)) return
-    setActiveTab(value)
     const params = new URLSearchParams(window.location.search)
     params.set('tabs', value)
     router.replace(`${pathname}?${params.toString()}`, { scroll: false })
@@ -172,6 +169,11 @@ export function SettingsContent() {
           {/* AI配置 */}
           <TabsContent value="ai" className="m-0 scan-panel-enter">
             <AIConfigTab />
+          </TabsContent>
+
+          {/* Token 使用 */}
+          <TabsContent value="token-usage" className="m-0 scan-panel-enter">
+            <TokenUsageTab />
           </TabsContent>
 
           {/* 执行环境 */}

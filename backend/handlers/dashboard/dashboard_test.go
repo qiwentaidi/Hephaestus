@@ -32,6 +32,25 @@ func TestDeduplicateDashboardTasks(t *testing.T) {
 	}
 }
 
+func TestParseTokenUsageDays(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		want  int
+	}{
+		{value: "", want: 7},
+		{value: "30", want: 30},
+		{value: "365", want: 365},
+		{value: "366", want: 7},
+		{value: "0", want: 7},
+		{value: "-1", want: 7},
+		{value: "year", want: 7},
+	} {
+		if got := parseTokenUsageDays(tc.value); got != tc.want {
+			t.Fatalf("parseTokenUsageDays(%q) = %d, want %d", tc.value, got, tc.want)
+		}
+	}
+}
+
 func TestCountLatestDashboardFingerprintsUsesLatestTaskRows(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "test.db")), &gorm.Config{})
 	if err != nil {

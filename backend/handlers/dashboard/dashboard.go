@@ -27,11 +27,21 @@ type DashboardTask struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
-func GetDashboardTokenUsageHandler(c *gin.Context) {
-	days := 7
-	if value, err := strconv.Atoi(c.DefaultQuery("days", "7")); err == nil && value >= 1 && value <= 30 {
-		days = value
+const (
+	defaultTokenUsageDays = 7
+	maxTokenUsageDays     = 365
+)
+
+func parseTokenUsageDays(value string) int {
+	days, err := strconv.Atoi(value)
+	if err != nil || days < 1 || days > maxTokenUsageDays {
+		return defaultTokenUsageDays
 	}
+	return days
+}
+
+func GetDashboardTokenUsageHandler(c *gin.Context) {
+	days := parseTokenUsageDays(c.DefaultQuery("days", "7"))
 	store, err := ai.StoreFromAppDB(c.Request.Context())
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Token 用量不可用"})
