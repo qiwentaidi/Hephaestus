@@ -19,6 +19,7 @@ import ruby from 'highlight.js/lib/languages/ruby'
 import sql from 'highlight.js/lib/languages/sql'
 import typescript from 'highlight.js/lib/languages/typescript'
 import yaml from 'highlight.js/lib/languages/yaml'
+import { findAIReferenceMatches } from './ai-reference-links'
 
 for (const [name, language] of Object.entries({ bash, c, cpp, csharp, dockerfile, go, http, java, javascript, json, markdown, nginx, php, plaintext, powershell, ruby, sql, typescript, yaml })) {
   hljs.registerLanguage(name, language)
@@ -48,6 +49,13 @@ export interface MarkdownRenderOptions {
   remoteImages?: 'click' | 'allow'
   copyCodeLabel?: string
   loadImageLabel?: string
+  /** Resolved internal references keyed by `finding:<id>` / `fact:<key>`. */
+  references?: Record<string, MarkdownReferenceLink>
+}
+
+export interface MarkdownReferenceLink {
+  href: string
+  title?: string
 }
 
 
@@ -66,10 +74,46 @@ function unescapeMarkdown(value: string) {
 
 function renderInlineMarkdown(value: string, options: MarkdownRenderOptions = {}) {
   const codeSpans: string[] = []
+  const maskedSyntax: string[] = []
   let html = escapeHTML(value).replace(/`([^`]+)`/g, (_match, code: string) => {
     codeSpans.push(`<code>${code}</code>`)
     return `\u0000${codeSpans.length - 1}\u0000`
   })
+  if (options.references) {
+    // Keep already-markdown links/images opaque so their labels and URLs are not
+    // rewritten as references. Restore them unchanged before normal rendering.
+    html = html.replace(/!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g, (match) => {
+      maskedSyntax.push(match)
+      return `\u0001${maskedSyntax.length - 1}\u0001`
+    })
+    html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (match) => {
+      maskedSyntax.push(match)
+      return `\u0001${maskedSyntax.length - 1}\u0001`
+    })
+    html = html.replace(/https?:\/\/[^\s<\u0000\u0001]+/g, (match) => {
+      maskedSyntax.push(match)
+      return `\u0001${maskedSyntax.length - 1}\u0001`
+    })
+    const matches = findAIReferenceMatches(html)
+    if (matches.length) {
+      let linked = ''
+      let cursor = 0
+      for (const match of matches) {
+        linked += html.slice(cursor, match.index)
+        const target = options.references[match.key]
+        if (target) {
+          codeSpans.push(`<a href="${escapeHTML(target.href)}" class="markdown-reference-link" data-ai-ref="${escapeHTML(match.key)}" data-ai-ref-kind="${match.kind}" data-ai-ref-title="${escapeHTML(target.title || '')}">${match.display}</a>`)
+          linked += `\u0000${codeSpans.length - 1}\u0000`
+        } else {
+          linked += match.display
+        }
+        cursor = match.end
+      }
+      linked += html.slice(cursor)
+      html = linked
+    }
+    html = html.replace(/\u0001(\d+)\u0001/g, (_match, index: string) => maskedSyntax[Number(index)] || '')
+  }
   html = html.replace(/!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g, (_match, alt: string, url: string) => {
     const safeAlt = escapeHTML(alt)
     if (options.allowImages === false) return escapeHTML(alt)
@@ -240,7 +284,7 @@ export function renderMarkdownHTML(markdown: string, options: MarkdownRenderOpti
 
   return DOMPurify.sanitize(html.join(''), {
     USE_PROFILES: { html: true },
-    ADD_ATTR: ['target', 'rel', 'class', 'loading', 'referrerpolicy', 'data-remote-image', 'data-image-alt', 'data-copy-code', 'data-code-language', 'aria-label'],
+    ADD_ATTR: ['target', 'rel', 'class', 'loading', 'referrerpolicy', 'data-remote-image', 'data-image-alt', 'data-copy-code', 'data-code-language', 'aria-label', 'data-ai-ref', 'data-ai-ref-kind', 'data-ai-ref-title'],
     FORBID_TAGS: options?.allowImages === false ? ['img'] : [],
   })
 }

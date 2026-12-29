@@ -215,6 +215,10 @@ export const en: Locale = {
     workerQueued: "Waiting for an available AI Worker",
     workerCancelling: "Waiting for worker and scan exit acknowledgements",
     workerRecovering: "Restoring checkpoints and reconciling interrupted tools",
+    referenceFinding: "Finding",
+    referenceFact: "Fact",
+    referenceOpenFinding: "Open the full finding report",
+    referenceLocateFact: "Locate and select this fact in Evidence",
 
     quotedAssistantMessage: "Quoted assistant message:\n{content}",
     quotedUserMessage: "Quoted user message:\n{content}",

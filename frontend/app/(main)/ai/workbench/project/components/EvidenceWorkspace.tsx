@@ -196,7 +196,7 @@ export function EvidenceWorkspace({ projectId, source, kind, onKindChange, revis
     <section>
       <h3>{title}</h3>
       {content
-        ? <ReportContent value={content} language={language} />
+        ? <ReportContent value={content} language={language} projectId={projectId} returnHref={returnHref} />
         : <p className="text-sm text-muted-foreground">{zh ? '尚未记录' : 'Not recorded'}</p>}
     </section>
   )

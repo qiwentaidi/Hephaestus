@@ -12,7 +12,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import Image from 'next/image'
 import { Suspense, memo, type ChangeEvent, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { renderMarkdownHTML } from '@/lib/markdown'
+import { MarkdownContent } from '@/components/markdown-content'
 import { AlertTriangle, ArrowUp, ArrowUpRight, BrainCircuit, Check, ChevronDown, ChevronRight, CirclePause, Clock3, Copy, FileText, Folder, FolderOpen, GitBranch, Goal, Images, ListTodo, Loader2, MessageSquare, MessageSquarePlus, MessageSquareQuote, Monitor, MoreHorizontal, PanelLeft, PanelLeftOpen, Pencil, Plus, RefreshCw, RotateCw, Search, SendHorizontal, ShieldBan, ShieldCheck, Square, SquareTerminal, Text, Trash2, UserRoundCog, Wrench, X, XCircle } from 'lucide-react'
 import { SquarePaddingLeft } from '@/components/icons/square-padding-left'
 import toast from '@/lib/toast'
@@ -915,7 +915,7 @@ const ActivityStep = memo(function ActivityStep({ activity, activeNode }: { acti
   && previous.activity.blockedMatch === next.activity.blockedMatch)
 
 
-function ThinkingDisclosure({ totalTokens, run, activities, fallbackActive = false, fallbackLabel, completedGoal, stageMessages = [], onQuote }: { totalTokens?: number; run?: AIWorkbenchAgentRun | null; activities: ThinkingActivity[]; fallbackActive?: boolean; fallbackLabel?: string; completedGoal?: GoalRun | null; stageMessages?: TurnAssistantMessage[]; onQuote?: (quote: MessageQuote) => void }) {
+function ThinkingDisclosure({ totalTokens, run, activities, fallbackActive = false, fallbackLabel, completedGoal, stageMessages = [], onQuote, projectId, returnHref }: { totalTokens?: number; run?: AIWorkbenchAgentRun | null; activities: ThinkingActivity[]; fallbackActive?: boolean; fallbackLabel?: string; completedGoal?: GoalRun | null; stageMessages?: TurnAssistantMessage[]; onQuote?: (quote: MessageQuote) => void; projectId?: string; returnHref?: string }) {
   const { t } = useI18n()
   const l = t.aiWorkbench
   const active = !completedGoal && (runIsActive(run) || fallbackActive)
@@ -961,7 +961,7 @@ function ThinkingDisclosure({ totalTokens, run, activities, fallbackActive = fal
               return <ActivityStep key={activity.id || `activity-${Math.max(0, activities.length - visibleCount) + index}`} activity={activity} activeNode={activeNode} />
             })}
           </Trace>
-          {stageMessages.length ? <div className="mt-6 space-y-6">{stageMessages.map((message) => <AssistantMessage key={message.id} content={message.content} createdAt={message.createdAt} onQuote={onQuote ? () => onQuote({ content: message.content, role: 'assistant' }) : undefined} />)}</div> : null}
+          {stageMessages.length ? <div className="mt-6 space-y-6">{stageMessages.map((message) => <AssistantMessage key={message.id} content={message.content} createdAt={message.createdAt} onQuote={onQuote ? () => onQuote({ content: message.content, role: 'assistant' }) : undefined} projectId={projectId} returnHref={returnHref} />)}</div> : null}
         </div>
       </TraceCollapsibleContent>
     </TraceCollapsible>
@@ -992,10 +992,10 @@ function MessageFooter({ content, createdAt, align, onEdit, onQuote, visible = t
   </div>
 }
 
-const MarkdownMessage = memo(function MarkdownMessage({ content, onMouseEnter }: { content: string; onMouseEnter?: () => void }) {
+const MarkdownMessage = memo(function MarkdownMessage({ content, projectId, returnHref, onMouseEnter }: { content: string; projectId?: string; returnHref?: string; onMouseEnter?: () => void }) {
   const { t } = useI18n()
   const l = t.aiWorkbench
-  const html = useMemo(() => renderMarkdownHTML(content, { remoteImages: 'click', copyCodeLabel: l.copyCode, loadImageLabel: l.loadRemoteImage }), [content, l.copyCode, l.loadRemoteImage])
+  const options = useMemo(() => ({ remoteImages: 'click' as const, copyCodeLabel: l.copyCode, loadImageLabel: l.loadRemoteImage }), [l.copyCode, l.loadRemoteImage])
   const handleClick = (event: React.MouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement
     const copyButton = target.closest<HTMLButtonElement>('[data-copy-code]')
@@ -1020,12 +1020,15 @@ const MarkdownMessage = memo(function MarkdownMessage({ content, onMouseEnter }:
       placeholder.replaceWith(image)
     }
   }
-  return <div
-    data-ai-message-quote="assistant"
+  return <MarkdownContent
+    content={content}
+    projectId={projectId}
+    returnHref={returnHref}
+    options={options}
+    messageQuote="assistant"
     onMouseEnter={onMouseEnter}
-    onClick={handleClick}
+    onContentClick={handleClick}
     className="ai-markdown min-w-0 max-w-full [overflow-wrap:anywhere] text-sm leading-7 text-foreground [&_.markdown-table]:max-w-full [&_.markdown-table]:my-5 [&_.markdown-table]:overflow-x-auto [&_a]:text-primary [&_a]:underline-offset-4 hover:[&_a]:underline [&_blockquote]:my-4 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-4 [&_blockquote]:text-muted-foreground [&_code]:rounded [&_code]:bg-muted/60 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.92em] [&_h1]:mb-4 [&_h1]:mt-7 [&_h1]:text-2xl [&_h1]:font-semibold [&_h1]:leading-tight [&_h2]:mb-3 [&_h2]:mt-7 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:leading-tight [&_h3]:mb-2.5 [&_h3]:mt-6 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:leading-tight [&_h4]:mb-2 [&_h4]:mt-5 [&_h4]:text-base [&_h4]:font-semibold [&_h4]:leading-tight [&_hr]:my-6 [&_hr]:border-border/80 [&_li]:pl-1 [&_li]:leading-7 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:pl-5 [&_p]:my-3 [&_p]:leading-7 [&_pre]:max-w-full [&_pre]:whitespace-pre [&_pre]:[overflow-wrap:normal] [&_pre]:my-4 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:border [&_pre]:border-border/70 [&_pre]:bg-muted/30 [&_pre]:p-3 [&_pre]:text-xs [&_pre]:leading-6 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_strong]:font-semibold [&_table]:w-full [&_table]:min-w-[560px] [&_table]:border-collapse [&_table]:text-sm [&_td]:border-b [&_td]:border-border/70 [&_td]:px-3 [&_td]:py-2 [&_td]:align-top [&_td]:leading-6 [&_th]:border-b [&_th]:border-border [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-semibold [&_ul]:my-3 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5 first:[&_h1]:mt-0 first:[&_h2]:mt-0 first:[&_h3]:mt-0"
-    dangerouslySetInnerHTML={{ __html: html }}
   />
 })
 
@@ -1073,14 +1076,14 @@ function ReportAttachmentLink({ attachment, onDownload }: { attachment: ReportAt
   return <div className="mt-3 flex w-full items-center" data-slot="report-attachment"><button type="button" onClick={onDownload} className="inline-flex max-w-full items-center gap-2 rounded-md px-1 py-1 text-sm font-medium text-blue-600 transition-colors hover:bg-blue-500/10 hover:text-blue-700 hover:underline dark:text-blue-400 dark:hover:text-blue-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><FileText className="h-4 w-4 shrink-0" /><span className="truncate" title={attachment.name}>{attachment.name}</span></button></div>
 }
 
-function AssistantMessage({ content, createdAt, onQuote, reportAttachment, onDownloadReport }: { content: string; createdAt?: string | null; onQuote?: () => void; reportAttachment?: ReportAttachment; onDownloadReport?: () => void }) {
+function AssistantMessage({ content, createdAt, onQuote, reportAttachment, onDownloadReport, projectId, returnHref }: { content: string; createdAt?: string | null; onQuote?: () => void; reportAttachment?: ReportAttachment; onDownloadReport?: () => void; projectId?: string; returnHref?: string }) {
   const { language } = useI18n()
   const [toolsVisible, setToolsVisible] = useState(false)
   const displayContent = localizeAssistantText(content, language)
   return (
     <div className="flex justify-start">
       <div className="min-w-0 w-[92%] px-1" onMouseLeave={() => setToolsVisible(false)}>
-        <MarkdownMessage content={displayContent} onMouseEnter={() => setToolsVisible(true)} />
+        <MarkdownMessage content={displayContent} projectId={projectId} returnHref={returnHref} onMouseEnter={() => setToolsVisible(true)} />
         <MessageFooter content={displayContent} createdAt={createdAt} align="left" onQuote={onQuote} visible={toolsVisible} />
         {reportAttachment && onDownloadReport ? <ReportAttachmentLink attachment={reportAttachment} onDownload={onDownloadReport} /> : null}
       </div>
@@ -1096,16 +1099,16 @@ type ConversationRow =
   | { kind: 'live'; key: string }
   | { kind: 'footer'; key: string }
 
-function LegacyMessageTurn({ id, userContent, userCreatedAt, assistantMessages, onQuote, reportAttachment, onDownloadReport }: { id: string; userContent: string; userCreatedAt?: string; assistantMessages: TurnAssistantMessage[]; onQuote: (quote: MessageQuote) => void; reportAttachment?: ReportAttachment; onDownloadReport?: () => void }) {
+function LegacyMessageTurn({ id, userContent, userCreatedAt, assistantMessages, onQuote, reportAttachment, onDownloadReport, projectId, returnHref }: { id: string; userContent: string; userCreatedAt?: string; assistantMessages: TurnAssistantMessage[]; onQuote: (quote: MessageQuote) => void; reportAttachment?: ReportAttachment; onDownloadReport?: () => void; projectId?: string; returnHref?: string }) {
   return (
     <div id={turnElementId(id)} data-ai-turn-id={id} className="scroll-mt-8 space-y-6">
       {userContent ? <UserMessage content={userContent} createdAt={userCreatedAt} onQuote={() => onQuote({ content: userContent, role: 'user' })} /> : null}
-      {assistantMessages.map((message, index) => <AssistantMessage key={message.id} content={message.content} createdAt={message.createdAt} onQuote={() => onQuote({ content: message.content, role: 'assistant' })} reportAttachment={index === assistantMessages.length - 1 ? reportAttachment : undefined} onDownloadReport={index === assistantMessages.length - 1 ? onDownloadReport : undefined} />)}
+      {assistantMessages.map((message, index) => <AssistantMessage key={message.id} content={message.content} createdAt={message.createdAt} onQuote={() => onQuote({ content: message.content, role: 'assistant' })} reportAttachment={index === assistantMessages.length - 1 ? reportAttachment : undefined} onDownloadReport={index === assistantMessages.length - 1 ? onDownloadReport : undefined} projectId={projectId} returnHref={returnHref} />)}
     </div>
   )
 }
 
-const ConversationTurn = memo(function ConversationTurn({ turn, sessionId, goalRun, sessionStatus, allowActive, fallbackLabel, editable, editing, editedContent, onEditStart, onEditChange, onEditCancel, onEditSubmit, onQuote, reportAttachment, onDownloadReport }: { turn: AIWorkbenchConversationTurn; sessionId?: string; goalRun?: GoalRun | null; sessionStatus?: string; allowActive: boolean; fallbackLabel?: string; editable: boolean; editing: boolean; editedContent: string; onEditStart: (turn: AIWorkbenchConversationTurn) => void; onEditChange: (value: string) => void; onEditCancel: () => void; onEditSubmit: () => void; onQuote: (quote: MessageQuote) => void; reportAttachment?: ReportAttachment; onDownloadReport?: () => void }) {
+const ConversationTurn = memo(function ConversationTurn({ turn, sessionId, goalRun, sessionStatus, allowActive, fallbackLabel, editable, editing, editedContent, onEditStart, onEditChange, onEditCancel, onEditSubmit, onQuote, reportAttachment, onDownloadReport, projectId, returnHref }: { turn: AIWorkbenchConversationTurn; sessionId?: string; goalRun?: GoalRun | null; sessionStatus?: string; allowActive: boolean; fallbackLabel?: string; editable: boolean; editing: boolean; editedContent: string; onEditStart: (turn: AIWorkbenchConversationTurn) => void; onEditChange: (value: string) => void; onEditCancel: () => void; onEditSubmit: () => void; onQuote: (quote: MessageQuote) => void; reportAttachment?: ReportAttachment; onDownloadReport?: () => void; projectId?: string; returnHref?: string }) {
   const { t } = useI18n()
   const l = t.aiWorkbench
   const userContent = turn.userMessageView?.content || turn.userMessage?.content || ''
@@ -1119,7 +1122,7 @@ const ConversationTurn = memo(function ConversationTurn({ turn, sessionId, goalR
   const run = inferTurnRun(turn, activities, sessionStatus, allowActive)
   const goal = turn.goalRun || goalRun
   const presentation = goalTurnMessages(assistantMessages, goal)
-  return <div id={turnElementId(turn.id)} data-ai-turn-id={turn.id} className="scroll-mt-8 space-y-6"><div className="space-y-2" data-slot="user-message-with-references">{references.length ? <div className="ml-auto max-w-[92%]" data-slot="sent-asset-references"><AssetReferenceChips references={references} align="end" /></div> : null}{userContent ? editing ? <div className="ml-auto w-full max-w-[92%] space-y-2"><Textarea value={editedContent} onChange={(event) => onEditChange(event.target.value)} aria-label={l.editMessage} autoFocus className="min-h-24 rounded-2xl border-primary/30 bg-primary/5 text-sm leading-7" /><div className="flex justify-end gap-2"><Button type="button" size="sm" variant="ghost" onClick={onEditCancel}>{l.cancel}</Button><Button type="button" size="sm" onClick={onEditSubmit} disabled={!editedContent.trim() || allowActive}><SendHorizontal className="mr-1.5 h-3.5 w-3.5" />{l.send}</Button></div></div> : <UserMessage content={userContent} createdAt={userCreatedAt} onEdit={editable ? () => onEditStart(turn) : undefined} onQuote={() => onQuote({ content: userContent, role: 'user' })} /> : null}{imageCount > 0 && sessionId && turn.userMessage?.id ? <div className="ml-auto max-w-[92%]"><MessageImages sessionId={sessionId} messageId={turn.userMessage.id} count={imageCount} /></div> : null}</div>{run || presentation.completed ? <ThinkingDisclosure totalTokens={turn.totalTokens} run={run} activities={activities} fallbackLabel={fallbackLabel} completedGoal={presentation.completed ? goal : null} stageMessages={presentation.details} onQuote={onQuote} /> : null}{presentation.conclusions.map((message, index) => <AssistantMessage key={message.id} content={message.content} createdAt={message.createdAt} onQuote={() => onQuote({ content: message.content, role: 'assistant' })} reportAttachment={index === presentation.conclusions.length - 1 ? reportAttachment : undefined} onDownloadReport={index === presentation.conclusions.length - 1 ? onDownloadReport : undefined} />)}</div>
+  return <div id={turnElementId(turn.id)} data-ai-turn-id={turn.id} className="scroll-mt-8 space-y-6"><div className="space-y-2" data-slot="user-message-with-references">{references.length ? <div className="ml-auto max-w-[92%]" data-slot="sent-asset-references"><AssetReferenceChips references={references} align="end" /></div> : null}{userContent ? editing ? <div className="ml-auto w-full max-w-[92%] space-y-2"><Textarea value={editedContent} onChange={(event) => onEditChange(event.target.value)} aria-label={l.editMessage} autoFocus className="min-h-24 rounded-2xl border-primary/30 bg-primary/5 text-sm leading-7" /><div className="flex justify-end gap-2"><Button type="button" size="sm" variant="ghost" onClick={onEditCancel}>{l.cancel}</Button><Button type="button" size="sm" onClick={onEditSubmit} disabled={!editedContent.trim() || allowActive}><SendHorizontal className="mr-1.5 h-3.5 w-3.5" />{l.send}</Button></div></div> : <UserMessage content={userContent} createdAt={userCreatedAt} onEdit={editable ? () => onEditStart(turn) : undefined} onQuote={() => onQuote({ content: userContent, role: 'user' })} /> : null}{imageCount > 0 && sessionId && turn.userMessage?.id ? <div className="ml-auto max-w-[92%]"><MessageImages sessionId={sessionId} messageId={turn.userMessage.id} count={imageCount} /></div> : null}</div>{run || presentation.completed ? <ThinkingDisclosure totalTokens={turn.totalTokens} run={run} activities={activities} fallbackLabel={fallbackLabel} completedGoal={presentation.completed ? goal : null} stageMessages={presentation.details} onQuote={onQuote} projectId={projectId} returnHref={returnHref} /> : null}{presentation.conclusions.map((message, index) => <AssistantMessage key={message.id} content={message.content} createdAt={message.createdAt} onQuote={() => onQuote({ content: message.content, role: 'assistant' })} reportAttachment={index === presentation.conclusions.length - 1 ? reportAttachment : undefined} onDownloadReport={index === presentation.conclusions.length - 1 ? onDownloadReport : undefined} projectId={projectId} returnHref={returnHref} />)}</div>
 })
 
 const bottomAnchorThreshold = 96
@@ -1132,6 +1135,8 @@ const ConversationStream = memo(function ConversationStream({ session, liveAssis
   const { t } = useI18n()
   const l = t.aiWorkbench
   const deferredLiveText = useDeferredValue(liveAssistantText)
+  const referenceProjectId = session?.task.projectId || session?.project?.id
+  const referenceReturnHref = session ? `/ai/workbench?session=${encodeURIComponent(session.task.id)}` : undefined
   const scrollHostRef = useRef<HTMLDivElement | null>(null)
   const atBottomRef = useRef(true)
   const lastScrollTopRef = useRef(0)
@@ -1572,16 +1577,16 @@ const ConversationStream = memo(function ConversationStream({ session, liveAssis
             if (row.kind === 'turn') {
               const index = turns.indexOf(row.turn)
               const latest = index === latestTurnIndex
-              content = <ConversationTurn turn={row.turn} sessionId={session.task.id} goalRun={latest && session.goalRun?.mode === 'goal' ? session.goalRun : null} sessionStatus={latest ? sessionStatus : undefined} allowActive={working && latest} fallbackLabel={latest && working && ['queued', 'cancelling'].includes(displayText(sessionStatus).toLowerCase()) ? (session.currentActivity?.label || session.agentState?.currentActivity?.label) : undefined} editable={latest && Boolean(row.turn.userMessage?.id) && !working && !session.task.planRunId} editing={editingMessageId === row.turn.userMessage?.id} editedContent={editedContent} onEditStart={onEditStart} onEditChange={onEditChange} onEditCancel={onEditCancel} onEditSubmit={onEditSubmit} onQuote={onQuote} reportAttachment={latest ? session.reportPreview?.attachment : undefined} onDownloadReport={latest ? onDownloadReport : undefined} />
+              content = <ConversationTurn turn={row.turn} sessionId={session.task.id} goalRun={latest && session.goalRun?.mode === 'goal' ? session.goalRun : null} sessionStatus={latest ? sessionStatus : undefined} allowActive={working && latest} fallbackLabel={latest && working && ['queued', 'cancelling'].includes(displayText(sessionStatus).toLowerCase()) ? (session.currentActivity?.label || session.agentState?.currentActivity?.label) : undefined} editable={latest && Boolean(row.turn.userMessage?.id) && !working && !session.task.planRunId} editing={editingMessageId === row.turn.userMessage?.id} editedContent={editedContent} onEditStart={onEditStart} onEditChange={onEditChange} onEditCancel={onEditCancel} onEditSubmit={onEditSubmit} onQuote={onQuote} reportAttachment={latest ? session.reportPreview?.attachment : undefined} onDownloadReport={latest ? onDownloadReport : undefined} projectId={referenceProjectId} returnHref={referenceReturnHref} />
             } else if (row.kind === 'legacy') {
               const index = legacyTurns.indexOf(row.turn)
-              content = <LegacyMessageTurn id={row.turn.id} userContent={row.turn.userContent} userCreatedAt={row.turn.userCreatedAt} assistantMessages={row.turn.assistantMessages} onQuote={onQuote} reportAttachment={index === legacyTurns.length - 1 ? session.reportPreview?.attachment : undefined} onDownloadReport={index === legacyTurns.length - 1 ? onDownloadReport : undefined} />
+              content = <LegacyMessageTurn id={row.turn.id} userContent={row.turn.userContent} userCreatedAt={row.turn.userCreatedAt} assistantMessages={row.turn.assistantMessages} onQuote={onQuote} reportAttachment={index === legacyTurns.length - 1 ? session.reportPreview?.attachment : undefined} onDownloadReport={index === legacyTurns.length - 1 ? onDownloadReport : undefined} projectId={referenceProjectId} returnHref={referenceReturnHref} />
             } else if (row.kind === 'live') {
-              content = <AssistantMessage content={deferredLiveText} createdAt={new Date().toISOString()} onQuote={() => onQuote({ content: deferredLiveText, role: 'assistant' })} />
+              content = <AssistantMessage content={deferredLiveText} createdAt={new Date().toISOString()} onQuote={() => onQuote({ content: deferredLiveText, role: 'assistant' })} projectId={referenceProjectId} returnHref={referenceReturnHref} />
             } else {
               content = <div className="space-y-6">
                 {apiCoverage && apiCoverage.total > 0 ? <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-border/70 bg-muted/20 px-4 py-3 text-xs text-muted-foreground"><span className="font-medium text-foreground">{l.apiCoverage}</span><span>{l.candidates}{' '}{apiCoverage.total}</span><span>{l.testedEvidence}{' '}{apiCoverage.tested}</span><span>{l.planBlocked}{' '}{apiCoverage.blocked}</span><span>{l.pending}{' '}{apiCoverage.pending}</span></div> : null}
-                {working && !hasActiveTurn ? <ThinkingDisclosure totalTokens={turns.at(-1)?.totalTokens} run={session.agentState?.activeRun} activities={getActivities(session.chatItems)} fallbackActive fallbackLabel={session.currentActivity?.label || session.agentState?.currentActivity?.label} /> : null}
+                {working && !hasActiveTurn ? <ThinkingDisclosure totalTokens={turns.at(-1)?.totalTokens} run={session.agentState?.activeRun} activities={getActivities(session.chatItems)} fallbackActive fallbackLabel={session.currentActivity?.label || session.agentState?.currentActivity?.label} projectId={referenceProjectId} returnHref={referenceReturnHref} /> : null}
               </div>
             }
             return <div key={item.key} data-index={item.index} ref={rowVirtualizer.measureElement} className="absolute left-0 top-0 w-full scroll-mt-8 pb-6" style={{ transform: `translateY(${item.start - listOffset}px)` }}>{content}</div>
@@ -1805,7 +1810,7 @@ function CompoundComposer({ composerRef, bootstrap, projects, selectedProjectId,
   </div></div></div>
 }
 
-function SessionSideChat({ messages, contextText, draft, model, modelOptions, liveText, sending, loadingHistory, retryable, onClose, onContextRemove, onDraftChange, onModelChange, onSubmit, onStop, onRetry }: {
+function SessionSideChat({ messages, contextText, draft, model, modelOptions, liveText, sending, loadingHistory, retryable, onClose, onContextRemove, onDraftChange, onModelChange, onSubmit, onStop, onRetry, projectId, returnHref }: {
   messages: SessionSideChatMessage[]
   contextText: string
   draft: string
@@ -1822,6 +1827,8 @@ function SessionSideChat({ messages, contextText, draft, model, modelOptions, li
   onSubmit: () => void
   onStop: () => void
   onRetry: () => void
+  projectId?: string
+  returnHref?: string
 }) {
   const { t } = useI18n()
   const l = t.aiWorkbench
@@ -1839,8 +1846,8 @@ function SessionSideChat({ messages, contextText, draft, model, modelOptions, li
         {!messages.length && !liveText ? <div className="flex flex-1 flex-col items-center justify-center py-20 text-center">{loadingHistory ? <Loader2 className="h-8 w-8 animate-spin text-muted-foreground/70" /> : <MessageSquarePlus className="h-8 w-8 text-muted-foreground/70" />}<h2 className="mt-4 text-base font-semibold">{loadingHistory ? l.loadingSideHistory : l.sideQuestion}</h2><p className="mt-2 max-w-xs text-sm leading-6 text-muted-foreground">{l.sideDescription}</p></div> : null}
         {messages.map((message) => message.role === 'user'
           ? <UserMessage key={message.id} content={message.content} />
-          : <AssistantMessage key={message.id} content={message.content} />)}
-        {sending ? <div className="flex min-w-0 gap-2 text-sm text-muted-foreground">{liveText ? <div className="min-w-0 flex-1"><MarkdownMessage content={liveText} /></div> : <><Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" />{l.thinking}</>}</div> : null}
+          : <AssistantMessage key={message.id} content={message.content} projectId={projectId} returnHref={returnHref} />)}
+        {sending ? <div className="flex min-w-0 gap-2 text-sm text-muted-foreground">{liveText ? <div className="min-w-0 flex-1"><MarkdownMessage content={liveText} projectId={projectId} returnHref={returnHref} /></div> : <><Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" />{l.thinking}</>}</div> : null}
         {retryable && !sending ? <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1">{l.sideChatIncomplete}</span>
@@ -3367,7 +3374,7 @@ function AIWorkbenchContent() {
     <CompoundComposer composerRef={composerRef} bootstrap={bootstrap} projects={projects} selectedProjectId={selectedProjectId} value={draft} attachments={attachments} assetReferences={assetReferences} onAssetReferencesChange={setAssetReferences} mcpTools={mcpTools} onMCPToolsChange={setMCPTools} goalMode={goalMode} goalRun={session?.goalRun} onGoalModeChange={changeGoalMode} quote={messageQuote} selectedModel={effectiveSelectedModel} queuedMessages={queuedMessages.filter((message) => message.sessionId === activeSessionId)} hasSession={Boolean(activeSessionId)} disabled={composerDisabled} working={working} sending={sendingCurrentSession || stoppingCurrentSession} stopping={stoppingCurrentSession} creating={creating} onChange={setDraft} onQuoteChange={setMessageQuote} onQuoteRemove={() => setMessageQuote(null)} onAttachmentsChange={setAttachments} onProjectChange={setSelectedProjectId} onModelChange={handleModelChange} onQueuedMessageEdit={editQueuedMessage} onQueuedMessageRemove={removeQueuedMessage} onQueuedMessageRetry={retryQueuedMessage} onSubmit={() => void (activeSessionId ? handleSend() : handleCreate())} onStop={() => void handleStop()} />
   </>
   const sideChatVisible = sideChatStateSessionId === activeSessionId
-  const sideChatPanel = <SessionSideChat messages={sideChatVisible ? sideChatMessages : []} contextText={sideChatVisible ? sideChatContextText : ''} draft={sideChatDraft} model={effectiveSideChatModel} modelOptions={modelOptions} liveText={sideChatLiveText} sending={sideChatSending} loadingHistory={sideChatHistoryState === 'loading'} retryable={sideChatVisible && Boolean(sideChatFailedRequest)} onClose={closeSideChat} onContextRemove={() => setSideChatContextText('')} onDraftChange={setSideChatDraft} onModelChange={setSideChatSelectedModel} onSubmit={() => void sendSideChat()} onStop={stopSideChat} onRetry={() => void sendSideChat({ retry: true })} />
+  const sideChatPanel = <SessionSideChat messages={sideChatVisible ? sideChatMessages : []} contextText={sideChatVisible ? sideChatContextText : ''} draft={sideChatDraft} model={effectiveSideChatModel} modelOptions={modelOptions} liveText={sideChatLiveText} sending={sideChatSending} loadingHistory={sideChatHistoryState === 'loading'} retryable={sideChatVisible && Boolean(sideChatFailedRequest)} onClose={closeSideChat} onContextRemove={() => setSideChatContextText('')} onDraftChange={setSideChatDraft} onModelChange={setSideChatSelectedModel} onSubmit={() => void sendSideChat()} onStop={stopSideChat} onRetry={() => void sendSideChat({ retry: true })} projectId={session?.task.projectId || session?.project?.id} returnHref={activeSessionId ? `/ai/workbench?session=${encodeURIComponent(activeSessionId)}` : undefined} />
   const projectSidebar = (mobile: boolean) => {
     const searchActive = search.length > 0 || (mobile ? mobileSearchOpen : searchOpen)
     const closeMobileSidebar = () => {

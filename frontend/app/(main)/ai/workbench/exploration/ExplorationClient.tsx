@@ -137,7 +137,7 @@ function ExplorationPage({ id }: { id: string }) {
       <div className="flex shrink-0 items-center gap-2">{board?.conversation?.status && <Badge variant="outline" className="bg-muted/40 text-muted-foreground">{stateNames[board.conversation.status]?.[zh ? 0 : 1] || board.conversation.status}</Badge>}<Button variant="ghost" size="icon" aria-label={zh ? '刷新链路' : 'Refresh graph'} onClick={() => { setLoading(true); void load() }} disabled={loading}><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /></Button></div>
     </header>
     {error && <p role="alert" className="mx-4 rounded border border-amber-500/30 bg-amber-500/5 p-3 text-sm">{error}</p>}
-    <ExplorationGraphView graph={graph} loading={loading && !board} selected={selected} onSelect={setSelected} returnHref={explorationHref(id)} />
+    <ExplorationGraphView graph={graph} loading={loading && !board} selected={selected} onSelect={setSelected} returnHref={explorationHref(id)} projectId={board?.project.id} />
     <footer className={styles.footer}>{zh ? '沿线索形成问题，验证得到产出，再沿产出深入。会话运行中时，流动虚线标出当前探索方向；会话未运行时，最近一次探索方向保留为静态加粗虚线。来源归属使用灰色虚线，待验证关系使用琥珀色虚线；取消或未执行只体现在节点状态上，不改变关系本身。起点、目标和意图显示过程状态；漏洞人工处置在漏洞管理中进行。' : 'Follow evidence, outputs and proofs. While a conversation is running, animated dashes mark its current direction; when none is running, the latest explored direction stays as a static, thicker dashed path. Source ownership uses a gray dashed line and tentative relations use an amber dashed line; cancellation or non-execution is a node state, not a different relation. Starts, goals and intents carry process state; findings are dispositioned in vulnerability management.'}{board && (board.exploration?.truncated || board.facts.length >= 1000 || (board.contextFacts?.length || 0) >= 1000) && <strong> {zh ? '已达到接口返回上限，当前为部分记录。' : 'API limit reached; this is a partial graph.'}</strong>}</footer>
   </div>
 }
@@ -159,8 +159,8 @@ function GraphControls({ mode, onModeChange, zh }: { mode: PanMode; onModeChange
     <button type="button" className={styles.controlButton} title={zh ? '适配视图' : 'Fit view'} aria-label={zh ? '适配视图' : 'Fit view'} onClick={() => void fitView({ ...fitOptions, duration: 200 })}><Maximize2 size={14} /></button>
   </div>
 }
-export function ExplorationGraphView({ graph, upstreamGraph = graph, loading = false, selected, onSelect, returnHref, onEvidence, showAllRelations = false, showRelationToggle = true, hideDetails = false, showFactLegend = true, fitKey = '' }: {
-  graph: ExplorationGraph; upstreamGraph?: ExplorationGraph; loading?: boolean; selected: string | null; onSelect: (id: string | null) => void; returnHref: string; onEvidence?: (id: string) => void; showAllRelations?: boolean; showRelationToggle?: boolean; hideDetails?: boolean; showFactLegend?: boolean; fitKey?: string
+export function ExplorationGraphView({ graph, upstreamGraph = graph, loading = false, selected, onSelect, returnHref, projectId, onEvidence, showAllRelations = false, showRelationToggle = true, hideDetails = false, showFactLegend = true, fitKey = '' }: {
+  graph: ExplorationGraph; upstreamGraph?: ExplorationGraph; loading?: boolean; selected: string | null; onSelect: (id: string | null) => void; returnHref: string; projectId?: string; onEvidence?: (id: string) => void; showAllRelations?: boolean; showRelationToggle?: boolean; hideDetails?: boolean; showFactLegend?: boolean; fitKey?: string
 }) {
   const { language } = useI18n(); const zh = language === 'zh'
   const [query, setQuery] = useState(''), [kind, setKind] = useState('all')
@@ -309,12 +309,12 @@ export function ExplorationGraphView({ graph, upstreamGraph = graph, loading = f
         <div className={styles.legend}><div className="flex flex-wrap gap-x-3 gap-y-2">{(['start', 'goal', ...(showFactLegend ? ['fact' as const] : []), 'intent', 'finding', 'digest'] as const).map(k => { const Icon = kinds[k].icon; return <span key={k} className="inline-flex items-center gap-1.5"><Icon size={13} style={{ color: kinds[k].color }} />{kinds[k][language]}</span> })}</div><div className="mt-2 flex flex-wrap gap-4 border-t border-border/60 pt-2 text-muted-foreground"><span className={styles.flowLegend}><svg className={styles.flowLegendLine} viewBox="0 0 18 4" aria-hidden="true"><line x1="0" y1="2" x2="18" y2="2" /></svg>{zh ? '当前探索方向' : 'Current direction'}</span>{(['spawns', 'derived_from', 'yields', 'proves'] as const).map(relation => <span key={relation}><span style={{ color: relationColors[relation] }}>── </span>{relationNames[relation][zh ? 0 : 1]}</span>)}<span><span style={{ color: '#94a3b8' }}>┄┄ </span>{zh ? '来源归属' : 'Source'}</span><span><span style={{ color: '#b7791f' }}>┄┄ </span>{zh ? '待验证' : 'Tentative'}</span></div></div>
         {!loading && visible.nodes.length === 0 && <p className={styles.empty}>{zh ? '没有匹配的节点' : 'No matching nodes'}</p>}
       </div>
-      {active && !hideDetails && <NodeDetail key={active.id} node={active} direction={nodeDirections.get(active.id)} language={language} returnHref={returnHref} onExpand={active.kind === 'digest' ? () => {setExpandedDigests(previous => new Set([...previous, active.id])); setFocus(null); setKind('all'); setQuery(''); setSelected(null)} : undefined} onEvidence={onEvidence ? () => onEvidence(active.id) : undefined} onClose={() => setSelected(null)} />}
+      {active && !hideDetails && <NodeDetail key={active.id} node={active} direction={nodeDirections.get(active.id)} language={language} returnHref={returnHref} projectId={projectId} onExpand={active.kind === 'digest' ? () => {setExpandedDigests(previous => new Set([...previous, active.id])); setFocus(null); setKind('all'); setQuery(''); setSelected(null)} : undefined} onEvidence={onEvidence ? () => onEvidence(active.id) : undefined} onClose={() => setSelected(null)} />}
     </div>
   </div>
 }
 
-function NodeDetail({ node, direction, language, returnHref, onClose, onEvidence, onExpand }: { node: ExplorationNode; direction?: 'live' | 'recent'; language: 'zh' | 'en'; returnHref: string; onClose: () => void; onEvidence?: () => void; onExpand?: () => void }) {
+function NodeDetail({ node, direction, language, returnHref, projectId, onClose, onEvidence, onExpand }: { node: ExplorationNode; direction?: 'live' | 'recent'; language: 'zh' | 'en'; returnHref: string; projectId?: string; onClose: () => void; onEvidence?: () => void; onExpand?: () => void }) {
   const zh = language === 'zh'
   const { t } = useI18n()
   const findingLabels = useMemo(() => getFindingLabels(t.vulnerabilityManagement), [t.vulnerabilityManagement])
@@ -337,7 +337,7 @@ function NodeDetail({ node, direction, language, returnHref, onClose, onEvidence
     {node.kind === 'missing' && <p className="mb-3 text-sm text-muted-foreground">{zh ? '关联事实未包含在当前数据中，无法展示其内容。' : 'The referenced fact is absent from the current data.'}</p>}
     {node.factKey && <p className="mb-4 break-all font-mono text-xs text-muted-foreground">{node.factKey}</p>}
     {node.kind === 'digest' && <div className="mb-4"><p className="mb-3 text-xs text-muted-foreground">{zh ? `收起 ${node.members?.length || 0} 项已冷却的问题与事实；原始记录完整保留，漏洞与目标始终可见。` : `${node.members?.length || 0} settled questions and facts; findings and goals remain visible.`}</p><Button variant="outline" size="sm" onClick={onExpand}>{zh ? '展开原始分支' : 'Expand original branch'}</Button></div>}
-    {node.body && <ReportContent value={node.body} language={language} />}
+    {node.body && <ReportContent value={node.body} language={language} projectId={projectId} returnHref={returnHref} />}
     {(node.conversationId || node.findingId) && <div className="my-4 flex flex-wrap items-center gap-2">
       {node.conversationId && <Button asChild variant="outline" size="sm" className="my-0"><Link href={`/ai/workbench?session=${encodeURIComponent(node.conversationId)}`}>{zh ? '来源会话' : 'Source conversation'}<ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Link></Button>}
       {node.findingId && <Button asChild variant="outline" size="sm" className="my-0"><Link href={findingDetailHref(node.findingId, returnHref)}>{zh ? '查看漏洞完整报告' : 'Open finding report'}<ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Link></Button>}

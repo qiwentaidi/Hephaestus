@@ -213,6 +213,10 @@ export const zh = {
     workerQueued: "等待空闲 AI Worker",
     workerCancelling: "等待执行节点和关联扫描确认停止",
     workerRecovering: "恢复检查点并核对中断工具",
+    referenceFinding: "漏洞",
+    referenceFact: "事实",
+    referenceOpenFinding: "点击打开完整漏洞报告",
+    referenceLocateFact: "点击在证据中定位并选中",
 
     quotedAssistantMessage: "引用助手消息：\n{content}",
     quotedUserMessage: "引用用户消息：\n{content}",

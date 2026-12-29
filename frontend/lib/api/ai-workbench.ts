@@ -2918,6 +2918,31 @@ export async function getAIWorkbenchProjectEvidenceEntry(
   return data.item
 }
 
+/** A resolved prose reference; unresolved references are simply left unlinked. */
+export interface AIWorkbenchReferenceResolution {
+  kind: 'finding' | 'fact' | string
+  value: string
+  status: 'resolved' | 'not_found' | string
+  title?: string
+  findingId?: string
+  factKey?: string
+}
+
+export async function resolveAIWorkbenchReferences(
+  projectId: string,
+  references: { kind: 'finding' | 'fact'; value: string }[],
+  signal?: AbortSignal,
+): Promise<AIWorkbenchReferenceResolution[]> {
+  const response = await fetchWithAuth(`/api/v1/ai/projects/${encodeURIComponent(projectId)}/references/resolve`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ references }),
+    signal,
+  })
+  const data = await parseAPIResponse<{ references: AIWorkbenchReferenceResolution[] }>(response)
+  return Array.isArray(data.references) ? data.references : []
+}
+
 export interface AIWorkbenchFindingQueryParams {
   highRiskOnly?: boolean
   projectId?: string

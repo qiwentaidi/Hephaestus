@@ -1,19 +1,21 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { renderMarkdownHTML } from '@/lib/markdown'
+import { MarkdownContent } from '@/components/markdown-content'
 import { findingReportBlocks } from '@/lib/finding-report-content'
 import { copyToClipboard } from '@/lib/clipboard'
 import toast from 'react-hot-toast'
 import styles from './report.module.css'
 
-export function ReportContent({ value, language }: { value: string; language: 'zh' | 'en' }) {
+const reportMarkdownOptions = { allowImages: false } as const
+
+export function ReportContent({ value, language, projectId, returnHref }: { value: string; language: 'zh' | 'en'; projectId?: string; returnHref?: string }) {
   const zh = language === 'zh'
   const [copied, setCopied] = useState<number | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
   return <div className={styles.content}>{findingReportBlocks(value).map((block, index) => block.kind === 'markdown'
-    ? <div key={index} dangerouslySetInnerHTML={{ __html: renderMarkdownHTML(block.content, { allowImages: false }) }} />
+    ? <MarkdownContent key={index} content={block.content} options={reportMarkdownOptions} projectId={projectId} returnHref={returnHref} />
     : <figure key={index} className={styles.codeBlock}>
       <figcaption className={styles.codeHeader}>
         <span><span className={styles.codeLanguage}>{block.language}</span><span className={styles.codeCaption}>{block.recorded ? (zh ? '原始记录' : 'Recorded excerpt') : (zh ? '代码 / 原文' : 'Code / source')}</span></span>
