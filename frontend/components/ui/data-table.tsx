@@ -372,7 +372,7 @@ export function DataTable<T extends Record<string, any>>({
 								{renderActions && (
 									<TableHead
 										className={cn(
-											'w-24 sticky right-0 z-20 border-l border-border bg-background text-center',
+											'w-24 min-w-24 max-w-24 sticky right-0 z-20 border-l border-border bg-background text-center',
 											showRightFixedShadow && 'table-fixed-column-shadow-left',
 											actionsColumnClassName
 										)}
@@ -444,7 +444,7 @@ export function DataTable<T extends Record<string, any>>({
 									{renderActions && (
 										<TableCell
 											className={cn(
-												'sticky right-0 z-10 border-l border-border bg-background text-center group-hover:bg-muted group-data-[state=selected]:bg-muted',
+												'w-24 min-w-24 max-w-24 sticky right-0 z-10 border-l border-border bg-background text-center group-hover:bg-muted group-data-[state=selected]:bg-muted',
 												showRightFixedShadow && 'table-fixed-column-shadow-left',
 												actionsColumnClassName
 											)}

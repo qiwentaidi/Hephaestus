@@ -165,7 +165,7 @@ export function DomainsTab({ domains, searchQuery }: DomainsTabProps) {
               <TableHead className="w-12">#</TableHead>
               <TableHead>{t.companyInfo.domains.domain}</TableHead>
               <TableHead>{t.companyInfo.domains.belongCompany}</TableHead>
-              <TableHead className={cn('w-32 text-center sticky right-0 z-20 border-l border-border bg-card', showRightFixedShadow && 'table-fixed-column-shadow-left')}>{t.companyInfo.domains.actions}</TableHead>
+              <TableHead className={cn('w-32 min-w-32 max-w-32 text-center sticky right-0 z-20 border-l border-border bg-card', showRightFixedShadow && 'table-fixed-column-shadow-left')}>{t.companyInfo.domains.actions}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -187,7 +187,7 @@ export function DomainsTab({ domains, searchQuery }: DomainsTabProps) {
                     </div>
                   </TableCell>
                   <TableCell>{item.belongCompany}</TableCell>
-                  <TableCell className={cn('text-center sticky right-0 z-10 border-l border-border bg-card group-hover:bg-muted group-data-[state=selected]:bg-muted', showRightFixedShadow && 'table-fixed-column-shadow-left')}>
+                  <TableCell className={cn('w-32 min-w-32 max-w-32 text-center sticky right-0 z-10 border-l border-border bg-card group-hover:bg-muted group-data-[state=selected]:bg-muted', showRightFixedShadow && 'table-fixed-column-shadow-left')}>
                     <div className="flex items-center justify-center gap-2">
                       <TooltipProvider>
                         <Tooltip>

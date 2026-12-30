@@ -563,8 +563,8 @@ export function DirScanResultTable({ taskId, version, config }: DirScanResultTab
 					</Button>
 				</div>
 			),
-			className: 'w-[120px] text-center sticky right-0 z-10 border-l border-border bg-card group-hover:bg-muted group-data-[state=selected]:bg-muted',
-			headerClassName: 'w-[120px] text-center sticky right-0 z-20 border-l border-border bg-card',
+			className: 'w-[140px] min-w-[140px] max-w-[140px] text-center sticky right-0 z-10 border-l border-border bg-card group-hover:bg-muted group-data-[state=selected]:bg-muted',
+			headerClassName: 'w-[140px] min-w-[140px] max-w-[140px] text-center sticky right-0 z-20 border-l border-border bg-card',
 			alwaysVisible: true,
 		},
 	]

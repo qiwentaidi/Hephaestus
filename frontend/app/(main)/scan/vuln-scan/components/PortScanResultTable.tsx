@@ -580,8 +580,8 @@ export function PortScanResultTable({
           </Button>
         </div>
       ),
-      headerClassName: 'w-[88px] min-w-[88px] text-center sticky right-0 z-20 border-l border-border bg-card',
-      className: 'min-w-[88px] sticky right-0 z-10 border-l border-border bg-card text-center group-hover:bg-muted group-data-[state=selected]:bg-muted',
+      headerClassName: 'w-[88px] min-w-[88px] max-w-[88px] text-center sticky right-0 z-20 border-l border-border bg-card',
+      className: 'w-[88px] min-w-[88px] max-w-[88px] sticky right-0 z-10 border-l border-border bg-card text-center group-hover:bg-muted group-data-[state=selected]:bg-muted',
       alwaysVisible: true,
     },
   ], [t])

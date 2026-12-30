@@ -319,13 +319,13 @@ export function TaskManagementView({
                       onCheckedChange={toggleSelectAll}
                     />
                   </TableHead>
-                  <TableHead className="w-[300px] text-center">{t.companyInfo.taskManagement.taskName}</TableHead>
+                  <TableHead className="text-center">{t.companyInfo.taskManagement.taskName}</TableHead>
                   <TableHead className="w-[100px] text-center">{t.companyInfo.taskManagement.status}</TableHead>
                   <TableHead className="w-[120px] text-center">{t.companyInfo.taskManagement.progress}</TableHead>
                   <TableHead className="w-[120px] text-center">{t.companyInfo.taskManagement.count}</TableHead>
                   <TableHead className="w-[180px] text-center">{t.companyInfo.taskManagement.createdAt}</TableHead>
                   <TableHead className="w-[180px] text-center">{t.companyInfo.taskManagement.completedAt}</TableHead>
-                  <TableHead className={cn('w-[96px] text-center sticky right-0 z-20 border-l border-border bg-background', showRightFixedShadow && 'table-fixed-column-shadow-left')}>{t.companyInfo.taskManagement.actions}</TableHead>
+                  <TableHead className={cn('w-[96px] min-w-[96px] max-w-[96px] text-center sticky right-0 z-20 border-l border-border bg-background', showRightFixedShadow && 'table-fixed-column-shadow-left')}>{t.companyInfo.taskManagement.actions}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -376,7 +376,7 @@ export function TaskManagementView({
                     <TableCell className="text-sm text-muted-foreground text-center">
                       {formatDate(task.completedAt)}
                     </TableCell>
-                    <TableCell className={cn('w-[96px] text-center sticky right-0 z-10 border-l border-border bg-background group-hover:bg-muted group-data-[state=selected]:bg-muted', showRightFixedShadow && 'table-fixed-column-shadow-left')}>
+                    <TableCell className={cn('w-[96px] min-w-[96px] max-w-[96px] text-center sticky right-0 z-10 border-l border-border bg-background group-hover:bg-muted group-data-[state=selected]:bg-muted', showRightFixedShadow && 'table-fixed-column-shadow-left')}>
                       <div className="flex items-center justify-center gap-2">
                         {/* 任务控制按钮 */}
                         {task.status === 'running' && (

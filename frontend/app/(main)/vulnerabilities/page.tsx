@@ -935,7 +935,7 @@ function VulnerabilityManagementContent() {
                         }
                       />
                     </TableHead>
-                    <TableHead className="w-[28%] px-4 py-3">{l.findingOrLead}</TableHead>
+                    <TableHead className="px-4 py-3">{l.findingOrLead}</TableHead>
                     <TableHead className="w-[88px] px-4 py-3">{l.severity}</TableHead>
                     <TableHead className="w-[24%] px-4 py-3">{l.target}</TableHead>
                     <TableHead className="w-[108px] px-4 py-3">{l.status}</TableHead>
@@ -943,7 +943,7 @@ function VulnerabilityManagementContent() {
                     <TableHead className="w-[180px] px-4 py-3">{l.sourceSession}</TableHead>
                     <TableHead
                       className={cn(
-                        'sticky right-0 z-20 w-[156px] border-l border-border bg-card px-4 py-3 text-center',
+                        'sticky right-0 z-20 w-[156px] min-w-[156px] max-w-[156px] border-l border-border bg-card px-4 py-3 text-center',
                         showRightFixedShadow &&
                           'table-fixed-column-shadow-left',
                       )}
@@ -1046,7 +1046,7 @@ function VulnerabilityManagementContent() {
                         </TableCell>
                         <TableCell
                           className={cn(
-                            'sticky right-0 z-10 border-l border-border bg-card px-3 py-2 text-center group-hover:bg-muted group-data-[state=selected]:bg-muted',
+                            'sticky right-0 z-10 w-[156px] min-w-[156px] max-w-[156px] border-l border-border bg-card px-3 py-2 text-center group-hover:bg-muted group-data-[state=selected]:bg-muted',
                             showRightFixedShadow &&
                               'table-fixed-column-shadow-left',
                           )}

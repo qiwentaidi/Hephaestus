@@ -407,7 +407,7 @@ export default function ApiDocTestPage() {
                   <TableHead className="w-[180px]">更新时间</TableHead>
                   <TableHead
                     className={cn(
-                      'sticky right-0 z-20 w-[190px] border-l border-border bg-background text-center',
+                      'sticky right-0 z-20 w-[190px] min-w-[190px] max-w-[190px] border-l border-border bg-background text-center',
                       showRightFixedShadow && 'table-fixed-column-shadow-left',
                     )}
                   >
@@ -440,7 +440,7 @@ export default function ApiDocTestPage() {
                       <TableCell data-label="更新时间" className="text-muted-foreground">{formatTime(task.updatedAt)}</TableCell>
                       <TableCell data-label="操作"
                         className={cn(
-                          'sticky right-0 z-10 border-l border-border bg-background text-center group-hover:bg-muted',
+                          'sticky right-0 z-10 w-[190px] min-w-[190px] max-w-[190px] border-l border-border bg-background text-center group-hover:bg-muted',
                           showRightFixedShadow && 'table-fixed-column-shadow-left',
                         )}
                       >

@@ -1176,8 +1176,8 @@ export default function PoCManagerPage() {
     {
       id: 'actions',
       header: t.pocManager.table.actions,
-      headerClassName: 'min-w-[112px] text-center sticky right-0 z-20 border-l border-border bg-card',
-      className: 'min-w-[112px] text-center sticky right-0 z-10 border-l border-border bg-card group-hover:bg-muted group-data-[state=selected]:bg-muted',
+      headerClassName: 'w-[112px] min-w-[112px] max-w-[112px] text-center sticky right-0 z-20 border-l border-border bg-card',
+      className: 'w-[112px] min-w-[112px] max-w-[112px] text-center sticky right-0 z-10 border-l border-border bg-card group-hover:bg-muted group-data-[state=selected]:bg-muted',
       alwaysVisible: true,
       cell: (item) => (
         <div className="flex items-center justify-center gap-2">

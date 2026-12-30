@@ -658,7 +658,7 @@ export function TaskManagementView({
 											onCheckedChange={handleSelectAll}
 										/>
 									</TableHead>
-									<TableHead className="w-[300px] text-center">{t.vulnScan.taskName}</TableHead>
+									<TableHead className="text-center">{t.vulnScan.taskName}</TableHead>
 									<TableHead className="w-[100px] text-center">{t.vulnScan.taskManagement.type}</TableHead>
 									<TableHead className="w-[100px] text-center">{t.vulnScan.taskManagement.riskLevel}</TableHead>
 									<TableHead className="w-[100px] text-center">{t.vulnScan.status}</TableHead>
@@ -666,7 +666,7 @@ export function TaskManagementView({
 									<TableHead className="w-[180px] text-center">{t.vulnScan.taskManagement.scanCount}</TableHead>
 										<TableHead className="w-[120px] text-center">{t.vulnScan.createTime}</TableHead>
 										<TableHead className="w-[120px] text-center">{t.vulnScan.completedTime}</TableHead>
-										<TableHead className={cn('w-[180px] text-center sticky right-0 z-20 border-l border-border bg-background', showRightFixedShadow && 'table-fixed-column-shadow-left')}>
+										<TableHead className={cn('w-[180px] min-w-[180px] max-w-[180px] text-center sticky right-0 z-20 border-l border-border bg-background', showRightFixedShadow && 'table-fixed-column-shadow-left')}>
 										{t.vulnScan.action}
 									</TableHead>
 								</TableRow>
@@ -759,7 +759,7 @@ export function TaskManagementView({
 										<TableCell className="text-sm text-muted-foreground text-center">
 											{formatDate(task.completedAt)}
 										</TableCell>
-										<TableCell className={cn('text-center sticky right-0 z-10 border-l border-border bg-background group-hover:bg-muted group-data-[state=selected]:bg-muted', showRightFixedShadow && 'table-fixed-column-shadow-left')}>
+										<TableCell className={cn('w-[180px] min-w-[180px] max-w-[180px] text-center sticky right-0 z-10 border-l border-border bg-background group-hover:bg-muted group-data-[state=selected]:bg-muted', showRightFixedShadow && 'table-fixed-column-shadow-left')}>
 											<div className="flex items-center justify-center gap-2">
 												{/* 任务控制按钮（仅图标，文字通过 Tooltip 显示） */}
 												{task.status === 'pending' && (

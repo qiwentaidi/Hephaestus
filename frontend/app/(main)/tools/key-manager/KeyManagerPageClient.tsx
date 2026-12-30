@@ -482,7 +482,7 @@ export default function KeyManagerPageClient() {
 									<TableHead className="w-[160px]">{i18n.columns.updatedAt}</TableHead>
 									<TableHead
 										className={cn(
-											'w-[160px] text-center sticky right-0 z-20 border-l border-border bg-background',
+											'w-[160px] min-w-[160px] max-w-[160px] text-center sticky right-0 z-20 border-l border-border bg-background',
 											showRightFixedShadow && 'table-fixed-column-shadow-left',
 										)}
 									>
@@ -549,7 +549,7 @@ export default function KeyManagerPageClient() {
 										</TableCell>
 										<TableCell
 											className={cn(
-												'text-center sticky right-0 z-10 border-l border-border bg-background group-hover:bg-muted',
+												'w-[160px] min-w-[160px] max-w-[160px] text-center sticky right-0 z-10 border-l border-border bg-background group-hover:bg-muted',
 												showRightFixedShadow && 'table-fixed-column-shadow-left',
 											)}
 										>
