@@ -5,10 +5,15 @@ import Link from 'next/link'
 import {
   AlertCircle,
   ArrowUpRight,
+  ChevronDown,
   ChevronRight,
   Crosshair,
   Globe2,
-  HelpCircle,
+  ChartNoAxesColumn,
+  LocateFixed,
+  Minus,
+  Plus,
+  PanelRight,
   Layers3,
   MapPinned,
   RefreshCw,
@@ -20,7 +25,12 @@ import {
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { fetchWithAuth } from '@/lib/api'
@@ -29,6 +39,7 @@ import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import toast from '@/lib/toast'
 
+import './asset-map.css'
 import { AssetDetailSheet } from './AssetDetailSheet'
 
 /* -------------------------------------------------------------------------- */
@@ -36,14 +47,17 @@ import { AssetDetailSheet } from './AssetDetailSheet'
 /* -------------------------------------------------------------------------- */
 
 type MapLibreMap = {
-  addControl: (control: unknown, position?: string) => void
+  zoomIn: () => void
+  zoomOut: () => void
+  fitBounds: (bounds: [[number, number], [number, number]], options: Record<string, unknown>) => void
   addLayer: (layer: Record<string, unknown>, beforeId?: string) => void
   addSource: (id: string, source: Record<string, unknown>) => void
-  flyTo: (options: { center: [number, number]; zoom: number; duration: number }) => void
+  flyTo: (options: { center: [number, number]; zoom: number; duration: number; offset?: [number, number] }) => void
   getCanvas: () => HTMLCanvasElement
   getLayer: (id: string) => unknown
   getSource: (id: string) => { setData?: (data: unknown) => void } | undefined
   getZoom: () => number
+  project: (coordinate: [number, number]) => { x: number; y: number }
   on: (
     event: string,
     layerOrCallback: string | ((event: Record<string, unknown>) => void),
@@ -71,7 +85,6 @@ type MapLibreMarker = {
 
 type MapLibreGlobal = {
   Map: new (options: Record<string, unknown>) => MapLibreMap
-  NavigationControl: new (options?: Record<string, unknown>) => unknown
   Popup: new (options?: Record<string, unknown>) => MapLibrePopup
   Marker: new (options?: Record<string, unknown>) => MapLibreMarker
   setWorkerUrl?: (url: string) => void
@@ -89,7 +102,19 @@ declare global {
 
 type DimensionStat = { name: string; count: number }
 
+type MapSummary = {
+  ipCount: number
+  domainCount: number
+  serviceCount: number
+  riskAssetCount: number
+  criticalCount: number
+  highCount: number
+  mediumCount: number
+}
+
 type AssetMapRegion = {
+  domainCount?: number
+  riskAssetCount?: number
   province: string
   provinceLabel: string
   assetCount: number
@@ -158,6 +183,10 @@ type AssetMapOverview = {
 }
 
 type AssetMapAsset = {
+  assetType?: string
+  ips?: string[]
+  cdn?: boolean
+  domains?: { value: string; assetId?: string; riskCount: number; cdn?: boolean }[]
   assetId?: string
   value: string
   location: string
@@ -184,6 +213,7 @@ type AssetMapAsset = {
 }
 
 type AssetMapAssetList = {
+  summary?: MapSummary
   items: AssetMapAsset[]
   total: number
   page: number
@@ -192,9 +222,9 @@ type AssetMapAssetList = {
 
 type MapScope = 'located' | 'internal' | 'unresolved' | 'overseas'
 type MapMode = 'china' | 'world'
-type MapColorMode = 'assets' | 'risk'
+type MapColorMode = 'assets' | 'risk' | 'domains' | 'owners'
 type RiskFilter = 'all' | 'critical' | 'high' | 'medium' | 'any'
-type DetailTab = 'assets' | 'cities' | 'operators'
+type DetailTab = 'risk' | 'ip' | 'domain' | 'service' | 'cities' | 'operators' | 'asn'
 
 type GeoFeature = {
   type: 'Feature'
@@ -227,7 +257,6 @@ type Palette = {
 const municipalityProvinces = new Set(['北京', '天津', '上海', '重庆', '香港', '澳门'])
 
 const chinaCenter: [number, number] = [104.1954, 35.8617]
-const worldCenter: [number, number] = [15, 22]
 const chinaGeoURL = '/geo/china-provinces.json'
 const worldGeoURL = '/geo/world-countries.json'
 const mapLibreAssetBase = '/maplibre-gl'
@@ -430,8 +459,15 @@ function readPalette(host: HTMLElement | null): Palette {
   }
 }
 
+function regionMetric(region: AssetMapRegion, mode: MapColorMode) {
+  if (mode === 'domains') return region.domainCount ?? 0
+  if (mode === 'owners') return region.riskAssetCount ?? 0
+  if (mode === 'risk') return region.criticalCount + region.highCount
+  return region.assetCount
+}
+
 function buildChoroplethExpression(palette: Palette, max: number, colorMode: MapColorMode) {
-  const property = colorMode === 'risk' ? 'risk' : 'count'
+  const property = colorMode === 'assets' ? 'count' : colorMode
   const ceiling = Math.max(1, max)
   return [
     'interpolate',
@@ -536,7 +572,7 @@ export function AssetMapView() {
         selected: 'Selected',
         tabAssets: 'Assets',
         tabCities: 'Cities',
-        tabOperators: 'Operators / ASN',
+        tabOperators: 'Operators',
         all: 'All',
         critical: 'Critical',
         high: 'High',
@@ -575,7 +611,7 @@ export function AssetMapView() {
         overseas: '境外',
         domestic: '国内',
         world: '海外',
-        searchPlaceholder: '搜索 IP / C 段 / 运营商',
+        searchPlaceholder: '在当前列表搜索 IP / 域名',
         windowAll: '全部时间',
         window7d: '近 7 天',
         window30d: '近 30 天',
@@ -600,8 +636,8 @@ export function AssetMapView() {
         colorByRisk: '高危数',
         selected: '已选',
         tabAssets: '资产列表',
-        tabCities: '城市分布',
-        tabOperators: '运营商 / ASN',
+        tabCities: '城市',
+        tabOperators: '运营商',
         all: '全部',
         critical: '严重',
         high: '高危',
@@ -642,6 +678,11 @@ export function AssetMapView() {
   const provinceFeaturesRef = useRef<Map<string, GeoFeature>>(new Map())
 
 
+  const [rankPreference, setRankPreference] = useState<boolean | null>(null)
+  const [detailOpen, setDetailOpen] = useState(false)
+  const [compact, setCompact] = useState(false)
+  const [zoomLevel, setZoomLevel] = useState(3)
+  const [focusRevision, setFocusRevision] = useState(0)
   const [mapReady, setMapReady] = useState(false)
   const [geoVersion, setGeoVersion] = useState(0)
   const [palette, setPalette] = useState<Palette>(defaultPalette)
@@ -663,7 +704,13 @@ export function AssetMapView() {
   const [windowKey, setWindowKey] = useState('')
   const [searchInput, setSearchInput] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
-  const [detailTab, setDetailTab] = useState<DetailTab>('assets')
+  const [detailTab, setDetailTab] = useState<DetailTab>('risk')
+  const [summary, setSummary] = useState<MapSummary>()
+  const view = detailTab === 'cities' || detailTab === 'operators' || detailTab === 'asn' ? null : detailTab
+  const riskAssetsLabel = isEnglish ? 'Risk assets' : '风险资产'
+  const domainLabel = isEnglish ? 'Domains' : '域名'
+  const serviceLabel = isEnglish ? 'Services' : '服务'
+  const types: Record<string, string> = { ip: 'IP', domain: domainLabel, url: 'URL', service: serviceLabel, certificate: isEnglish ? 'Certificate' : '证书' }
   const [page, setPage] = useState(1)
   const [refreshKey, setRefreshKey] = useState(0)
   const [detailAssetId, setDetailAssetId] = useState<string | null>(null)
@@ -722,15 +769,8 @@ export function AssetMapView() {
       ? overview?.nonPublicIpAssets || 0
       : overview?.unresolvedIpAssets || 0
     : isWorldMode
-    ? detailCountry?.assetCount || detailCountry?.count || 0
-    : detailRegion?.assetCount || 0
-  const detailCritical = isWorldMode ? detailCountry?.criticalCount || 0 : detailRegion?.criticalCount || 0
-  const detailHigh = isWorldMode ? detailCountry?.highCount || 0 : detailRegion?.highCount || 0
-  const detailMedium = isWorldMode ? detailCountry?.mediumCount || 0 : detailRegion?.mediumCount || 0
-  const detailInherited =
-    (isWorldMode ? detailCountry?.inheritedCritical || 0 : detailRegion?.inheritedCritical || 0) +
-    (isWorldMode ? detailCountry?.inheritedHigh || 0 : detailRegion?.inheritedHigh || 0) +
-    (isWorldMode ? detailCountry?.inheritedMedium || 0 : detailRegion?.inheritedMedium || 0)
+    ? detailCountry?.assetCount || detailCountry?.count || (!selectedCountry ? overview?.overseasIpAssets || 0 : 0)
+    : detailRegion?.assetCount || (!selectedProvince ? overview?.locatedIpAssets || 0 : 0)
   const detailCities = (isWorldMode ? detailCountry?.cities || [] : detailRegion?.cities || []).filter(
     (city) =>
       isWorldMode ||
@@ -747,20 +787,7 @@ export function AssetMapView() {
     : isWorldMode
     ? detailCountry?.countryLabel || detailCountry?.name || copy.overseas
     : detailRegion?.provinceLabel || copy.domestic
-  const detailSubtitle = rankingDisabled
-    ? scope === 'internal'
-      ? copy.internalOnly
-      : copy.unresolvedOnly
-    : isWorldMode
-    ? copy.overseasOnly
-    : selectedCity
-    ? `${detailRegion?.provinceLabel || ''} · ${selectedCity}`
-    : detailRegion
-    ? detailRegion.cities.slice(0, 3).map((city) => `${city.name} ${formatNumber(city.count, isEnglish)}`).join(' · ')
-    : copy.noData
-
-  const showEmptyMap =
-    scope === 'located' && !overviewLoading && (overview?.locatedIpAssets || 0) === 0 && !overview?.regions.length
+  const showEmptyMap = Boolean(overview && !overviewLoading && isGeoScope && !rankItems.length)
 
   /* ------------------------------- data ---------------------------------- */
 
@@ -783,7 +810,10 @@ export function AssetMapView() {
         if (!response.ok || !payload.success || !payload.data) {
           throw new Error(payload.error || copy.loadFailed)
         }
-        setOverview(payload.data)
+        const next = payload.data
+        setOverview(next)
+        setSelectedProvince((current) => next.regions.some((row) => row.province === current) ? current : '')
+        setSelectedCountry((current) => next.countries.some((row) => (row.country || row.name) === current) ? current : '')
       })
       .catch((requestError) => {
         if (controller.signal.aborted) return
@@ -802,29 +832,19 @@ export function AssetMapView() {
   }, [colorMode, hasRiskData])
 
   useEffect(() => {
-    if (!overview) return
-    if (mode === 'china') {
-      if (scope === 'located') {
-        setSelectedProvince((current) => {
-          if (current && overview.regions.some((region) => region.province === current)) return current
-          return overview.regions[0]?.province || ''
-        })
-      }
-    } else if (scope === 'overseas') {
-      setSelectedCountry((current) => {
-        if (current && overview.countries.some((country) => (country.country || country.name) === current)) return current
-        return overview.countries[0]?.country || overview.countries[0]?.name || ''
-      })
-    }
-  }, [mode, overview, scope])
-
-  useEffect(() => {
+    if (!view || !detailOpen) return
     const controller = new AbortController()
+    if (page === 1) {
+      setAssets([])
+      setAssetsTotal(0)
+      setSummary(undefined)
+    }
     setAssetsLoading(true)
     const params = new URLSearchParams({
       scope,
       page: String(page),
       pageSize: '50',
+      view,
     })
     if (scope === 'located' && selectedProvince) params.set('province', selectedProvince)
     if (scope === 'located' && selectedCity) params.set('city', selectedCity)
@@ -845,7 +865,9 @@ export function AssetMapView() {
         if (!response.ok || !payload.success || !payload.data) {
           throw new Error(payload.error || copy.assetsLoadFailed)
         }
+        if (controller.signal.aborted) return
         const data = payload.data
+        setSummary(data.summary)
         setAssets((current) => (page === 1 ? data.items : [...current, ...data.items]))
         setAssetsTotal(data.total)
       })
@@ -857,7 +879,7 @@ export function AssetMapView() {
         if (!controller.signal.aborted) setAssetsLoading(false)
       })
     return () => controller.abort()
-  }, [copy.assetsLoadFailed, page, refreshKey, risk, scope, searchTerm, selectedCity, selectedCountry, selectedProvince, windowKey])
+  }, [copy.assetsLoadFailed, detailOpen, view, page, refreshKey, risk, scope, searchTerm, selectedCity, selectedCountry, selectedProvince, windowKey])
 
   /* ------------------------------- map ----------------------------------- */
 
@@ -906,13 +928,17 @@ export function AssetMapView() {
           style: blankMapStyle,
           center: chinaCenter,
           zoom: 3.2,
-          minZoom: 0.8,
+          minZoom: -1,
           maxZoom: 7,
           attributionControl: false,
+          renderWorldCopies: false,
         })
-        map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
+        map.on('zoomend', () => setZoomLevel(map.getZoom()))
         mapRef.current = map
-        resizeObserver = new ResizeObserver(() => map.resize?.())
+        resizeObserver = new ResizeObserver(() => {
+          map.resize?.()
+          setCompact(container.clientWidth < 960)
+        })
         resizeObserver.observe(container)
         window.requestAnimationFrame(() => map.resize?.())
         window.setTimeout(() => map.resize?.(), 200)
@@ -1021,7 +1047,7 @@ export function AssetMapView() {
             source: 'map-cities',
             paint: {
               'circle-color': currentPalette.city,
-              'circle-opacity': 0.14,
+              'circle-opacity': 0.1,
               'circle-radius': [
                 'interpolate',
                 ['linear'],
@@ -1033,7 +1059,7 @@ export function AssetMapView() {
                 50,
                 14,
                 400,
-                26,
+                18,
               ],
             },
           })
@@ -1241,7 +1267,7 @@ export function AssetMapView() {
     if (!mapReady || !map || !china || !world || !overview) return
 
     const regionsByProvince = new Map(overview.regions.map((region) => [region.province, region]))
-    const maxCount = Math.max(1, ...overview.regions.map((region) => (colorMode === 'risk' ? region.criticalCount + region.highCount : region.assetCount)))
+    const maxCount = Math.max(1, ...overview.regions.map((region) => regionMetric(region, colorMode)))
     const decoratedProvinces: GeoCollection = {
       type: 'FeatureCollection',
       features: china.features.map((feature) => {
@@ -1255,6 +1281,8 @@ export function AssetMapView() {
             province,
             label: region?.provinceLabel || name,
             count: region?.assetCount || 0,
+            domains: region?.domainCount || 0,
+            owners: region?.riskAssetCount || 0,
             risk: (region?.criticalCount || 0) + (region?.highCount || 0),
             inherited: (region?.inheritedCritical || 0) + (region?.inheritedHigh || 0) + (region?.inheritedMedium || 0),
             medium: region?.mediumCount || 0,
@@ -1326,6 +1354,24 @@ export function AssetMapView() {
     map.setPaintProperty('map-country-dot', 'circle-stroke-color', palette.dotStroke)
   }, [colorMode, mapReady, overview, palette, selectedCountry, selectedCity, selectedProvince])
 
+  const rankOpen = rankPreference ?? !compact
+  const showRanks = rankOpen && (!compact || !detailOpen)
+  const fitOverview = useCallback(() => {
+    const container = mapContainerRef.current
+    if (!container || !mapRef.current) return
+    const wide = !compact
+    if (container.clientHeight < 200) return
+    const padding = {
+      top: wide ? 92 : 124,
+      bottom: wide || container.clientHeight < 400 ? 48 : 126,
+      left: wide && rankOpen ? 292 : 20,
+      right: 24,
+    }
+    mapRef.current.fitBounds(isWorldMode ? [[-155, -46], [175, 70]] : [[73, 17], [135, 54]], {
+      padding, duration: 480, retainPadding: false, linear: true,
+    })
+  }, [compact, isWorldMode, rankOpen])
+
   // Mode switching (China provinces vs world countries).
   useEffect(() => {
     const map = mapRef.current
@@ -1341,15 +1387,29 @@ export function AssetMapView() {
     }
     map.setPaintProperty('map-world-fill', 'fill-opacity', chinaVisible ? 0.2 : 1)
     map.setPaintProperty('map-world-line', 'line-opacity', chinaVisible ? 0.35 : 0.8)
+  }, [isWorldMode, mapReady])
 
-    if (isWorldMode) {
-      const coordinate = selectedCountry ? countryCoordinates[selectedCountry] : null
-      map.flyTo({ center: coordinate || worldCenter, zoom: coordinate ? 2.6 : 1.2, duration: 560 })
-    } else {
-      const coordinate = selectedProvince ? provinceCentersRef.current.get(selectedProvince) : null
-      map.flyTo({ center: coordinate || chinaCenter, zoom: coordinate ? 4.2 : 3.2, duration: 560 })
+  useEffect(() => {
+    const map = mapRef.current
+    if (!mapReady || !map) return
+    const coordinate = isWorldMode
+      ? countryCoordinates[selectedCountry]
+      : selectedCity
+      ? cityFeatureCoordinate(selectedProvince, selectedCity, provinceCentersRef.current)
+      : provinceCentersRef.current.get(selectedProvince)
+    if (!coordinate) {
+      fitOverview()
+      return
     }
-  }, [isWorldMode, mapReady, selectedCountry, selectedProvince])
+    const width = map.getCanvas().clientWidth
+    map.flyTo({
+      center: coordinate, zoom: isWorldMode ? 2.6 : selectedCity ? 5.4 : 4.3,
+      duration: 520,
+      offset: width >= 960
+        ? [rankOpen ? -62 : -202, 16]
+        : [0, Math.round(56 - map.getCanvas().clientHeight * 0.28)],
+    })
+  }, [fitOverview, mapReady, isWorldMode, rankOpen, selectedCountry, selectedProvince, selectedCity, focusRevision])
 
   // Labels are DOM markers so Chinese names render without a glyph server.
   useEffect(() => {
@@ -1360,7 +1420,15 @@ export function AssetMapView() {
     markersRef.current.forEach((marker) => marker.remove())
     markersRef.current = []
 
+    // Reserve space for the selected label first, then fit other names in rank order.
+    const labels: Array<{ x: number; y: number; halfWidth: number }> = []
     const addMarker = (coordinate: [number, number], text: string, className: string, anchor: string, offset: [number, number]) => {
+      const point = map.project(coordinate)
+      const halfWidth = text.length * 7 + 5
+      const x = point.x + offset[0] + (anchor === 'left' ? halfWidth : 0)
+      const y = point.y + offset[1]
+      if (labels.some((label) => Math.abs(x - label.x) < label.halfWidth + halfWidth && Math.abs(y - label.y) < 22)) return
+      labels.push({ x, y, halfWidth })
       const element = document.createElement('div')
       element.className = className
       element.textContent = text
@@ -1371,10 +1439,9 @@ export function AssetMapView() {
     }
 
     if (!isWorldMode) {
-      const labelLimit = 13
+      const labelLimit = zoomLevel < 3 ? 6 : zoomLevel < 4 ? 12 : 22
       const ranked = [...overview.regions].sort((first, second) => second.assetCount - first.assetCount)
-      const labelled = new Set(ranked.slice(0, labelLimit).map((region) => region.province))
-      if (selectedProvince) labelled.add(selectedProvince)
+      const labelled = new Set([selectedProvince, ...ranked.slice(0, labelLimit).map((region) => region.province)])
       for (const province of labelled) {
         const feature = provinceFeaturesRef.current.get(province)
         const coordinate = provinceCentersRef.current.get(province)
@@ -1386,11 +1453,11 @@ export function AssetMapView() {
           shortProvinceName(String(feature.properties.name || province)),
           cn('asset-map-label', isSelected && 'asset-map-label-selected', !region?.assetCount && 'asset-map-label-muted'),
           'center',
-          [0, 0]
+          [0, -21]
         )
       }
 
-      if (selectedProvince) {
+      if (selectedProvince && zoomLevel >= 4) {
         const region = overview.regions.find((item) => item.province === selectedProvince)
         const cities = [...(region?.cities || [])]
           .filter(
@@ -1400,9 +1467,9 @@ export function AssetMapView() {
               (city.name !== region.province && city.name !== region.provinceLabel)
           )
           .sort((first, second) => second.count - first.count)
-          .slice(0, 4)
+          .filter((city) => !selectedCity || city.name === selectedCity)
+          .slice(0, zoomLevel >= 5 ? 4 : 2)
         for (const city of cities) {
-          if (selectedCity && city.name !== selectedCity) continue
           const coordinate = cityFeatureCoordinate(selectedProvince, city.name, provinceCentersRef.current)
           if (!coordinate) continue
           addMarker(
@@ -1410,14 +1477,14 @@ export function AssetMapView() {
             city.name,
             cn('asset-map-city-label', city.name === selectedCity && 'asset-map-city-label-selected'),
             'left',
-            [8, 2]
+            [11, 8]
           )
         }
       }
     } else {
       const ranked = [...overview.countries]
         .sort((first, second) => (second.assetCount || second.count) - (first.assetCount || first.count))
-        .slice(0, 8)
+        .slice(0, zoomLevel < 2 ? 5 : 10)
       for (const country of ranked) {
         const key = country.country || country.name
         const coordinate = countryCoordinates[key]
@@ -1427,7 +1494,7 @@ export function AssetMapView() {
           country.countryLabel || country.name,
           cn('asset-map-label', key === selectedCountry && 'asset-map-label-selected'),
           'center',
-          [0, 0]
+          [0, -21]
         )
       }
     }
@@ -1436,22 +1503,26 @@ export function AssetMapView() {
       markersRef.current.forEach((marker) => marker.remove())
       markersRef.current = []
     }
-  }, [geoVersion, isWorldMode, mapReady, overview, selectedCity, selectedCountry, selectedProvince])
+  }, [geoVersion, isWorldMode, mapReady, overview, selectedCity, selectedCountry, selectedProvince, zoomLevel])
 
   /* ---------------------------- interactions ----------------------------- */
 
-  const selectProvince = useCallback((province: string, focus = true) => {
+  const revealSelection = useCallback(() => {
+    setRisk('all')
+    setDetailOpen(true)
+    if (compact) setRankPreference(null)
+    setFocusRevision((revision) => revision + 1)
+  }, [compact])
+
+  const selectProvince = useCallback((province: string) => {
     setScope('located')
     setMode('china')
     setSelectedProvince(province)
     setSelectedCity('')
     setPage(1)
-    setDetailTab('assets')
-    if (focus) {
-      const coordinate = provinceCentersRef.current.get(province)
-      if (coordinate) mapRef.current?.flyTo({ center: coordinate, zoom: 4.3, duration: 520 })
-    }
-  }, [])
+    setDetailTab('risk')
+    revealSelection()
+  }, [revealSelection])
 
   const selectCity = useCallback((province: string, city: string) => {
     setScope('located')
@@ -1459,18 +1530,18 @@ export function AssetMapView() {
     setSelectedProvince(province)
     setSelectedCity(city)
     setPage(1)
-    setDetailTab('assets')
-    const coordinate = cityFeatureCoordinate(province, city, provinceCentersRef.current)
-    if (coordinate) mapRef.current?.flyTo({ center: coordinate, zoom: 5.4, duration: 520 })
-  }, [])
+    setDetailTab('risk')
+    revealSelection()
+  }, [revealSelection])
 
   const selectCountry = useCallback((country: string) => {
     setScope('overseas')
     setMode('world')
+    revealSelection()
     setSelectedCountry(country)
     setPage(1)
-    setDetailTab('assets')
-  }, [])
+    setDetailTab('risk')
+  }, [revealSelection])
 
   useEffect(() => {
     selectProvinceRef.current = selectProvince
@@ -1481,21 +1552,21 @@ export function AssetMapView() {
   const changeScope = (next: MapScope) => {
     setScope(next)
     setPage(1)
-    setDetailTab('assets')
+    setDetailTab('risk')
     setSelectedCity('')
-    if (next === 'overseas') {
-      setMode('world')
-      const first = overview?.countries[0]
-      setSelectedCountry(first?.country || first?.name || '')
-    } else {
-      setMode('china')
-      if (next === 'located' && !selectedProvince) {
-        setSelectedProvince(overview?.regions[0]?.province || '')
-      }
-      if (next === 'internal' || next === 'unresolved') {
-        setSelectedProvince('')
-      }
-    }
+    setMode(next === 'overseas' ? 'world' : 'china')
+    setSelectedCountry('')
+    setSelectedProvince('')
+    setDetailOpen(false)
+  }
+
+  const resetView = () => {
+    setSelectedCountry('')
+    setSelectedProvince('')
+    setSelectedCity('')
+    setPage(1)
+    setDetailOpen(false)
+    setFocusRevision((revision) => revision + 1)
   }
 
   const refresh = () => {
@@ -1503,7 +1574,7 @@ export function AssetMapView() {
     setPage(1)
   }
 
-  const openAsset = (asset: AssetMapAsset) => {
+  const openAsset = (asset: { assetId?: string }) => {
     if (asset.assetId) {
       setDetailAssetId(asset.assetId)
       return
@@ -1511,96 +1582,56 @@ export function AssetMapView() {
     toast.info(copy.legacyAsset)
   }
 
-  const maxLegend = colorMode === 'risk'
-    ? Math.max(1, ...(overview?.regions || []).map((region) => region.criticalCount + region.highCount))
-    : maxRegionCount
+  const maxLegend = Math.max(1, ...(overview?.regions || []).map((region) => regionMetric(region, colorMode)))
+  const moreViews = [
+    { key: 'cities', label: copy.tabCities, title: copy.cityDistribution, icon: Layers3, items: detailCities },
+    { key: 'operators', label: copy.tabOperators, title: copy.operatorDistribution, icon: Wifi, items: detailOperators },
+    { key: 'asn', label: copy.asnDistribution, title: copy.asnDistribution, icon: Server, items: detailAsns },
+  ] as const
+  const activeMoreView = moreViews.find(({ key }) => key === detailTab)
+  const switchTab = (tab: DetailTab) => {
+    setDetailTab(tab)
+    setPage(1)
+    setRisk('all')
+  }
 
   /* -------------------------------- render ------------------------------- */
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
-      <header className="flex flex-none flex-col gap-3 border-b border-border bg-card/70 px-4 py-3 xl:flex-row xl:items-center xl:justify-between">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/30 bg-primary/10 text-primary">
-            <MapPinned className="size-4" />
-          </span>
-          <div className="min-w-0">
-            <div className="flex items-baseline gap-3">
-              <h1 className="truncate text-lg font-semibold text-foreground">{copy.title}</h1>
-              <span className="text-[11px] text-muted-foreground">{copy.subtitle}</span>
-            </div>
-            <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-              <span>{copy.updatedAt} {formatTime(overview?.updatedAt, isEnglish)}</span>
-              {(overview?.riskAssets?.total || 0) > 0 && (
-                <span
-                  className="rounded border border-border bg-muted/40 px-1.5 py-0.5 text-[10px]"
-                  title={[
-                    `${isEnglish ? 'IP' : 'IP'} ${overview?.riskAssets?.ip || 0}`,
-                    `${isEnglish ? 'Domain' : '域名'} ${overview?.riskAssets?.domain || 0}`,
-                    `${isEnglish ? 'URL' : 'URL'} ${overview?.riskAssets?.url || 0}`,
-                    `${isEnglish ? 'Service' : '服务'} ${overview?.riskAssets?.service || 0}`,
-                    `${isEnglish ? 'Certificate' : '证书'} ${overview?.riskAssets?.certificate || 0}`,
-                    `${copy.critical} ${overview?.riskAssets?.critical || 0}`,
-                    `${copy.high} ${overview?.riskAssets?.high || 0}`,
-                    `${copy.medium} ${overview?.riskAssets?.medium || 0}`,
-                  ].join(' · ')}
-                >
-                  {isEnglish ? 'Risk assets' : '风险资产'} {formatNumber(overview?.riskAssets?.total || 0, isEnglish)}
-                </span>
-              )}
-            </div>
-          </div>
+    <div className="asset-map-view flex h-full min-h-0 flex-col overflow-hidden">
+      <h1 className="sr-only">{copy.title}</h1>
+      <header className="map-toolbar">
+        <div className="map-surface map-search">
+          <Search className="size-4 shrink-0 text-muted-foreground" />
+          <input type="search" value={searchInput}
+            onChange={(event) => {
+              setSearchInput(event.target.value)
+              if (!view) setDetailTab('ip')
+              setDetailOpen(true)
+            }}
+            onFocus={() => { if (searchInput) setDetailOpen(true) }}
+            placeholder={copy.searchPlaceholder} aria-label={copy.searchPlaceholder}
+            className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
+          />
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-stretch gap-0.5 rounded-lg border border-border bg-background p-0.5">
-            {scopeItems.map((item) => {
-              const Icon = item.icon
-              const active = scope === item.key
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => changeScope(item.key)}
-                  className={cn(
-                    'flex min-w-[70px] flex-col items-start gap-0.5 rounded-md border border-transparent px-2.5 py-1 text-left transition-colors',
-                    active
-                      ? 'border-primary/25 bg-primary/10'
-                      : 'hover:bg-muted/70'
-                  )}
-                  aria-pressed={active}
-                >
-                  <span className={cn('flex items-center gap-1 text-[10px]', active ? 'text-primary' : 'text-muted-foreground')}>
-                    <Icon className="size-2.5" />
-                    {item.label}
-                  </span>
-                  <span className={cn('font-mono text-sm font-semibold leading-none', active ? 'text-foreground' : 'text-foreground/80')}>
-                    {formatNumber(item.value, isEnglish)}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-
-          <div className="relative hidden xl:block">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
-              placeholder={copy.searchPlaceholder}
-              className="h-8 w-[220px] pl-8 text-xs"
-              aria-label={copy.searchPlaceholder}
-            />
-          </div>
-
+        <div className="map-surface map-scope">
+          {scopeItems.map(({ key, icon: Icon, label, value }) => (
+            <button key={key} type="button" aria-pressed={scope === key} onClick={() => changeScope(key)}>
+              <Icon className="size-4" />{label}
+              <span className="font-semibold tabular-nums">{formatNumber(value, isEnglish)}</span>
+            </button>
+          ))}
+        </div>
+        <div className="map-surface map-actions">
           <Select
             value={windowKey || 'all'}
             onValueChange={(value) => {
               setWindowKey(value === 'all' ? '' : value)
+              setSelectedCity('')
               setPage(1)
             }}
           >
-            <SelectTrigger size="sm" className="h-8 w-[116px] text-xs" aria-label={copy.windowAll}>
+            <SelectTrigger size="sm" className="h-8 w-auto gap-2 border-0 px-2 text-xs" aria-label={copy.windowAll}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -1611,92 +1642,119 @@ export function AssetMapView() {
             </SelectContent>
           </Select>
 
-          <Button variant="outline" size="sm" className="h-8 gap-1.5 px-2.5" onClick={refresh} disabled={overviewLoading}>
-            <RefreshCw className={cn('size-3.5', overviewLoading && 'animate-spin')} />
-            <span className="hidden sm:inline">{copy.refresh}</span>
-          </Button>
+          <button type="button" aria-label={copy.refresh} title={copy.refresh} onClick={refresh} disabled={overviewLoading}>
+            <RefreshCw className={cn('size-4', overviewLoading && 'animate-spin')} />
+          </button>
+          <button type="button" aria-label={copy.tabAssets} title={copy.tabAssets}
+            aria-expanded={detailOpen} onClick={() => { setPage(1); setDetailOpen(!detailOpen) }}>
+            <PanelRight className="size-4" />
+          </button>
         </div>
       </header>
 
       {(error || mapError) && (
-        <div className="flex flex-none items-center gap-2 border-b border-border bg-amber-500/10 px-4 py-2 text-xs text-amber-700 dark:text-amber-300">
+        <div className="map-notice relative z-20 flex flex-none items-center gap-2 border-b border-border bg-amber-500/10 px-4 py-2 text-xs text-amber-700 dark:text-amber-300">
           <AlertCircle className="size-3.5" />
           <span>{error || mapError}</span>
         </div>
       )}
 
       {!isGeoScope && (
-        <div className="flex flex-none items-center gap-2 border-b border-border bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
+        <div className="map-notice relative z-20 flex flex-none items-center gap-2 border-b border-border bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
           <Server className="size-3.5" />
           <span>{scope === 'internal' ? copy.internalOnly : copy.unresolvedOnly}</span>
         </div>
       )}
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden xl:grid-cols-[240px_minmax(0,1fr)_384px]">
-        <aside className="flex min-h-0 flex-col overflow-hidden border-b border-border bg-card/40 xl:border-b-0 xl:border-r">
-          <div className="flex flex-none items-baseline justify-between px-4 pb-1 pt-3">
-            <span className="text-[11px] font-medium text-muted-foreground">
-              {isWorldMode ? copy.countries : copy.provinces}
-            </span>
-            <span className="text-[10px] text-muted-foreground">
-              {formatNumber(isWorldMode ? overview?.overseasIpAssets || 0 : overview?.locatedIpAssets || 0, isEnglish)} ·{' '}
-              {rankItems.length} {copy.regionCount}
-            </span>
-          </div>
-
-          <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-            {rankItems.map((item, index) => {
-              const isCountry = isWorldMode
-              const key = isCountry ? (item as AssetMapCountry).country || (item as AssetMapCountry).name : (item as AssetMapRegion).province
-              const label = isCountry
-                ? (item as AssetMapCountry).countryLabel || (item as AssetMapCountry).name
-                : (item as AssetMapRegion).provinceLabel
-              const count = isCountry
-                ? (item as AssetMapCountry).assetCount || (item as AssetMapCountry).count
-                : (item as AssetMapRegion).assetCount
-              const active = isCountry ? selectedCountry === key : selectedProvince === key
-              const percent = Math.max(2, Math.round((count / rankMax) * 100))
-              return (
-                <button
-                  key={`${isCountry ? 'country' : 'province'}-${key}`}
-                  type="button"
-                  disabled={rankingDisabled}
-                  onClick={() => (isCountry ? selectCountry(key) : selectProvince(key))}
-                  className={cn(
-                    'relative mb-0.5 flex h-8 w-full items-center gap-2 rounded-md px-2 text-left transition-colors',
-                    active ? 'bg-primary/10 ring-1 ring-inset ring-primary/25' : 'hover:bg-muted/60',
-                    rankingDisabled && 'cursor-not-allowed opacity-45 hover:bg-transparent'
-                  )}
-                  aria-pressed={active}
-                >
-                  <span className="w-4 shrink-0 text-[10px] tabular-nums text-muted-foreground/70">
-                    {String(index + 1).padStart(2, '0')}
-                  </span>
-                  <span className={cn('truncate text-xs', active ? 'font-medium text-foreground' : 'text-foreground/85')}>
-                    {label}
-                  </span>
-                  <span className={cn('ml-auto shrink-0 font-mono text-[11px]', active ? 'text-primary' : 'text-muted-foreground')}>
-                    {formatNumber(count, isEnglish)}
-                  </span>
-                  <span className="absolute inset-x-2 bottom-1 h-px overflow-hidden rounded-full bg-primary/10">
-                    <span
-                      className={cn('block h-full rounded-full', active ? 'bg-primary' : 'bg-primary/30')}
-                      style={{ width: `${percent}%` }}
-                    />
-                  </span>
-                </button>
-              )
-            })}
-            {!overviewLoading && !rankItems.length && (
-              <div className="px-3 py-8 text-center text-[11px] text-muted-foreground">
-                {isWorldMode ? copy.noData : copy.noData}
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        <aside className="map-surface map-ranking" data-open={showRanks} hidden={showEmptyMap || (compact && detailOpen)}>
+          <button className="map-rank-toggle" type="button" aria-expanded={showRanks}
+            onClick={() => setRankPreference(!showRanks)}>
+            <ChartNoAxesColumn className="size-4 text-primary" />
+            {isWorldMode ? copy.countries : copy.provinces}
+            <ChevronRight className={cn('ml-auto size-4 text-muted-foreground', showRanks && 'rotate-90')} />
+          </button>
+          {showRanks && (
+            <>
+              <div className="flex items-center justify-between px-4 pb-2 text-xs text-muted-foreground">
+                <span>{rankItems.length} {copy.regionCount}</span>
+                <span>{isEnglish ? 'IP count' : 'IP 数量'}</span>
               </div>
-            )}
-          </div>
+              <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+                {rankItems.map((item, index) => {
+                  const isCountry = isWorldMode
+                  const key = isCountry ? (item as AssetMapCountry).country || (item as AssetMapCountry).name : (item as AssetMapRegion).province
+                  const label = isCountry
+                    ? (item as AssetMapCountry).countryLabel || (item as AssetMapCountry).name
+                    : (item as AssetMapRegion).provinceLabel
+                  const count = isCountry
+                    ? (item as AssetMapCountry).assetCount || (item as AssetMapCountry).count
+                    : (item as AssetMapRegion).assetCount
+                  const active = isCountry ? selectedCountry === key : selectedProvince === key
+                  const percent = Math.max(2, Math.round((count / rankMax) * 100))
+                  return (
+                    <button
+                      key={`${isCountry ? 'country' : 'province'}-${key}`}
+                      type="button"
+                      disabled={rankingDisabled}
+                      onClick={() => (isCountry ? selectCountry(key) : selectProvince(key))}
+                      className={cn(
+                        'relative mb-0.5 flex h-9 w-full items-center gap-2 rounded-md px-2 text-left transition-colors',
+                        active ? 'bg-primary/10 ring-1 ring-inset ring-primary/25' : 'hover:bg-muted/60',
+                        rankingDisabled && 'cursor-not-allowed opacity-45 hover:bg-transparent'
+                      )}
+                      aria-pressed={active}
+                    >
+                      <span className="w-4 shrink-0 text-[11px] tabular-nums text-muted-foreground/70">
+                        {String(index + 1).padStart(2, '0')}
+                      </span>
+                      <span className={cn('truncate text-xs', active ? 'font-medium text-foreground' : 'text-foreground/85')}>
+                        {label}
+                      </span>
+                      <span className={cn('ml-auto shrink-0 font-mono text-[11px]', active ? 'text-primary' : 'text-muted-foreground')}>
+                        {formatNumber(count, isEnglish)}
+                      </span>
+                      <span className="absolute bottom-1 left-8 right-2 h-0.5 overflow-hidden rounded-full bg-primary/10">
+                        <span
+                          className={cn('block h-full rounded-full', active ? 'bg-primary' : 'bg-primary/30')}
+                          style={{ width: `${percent}%` }}
+                        />
+                      </span>
+                    </button>
+                  )
+                })}
+                {!overviewLoading && !rankItems.length && (
+                  <div className="px-3 py-8 text-center text-[11px] text-muted-foreground">
+                    {copy.noData}
+                  </div>
+                )}
+              </div>
 
+              <div className="map-updated">
+                <span>{copy.updatedAt} {formatTime(overview?.updatedAt, isEnglish)}</span>
+                  {(overview?.riskAssets?.total || 0) > 0 && (
+                    <span
+                      className="rounded border border-border bg-muted/40 px-1.5 py-0.5 text-[11px]"
+                      title={[
+                        `${isEnglish ? 'IP' : 'IP'} ${overview?.riskAssets?.ip || 0}`,
+                        `${isEnglish ? 'Domain' : '域名'} ${overview?.riskAssets?.domain || 0}`,
+                        `${isEnglish ? 'URL' : 'URL'} ${overview?.riskAssets?.url || 0}`,
+                        `${isEnglish ? 'Service' : '服务'} ${overview?.riskAssets?.service || 0}`,
+                        `${isEnglish ? 'Certificate' : '证书'} ${overview?.riskAssets?.certificate || 0}`,
+                        `${copy.critical} ${overview?.riskAssets?.critical || 0}`,
+                        `${copy.high} ${overview?.riskAssets?.high || 0}`,
+                        `${copy.medium} ${overview?.riskAssets?.medium || 0}`,
+                      ].join(' · ')}
+                    >
+                      {isEnglish ? 'Risk assets' : '风险资产'} {formatNumber(overview?.riskAssets?.total || 0, isEnglish)}
+                    </span>
+                  )}
+              </div>
+            </>
+          )}
         </aside>
 
-        <main className="asset-map-canvas-shell relative min-h-[520px] overflow-hidden xl:min-h-0">
+        <main className="asset-map-canvas-shell absolute inset-0 overflow-hidden">
           <div className="asset-map-grid pointer-events-none absolute inset-0" />
           <div className="absolute inset-0 z-0">
             <div
@@ -1706,53 +1764,46 @@ export function AssetMapView() {
             />
           </div>
 
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between p-3">
-            <div className="pointer-events-auto flex items-center gap-1 rounded-md border border-border bg-background/90 p-0.5 shadow-sm backdrop-blur">
-              <span className="px-2 text-[10px] text-muted-foreground">{copy.colorBy}</span>
-              <button
-                type="button"
-                onClick={() => setColorMode('assets')}
-                className={cn('h-6 rounded px-2 text-[10px]', colorMode === 'assets' ? 'bg-primary/15 text-primary' : 'text-muted-foreground')}
-              >
-                {copy.colorByAssets}
-              </button>
-              <button
-                type="button"
-                onClick={() => setColorMode('risk')}
-                disabled={!hasRiskData}
-                title={!hasRiskData ? copy.noRiskData : copy.legendRisk}
-                className={cn(
-                  'h-6 rounded px-2 text-[10px]',
-                  colorMode === 'risk' ? 'bg-primary/15 text-primary' : 'text-muted-foreground',
-                  !hasRiskData && 'cursor-not-allowed opacity-35'
-                )}
-              >
-                {copy.colorByRisk}
-              </button>
-            </div>
+          <div className="map-surface map-zoom">
+            <button type="button" title={isEnglish ? 'Zoom in' : '放大'} aria-label={isEnglish ? 'Zoom in' : '放大'} onClick={() => mapRef.current?.zoomIn()}><Plus /></button>
+            <button type="button" title={isEnglish ? 'Zoom out' : '缩小'} aria-label={isEnglish ? 'Zoom out' : '缩小'} onClick={() => mapRef.current?.zoomOut()}><Minus /></button>
+            <button type="button" title={isEnglish ? 'Reset view' : '复位'} aria-label={isEnglish ? 'Reset view' : '复位'} onClick={resetView}><LocateFixed /></button>
           </div>
-
-          <div className="pointer-events-none absolute bottom-3 left-3 z-10 w-[196px] rounded-lg border border-border bg-background/90 p-2.5 shadow-sm backdrop-blur">
-            <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-              <span>{colorMode === 'risk' ? copy.legendRisk : copy.legendTitle}</span>
-              <span className="font-mono text-foreground/80">{formatNumber(maxLegend, isEnglish)}</span>
+          {!isWorldMode && !showEmptyMap && (
+            <div className="map-surface map-legend">
+              <div className="map-color" role="group" aria-label={copy.colorBy}>
+                {([
+                  ['assets', isEnglish ? 'IP count' : 'IP 数量'],
+                  ['domains', isEnglish ? 'Domains' : '域名数量'],
+                  ['owners', riskAssetsLabel],
+                  ['risk', isEnglish ? 'Crit. / High' : '严重及高危'],
+                ] as const).map(([key, label]) => (
+                  <button key={key} type="button" aria-pressed={colorMode === key}
+                    className={cn('disabled:opacity-40', colorMode === key ? 'bg-primary/15 text-primary' : 'text-muted-foreground')}
+                    disabled={key === 'risk' && !hasRiskData}
+                    title={key === 'risk' ? (hasRiskData ? copy.legendRisk : copy.noRiskData) : label}
+                    onClick={() => setColorMode(key)}>{label}</button>
+                ))}
+              </div>
+              <div
+                className="mt-1.5 h-1.5 rounded-full"
+                style={{ background: `linear-gradient(90deg, ${palette.scale.map((color, i) => color + ' ' + [0, 6, 22, 52, 100][i] + '%').join(',')})` }}
+              />
+              <div className="mt-1 flex justify-between font-mono text-[11px] text-muted-foreground">
+                <span>0</span>
+                <span>{formatNumber(Math.round(maxLegend * 0.5), isEnglish)}</span>
+                <span>{formatNumber(maxLegend, isEnglish)}</span>
+              </div>
+              <div className="mt-2 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <span aria-hidden="true" className="flex shrink-0 items-center gap-1" style={{ color: palette.city }}>
+                  <span className="size-1.5 rounded-full bg-current" />
+                  <span className="size-2 rounded-full bg-current" />
+                  <span className="size-2.5 rounded-full bg-current" />
+                </span>
+                {isEnglish ? 'City points by IP count' : '城市点大小表示 IP 数量'}
+              </div>
             </div>
-            <div
-              className="mt-1.5 h-1.5 rounded-full"
-              style={{ background: `linear-gradient(90deg, ${palette.scale.join(',')})` }}
-            />
-            <div className="mt-1 flex justify-between font-mono text-[9px] text-muted-foreground">
-              <span>0</span>
-              <span>{formatNumber(Math.round(maxLegend * 0.5), isEnglish)}</span>
-              <span>{formatNumber(maxLegend, isEnglish)}</span>
-            </div>
-            <div className="mt-2 flex items-center gap-1.5 text-[9px] text-muted-foreground">
-              <span className="size-1.5 rounded-full bg-primary" />
-              <span className="size-2 rounded-full bg-primary/70" />
-              <span className="size-2.5 rounded-full bg-primary/50" />
-              {isEnglish ? 'City points by volume' : '城市点 · 大小对应资产数'}
-            </div>
-          </div>
+          )}
 
           {showEmptyMap && (
             <div className="absolute inset-0 z-20 flex items-center justify-center p-6">
@@ -1784,80 +1835,57 @@ export function AssetMapView() {
           )}
         </main>
 
-        <aside className="flex min-h-0 flex-col overflow-hidden border-t border-border bg-card/40 xl:border-l xl:border-t-0">
+        {detailOpen && <aside className="map-surface map-details">
+          <button type="button" className="map-close" aria-label={copy.close} title={copy.close} onClick={() => setDetailOpen(false)}>
+            <X className="size-4" />
+          </button>
           <div className="flex-none border-b border-border px-4 pb-3 pt-3">
-            <div className="truncate text-[10px] uppercase tracking-wide text-muted-foreground">
-              {rankingDisabled
-                ? `${copy.internal} / ${copy.unresolved}`
-                : isWorldMode
-                ? `${copy.overseas} / ${detailTitle}`
-                : `${copy.domestic} / ${detailTitle}`}
+            <div className="flex items-center gap-2 pr-6">
+              <h2 className="truncate text-base font-semibold">{detailTitle}</h2>
+              {selectedCity && <button type="button" aria-label={copy.clearCity}
+                onClick={() => { setSelectedCity(''); setPage(1) }}
+                className="flex items-center gap-1 text-xs text-primary">{selectedCity}<X size={13} /></button>}
             </div>
-            <div className="mt-0.5 flex items-baseline gap-2">
-              <h2 className="truncate text-base font-semibold text-foreground">{detailTitle}</h2>
-              <span className="shrink-0 font-mono text-[11px] text-primary">
-                {formatNumber(detailAssetCount, isEnglish)} {copy.assets}
-              </span>
-              {(detailCritical > 0 || detailHigh > 0 || detailMedium > 0) && (
-                <span
-                  className="ml-auto shrink-0 rounded border border-amber-500/25 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-700 dark:text-amber-300"
-                  title={
-                    detailInherited > 0
-                      ? `${copy.directRisk} ${(isWorldMode ? detailCountry?.directCritical || 0 : detailRegion?.directCritical || 0)} ${copy.critical} / ${(isWorldMode ? detailCountry?.directHigh || 0 : detailRegion?.directHigh || 0)} ${copy.high} / ${(isWorldMode ? detailCountry?.directMedium || 0 : detailRegion?.directMedium || 0)} ${copy.medium} · ${copy.inheritedRisk} ${detailInherited}`
-                      : undefined
-                  }
-                >
-                  {copy.critical} {detailCritical} · {copy.high} {detailHigh}
-                  {detailMedium > 0 ? ` · ${copy.medium} ${detailMedium}` : ''}
-                  {detailInherited > 0 ? ` · ${copy.inherited} ${detailInherited}` : ''}
-                </span>
-              )}
+            <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums">
+              <span>{formatNumber(summary?.ipCount ?? detailAssetCount, isEnglish)} IP</span>
+              {summary && <>
+                <span>{formatNumber(summary.domainCount, isEnglish)} {domainLabel}</span>
+                <span>{formatNumber(summary.serviceCount, isEnglish)} {serviceLabel}</span>
+                <span>{formatNumber(summary.riskAssetCount, isEnglish)} {riskAssetsLabel}</span>
+              </>}
             </div>
-            <div className="mt-1 flex min-w-0 items-center gap-1 text-[10px] text-muted-foreground">
-              <span className="truncate">{detailSubtitle || copy.noData}</span>
-              {selectedCity && scope === 'located' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedCity('')
-                    setPage(1)
-                  }}
-                  className="ml-1 inline-flex shrink-0 items-center gap-0.5 rounded border border-border px-1 py-0.5 text-[9px] hover:bg-muted"
-                  aria-label={copy.clearCity}
-                >
-                  <X className="size-2.5" />
-                  {copy.clearCity}
-                </button>
-              )}
-            </div>
+            {summary && <div className="map-finding-counts" title={isEnglish ? 'Distinct active findings in this area' : '本区域未关闭的严重、高危、中危风险，按漏洞记录去重'}>
+              <span>{isEnglish ? 'Unique findings' : '去重风险'} <b>{summary.criticalCount + summary.highCount + summary.mediumCount}</b></span>
+              <span className="text-red-600 dark:text-red-300">{copy.critical} {summary.criticalCount}</span>
+              <span className="text-orange-700 dark:text-orange-300">{copy.high} {summary.highCount}</span>
+              <span className="text-amber-700 dark:text-amber-300">{copy.medium} {summary.mediumCount}</span>
+            </div>}
           </div>
 
-          <div className="flex h-9 flex-none items-center gap-4 border-b border-border px-4">
-            {([
-              { key: 'assets' as const, label: copy.tabAssets, count: detailAssetCount },
-              { key: 'cities' as const, label: copy.tabCities, count: detailCities.length },
-              { key: 'operators' as const, label: copy.tabOperators, count: detailOperators.length },
-            ]).map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setDetailTab(tab.key)}
-                className={cn(
-                  'flex h-9 items-center gap-1 border-b-2 text-[11px] transition-colors',
-                  detailTab === tab.key
-                    ? 'border-primary text-foreground'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
-                )}
-              >
-                {tab.label}
-                {tab.key === 'assets' && (
-                  <span className="rounded bg-muted px-1 text-[9px] text-muted-foreground">{formatNumber(tab.count, isEnglish)}</span>
-                )}
+          <div className="map-detail-tabs">
+            {(['risk', 'ip', 'domain', 'service'] as const).map((key) => (
+              <button type="button" key={key} aria-pressed={detailTab === key} onClick={() => switchTab(key)}>
+                {key === 'risk' ? riskAssetsLabel : types[key]}
               </button>
             ))}
+            <DropdownMenu>
+              <DropdownMenuTrigger aria-pressed={!!activeMoreView} className="inline-flex items-center gap-1">
+                {activeMoreView?.label ?? (isEnglish ? 'More' : '更多')}
+                <ChevronDown className="size-3" aria-hidden />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {moreViews.map(({ key, label, icon: Icon }) => (
+                  <DropdownMenuItem key={key} onSelect={() => switchTab(key)} aria-current={detailTab === key}
+                    className="text-xs aria-current:font-semibold aria-current:text-primary">
+                    <Icon className="size-3.5" />
+                    {label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
 
-          {detailTab === 'assets' && (
+          {view && (
             <>
               <div className="flex flex-none items-center gap-1 border-b border-border px-4 py-2">
                 {([
@@ -1875,7 +1903,7 @@ export function AssetMapView() {
                       setPage(1)
                     }}
                     className={cn(
-                      'rounded border px-1.5 py-0.5 text-[10px] transition-colors',
+                      'rounded border px-1.5 py-0.5 text-[11px] transition-colors',
                       risk === option.key
                         ? 'border-primary/30 bg-primary/10 text-primary'
                         : 'border-border bg-background text-muted-foreground hover:bg-muted'
@@ -1884,7 +1912,7 @@ export function AssetMapView() {
                     {option.label}
                   </button>
                 ))}
-                <span className="ml-auto flex items-center gap-1 text-[10px] text-muted-foreground">
+                <span className="ml-auto flex items-center gap-1 text-[11px] text-muted-foreground">
                   <ShieldAlert className="size-3" />
                   {copy.sortRisk}
                 </span>
@@ -1892,57 +1920,46 @@ export function AssetMapView() {
 
               <div className="min-h-0 flex-1 overflow-y-auto p-2">
                 {assets.map((asset) => {
-                  const highestRisk: 'critical' | 'high' | 'medium' | null =
-                    asset.criticalCount > 0 ? 'critical' : asset.highCount > 0 ? 'high' : asset.mediumCount > 0 ? 'medium' : null
+                  const associated = (asset.inheritedCritical || 0) + (asset.inheritedHigh || 0) + (asset.inheritedMedium || 0)
+                  const direct = (asset.directCritical || 0) + (asset.directHigh || 0) + (asset.directMedium || 0)
+                  const ips = asset.ips || []
+                  const kind = asset.assetType || 'ip'
                   return (
-                    <button
-                      key={`${asset.value}-${asset.updatedAt}`}
-                      type="button"
-                      onClick={() => openAsset(asset)}
-                      className="group flex w-full items-start gap-2 rounded-md border border-transparent px-2 py-2 text-left transition-colors hover:border-border hover:bg-muted/40"
-                      title={`${copy.directRisk} ${asset.directCritical || 0} ${copy.critical} / ${asset.directHigh || 0} ${copy.high} / ${asset.directMedium || 0} ${copy.medium} · ${copy.inheritedRisk} ${asset.inheritedCritical || 0} ${copy.critical} / ${asset.inheritedHigh || 0} ${copy.high} / ${asset.inheritedMedium || 0} ${copy.medium}`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate font-mono text-xs text-foreground">{asset.value}</span>
-                          {highestRisk === 'critical' && (
-                            <span className="shrink-0 rounded border border-red-500/30 bg-red-500/10 px-1 py-0.5 text-[9px] leading-none text-red-600 dark:text-red-300">
-                              {copy.critical}
-                            </span>
-                          )}
-                          {highestRisk === 'high' && (
-                            <span className="shrink-0 rounded border border-amber-500/30 bg-amber-500/10 px-1 py-0.5 text-[9px] leading-none text-amber-700 dark:text-amber-300">
-                              {copy.high}
-                            </span>
-                          )}
-                          {highestRisk === 'medium' && (
-                            <span className="shrink-0 rounded border border-yellow-500/30 bg-yellow-500/10 px-1 py-0.5 text-[9px] leading-none text-yellow-700 dark:text-yellow-300">
-                              {copy.medium}
-                            </span>
-                          )}
-                          {(asset.inheritedCritical || 0) + (asset.inheritedHigh || 0) + (asset.inheritedMedium || 0) > 0 && (
-                            <span className="shrink-0 rounded border border-border bg-muted/50 px-1 py-0.5 text-[9px] leading-none text-muted-foreground">
-                              {(asset.inheritedCritical || 0) + (asset.inheritedHigh || 0) + (asset.inheritedMedium || 0)} {copy.inherited}
-                            </span>
-                          )}
-                          <span className="ml-auto shrink-0 font-mono text-[9px] text-muted-foreground">
-                            {asset.ports?.slice(0, 2).join(' · ') || asset.services?.[0] || ''}
-                          </span>
+                    <div key={asset.assetId || kind + asset.value} className="map-asset-row">
+                      <button type="button" className="w-full rounded-lg p-2 text-left hover:bg-muted/50" onClick={() => openAsset(asset)}>
+                        <div className="flex items-center gap-2">
+                          <span className="min-w-0 flex-1 truncate font-mono text-[13px] font-medium" title={asset.value}>{asset.value}</span>
+                          <span className="text-[11px] text-muted-foreground">{types[kind] || kind}</span>
+                          <ChevronRight className="size-3.5 text-muted-foreground" />
                         </div>
-                        <div className="mt-1 flex min-w-0 items-center gap-1 text-[10px] text-muted-foreground">
-                          <span className="truncate">
-                            {asset.city || (asset.country && asset.country !== '中国' ? asset.country : '') || copy.unknownCity}
-                          </span>
-                          <span className="text-border">·</span>
-                          <span className="truncate">{asset.operator || '—'}</span>
-                          <span className="text-border">·</span>
-                          <span className="truncate font-mono">{asset.asn || '—'}</span>
-                          <span className="text-border">·</span>
-                          <span className="shrink-0">{formatTime(asset.lastSeenAt || asset.updatedAt, isEnglish)}</span>
+                        {(view === 'ip' || kind !== 'ip') && (
+                          <div className="mt-1 truncate text-xs text-muted-foreground" title={ips.join(', ')}>
+                            {view === 'ip'
+                              ? [asset.city || asset.country, asset.operator, asset.ports?.slice(0, 2).join(' · ')].filter(Boolean).join(' · ')
+                              : ips.slice(0, 2).join(' · ') + (ips.length > 2 ? ' +' + (ips.length - 2) : '')}
+                          </div>
+                        )}
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] tabular-nums">
+                          {asset.cdn && <span className="text-muted-foreground">{isEnglish ? 'CDN links excluded' : 'CDN 关联不计风险'}</span>}
+                          {asset.criticalCount > 0 && <span className="text-red-600 dark:text-red-300">{copy.critical} {asset.criticalCount}</span>}
+                          {asset.highCount > 0 && <span className="text-orange-700 dark:text-orange-300">{copy.high} {asset.highCount}</span>}
+                          {asset.mediumCount > 0 && <span className="text-amber-700 dark:text-amber-300">{copy.medium} {asset.mediumCount}</span>}
+                          {view === 'ip' && <span className="text-muted-foreground">{copy.directRisk} {direct} · {isEnglish ? 'Linked' : '关联'} {associated}</span>}
                         </div>
-                      </div>
-                      <ChevronRight className="mt-1 size-3.5 shrink-0 text-muted-foreground/50 group-hover:text-muted-foreground" />
-                    </button>
+                      </button>
+                      {!!asset.domains?.length && <details>
+                        <summary className="cursor-pointer text-xs text-primary">{isEnglish ? 'Linked domains' : '关联域名'} · {asset.domains.length}</summary>
+                        {asset.domains.map((domain) => (
+                          <button key={domain.value} type="button" onClick={() => openAsset(domain)}
+                            className="flex w-full items-center justify-between gap-1 rounded-md px-2 py-1.5 text-xs hover:bg-muted">
+                            <span className="truncate font-mono">{domain.value}</span>
+                            <span className="shrink-0 text-muted-foreground">
+                              {domain.cdn && !domain.riskCount ? (isEnglish ? 'CDN · relation only' : 'CDN · 仅关联') : `${copy.risk} ${domain.riskCount}`}
+                            </span>
+                          </button>
+                        ))}
+                      </details>}
+                    </div>
                   )
                 })}
 
@@ -1960,7 +1977,7 @@ export function AssetMapView() {
               </div>
 
               <div className="flex flex-none items-center gap-2 border-t border-border px-4 py-2">
-                <span className="text-[10px] text-muted-foreground">
+                <span className="text-[11px] text-muted-foreground">
                   {copy.shown} {formatNumber(assets.length, isEnglish)} / {formatNumber(assetsTotal, isEnglish)}
                 </span>
                 {assets.length < assetsTotal && (
@@ -1968,7 +1985,7 @@ export function AssetMapView() {
                     type="button"
                     onClick={() => setPage((current) => current + 1)}
                     disabled={assetsLoading}
-                    className="ml-auto rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-muted disabled:opacity-50"
+                    className="ml-auto rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted disabled:opacity-50"
                   >
                     {copy.loadMore}
                   </button>
@@ -1976,7 +1993,7 @@ export function AssetMapView() {
                 <Link
                   href="/asset-center"
                   className={cn(
-                    'flex items-center gap-0.5 text-[10px] text-primary hover:underline',
+                    'flex items-center gap-0.5 text-[11px] text-primary hover:underline',
                     assets.length < assetsTotal ? '' : 'ml-auto'
                   )}
                 >
@@ -1987,35 +2004,16 @@ export function AssetMapView() {
             </>
           )}
 
-          {detailTab === 'cities' && (
+          {activeMoreView && (
             <div className="min-h-0 flex-1 overflow-y-auto p-4">
               <div className="mb-2 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                <Layers3 className="size-3.5 text-primary" />
-                {copy.cityDistribution}
+                <activeMoreView.icon className="size-3.5 text-primary" />
+                {activeMoreView.title}
               </div>
-              <MiniBarList items={detailCities} emptyText={copy.noStats} isEnglish={isEnglish} />
+              <MiniBarList items={activeMoreView.items} emptyText={copy.noStats} isEnglish={isEnglish} />
             </div>
           )}
-
-          {detailTab === 'operators' && (
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-              <div>
-                <div className="mb-2 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                  <Wifi className="size-3.5 text-primary" />
-                  {copy.operatorDistribution}
-                </div>
-                <MiniBarList items={detailOperators} emptyText={copy.noStats} isEnglish={isEnglish} />
-              </div>
-              <div>
-                <div className="mb-2 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                  <Server className="size-3.5 text-primary" />
-                  {copy.asnDistribution}
-                </div>
-                <MiniBarList items={detailAsns} emptyText={copy.noStats} isEnglish={isEnglish} />
-              </div>
-            </div>
-          )}
-        </aside>
+        </aside>}
       </div>
 
       <AssetDetailSheet

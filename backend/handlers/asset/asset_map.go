@@ -460,15 +460,17 @@ func buildAssetMapOverviewWithRisk(items []AssetCenterItem, since time.Time, ris
 }
 
 type assetMapAssetQuery struct {
-	Scope    string
-	Province string
-	City     string
-	Country  string
-	Risk     string
-	Keyword  string
-	Since    time.Time
-	Page     int
-	PageSize int
+	View      string
+	Relations *mapRelations
+	Scope     string
+	Province  string
+	City      string
+	Country   string
+	Risk      string
+	Keyword   string
+	Since     time.Time
+	Page      int
+	PageSize  int
 }
 
 func assetMapPortLabel(port int, protocol string) string {
@@ -536,8 +538,14 @@ func buildAssetMapAssetsWithRisk(items []AssetCenterItem, query assetMapAssetQue
 	if scope == "" {
 		scope = "located"
 	}
-	riskRollup := assetMapRiskRollup(items)
-	serviceIndex := assetMapHostServiceIndex(items)
+	var riskRollup map[string]map[string]struct{}
+	var serviceIndex map[string]*assetMapHostServices
+	if query.Relations == nil {
+		riskRollup = assetMapRiskRollup(items)
+	}
+	if query.View == "" || query.View == "ip" {
+		serviceIndex = assetMapHostServiceIndex(items)
+	}
 	keyword := strings.ToLower(strings.TrimSpace(query.Keyword))
 	provinceFilter := strings.TrimSpace(query.Province)
 	cityFilter := strings.TrimSpace(query.City)
@@ -576,6 +584,10 @@ func buildAssetMapAssetsWithRisk(items []AssetCenterItem, query assetMapAssetQue
 		if countryFilter != "" && (!hasCountry || country != countryFilter) {
 			continue
 		}
+		if query.Relations != nil && query.View != "" && query.View != "ip" {
+			results = append(results, AssetMapAssetItem{Value: item.Value})
+			continue
+		}
 		critical, high := assetMapEffectiveRisk(item, riskRollup)
 		directCritical, directHigh, inheritedCritical, inheritedHigh := critical, high, 0, 0
 		medium := 0
@@ -592,37 +604,14 @@ func buildAssetMapAssetsWithRisk(items []AssetCenterItem, query assetMapAssetQue
 			high = directHigh + inheritedHigh
 			medium = directMedium + inheritedMedium
 		}
-		switch riskFilter {
-		case "critical":
-			if critical == 0 {
-				continue
-			}
-		case "high":
-			if high == 0 {
-				continue
-			}
-		case "medium":
-			if medium == 0 {
-				continue
-			}
-		case "any":
-			if critical+high+medium == 0 {
-				continue
-			}
-		case "none":
-			if critical+high > 0 {
-				continue
-			}
+		if query.Relations != nil {
+			var set mapRiskSet
+			set.add(query.Relations, item.Value)
+			c := set.counts()
+			critical, high, medium = c.CriticalCount, c.HighCount, c.MediumCount
+			directCritical, directHigh, directMedium = c.DirectCritical, c.DirectHigh, c.DirectMedium
+			inheritedCritical, inheritedHigh, inheritedMedium = c.InheritedCritical, c.InheritedHigh, c.InheritedMedium
 		}
-		if keyword != "" {
-			haystack := strings.ToLower(strings.Join([]string{
-				item.Value, item.Location, item.Operator, item.ASN,
-			}, " "))
-			if !strings.Contains(haystack, keyword) {
-				continue
-			}
-		}
-
 		entry := AssetMapAssetItem{
 			AssetID:           item.AssetID,
 			Value:             item.Value,
@@ -679,6 +668,32 @@ func buildAssetMapAssetsWithRisk(items []AssetCenterItem, query assetMapAssetQue
 		results = append(results, entry)
 	}
 
+	var summary *AssetMapRiskCounts
+	if query.Relations != nil {
+		var counts AssetMapRiskCounts
+		results, counts = query.Relations.groupAssets(results, query.View)
+		summary = &counts
+	}
+	filtered := results[:0]
+	for _, row := range results {
+		total := row.CriticalCount + row.HighCount + row.MediumCount
+		if (riskFilter == "critical" && row.CriticalCount == 0) || (riskFilter == "high" && row.HighCount == 0) ||
+			(riskFilter == "medium" && row.MediumCount == 0) || (riskFilter == "any" && total == 0) || (riskFilter == "none" && total > 0) {
+			continue
+		}
+		if keyword != "" {
+			values := []string{row.Value, row.Location, row.Operator, row.ASN}
+			values = append(values, row.IPs...)
+			for _, domain := range row.Domains {
+				values = append(values, domain.Value)
+			}
+			if !strings.Contains(strings.ToLower(strings.Join(values, " ")), keyword) {
+				continue
+			}
+		}
+		filtered = append(filtered, row)
+	}
+	results = filtered
 	sort.SliceStable(results, func(i, j int) bool {
 		if results[i].CriticalCount != results[j].CriticalCount {
 			return results[i].CriticalCount > results[j].CriticalCount
@@ -692,19 +707,23 @@ func buildAssetMapAssetsWithRisk(items []AssetCenterItem, query assetMapAssetQue
 		if results[i].LastSeenAt != results[j].LastSeenAt {
 			return results[i].LastSeenAt > results[j].LastSeenAt
 		}
-		return results[i].Value < results[j].Value
+		if results[i].Value != results[j].Value {
+			return results[i].Value < results[j].Value
+		}
+		return results[i].AssetID < results[j].AssetID
 	})
 
 	total := len(results)
-	start := (query.Page - 1) * query.PageSize
-	if start > total {
-		start = total
+	start := total
+	if query.Page-1 <= total/query.PageSize {
+		start = (query.Page - 1) * query.PageSize
 	}
 	end := start + query.PageSize
 	if end > total {
 		end = total
 	}
 	return AssetMapAssetListData{
+		Summary:  summary,
 		Items:    results[start:end],
 		Total:    total,
 		Page:     query.Page,

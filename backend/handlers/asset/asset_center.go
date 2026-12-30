@@ -85,20 +85,31 @@ type AssetMapDimensionStat struct {
 	Count int    `json:"count"`
 }
 
+type AssetMapDomain struct {
+	CDN       bool   `json:"cdn,omitempty"`
+	Value     string `json:"value"`
+	AssetID   string `json:"assetId,omitempty"`
+	RiskCount int    `json:"riskCount"`
+}
+
 type AssetMapAssetItem struct {
-	AssetID       string `json:"assetId,omitempty"`
-	Value         string `json:"value"`
-	Location      string `json:"location"`
-	Province      string `json:"province,omitempty"`
-	ProvinceLabel string `json:"provinceLabel,omitempty"`
-	City          string `json:"city,omitempty"`
-	Country       string `json:"country,omitempty"`
-	Operator      string `json:"operator"`
-	ASN           string `json:"asn"`
-	TaskCount     int    `json:"taskCount"`
-	CriticalCount int    `json:"criticalCount"`
-	HighCount     int    `json:"highCount"`
-	MediumCount   int    `json:"mediumCount"`
+	CDN           bool             `json:"cdn,omitempty"`
+	AssetType     string           `json:"assetType,omitempty"`
+	IPs           []string         `json:"ips,omitempty"`
+	Domains       []AssetMapDomain `json:"domains,omitempty"`
+	AssetID       string           `json:"assetId,omitempty"`
+	Value         string           `json:"value"`
+	Location      string           `json:"location"`
+	Province      string           `json:"province,omitempty"`
+	ProvinceLabel string           `json:"provinceLabel,omitempty"`
+	City          string           `json:"city,omitempty"`
+	Country       string           `json:"country,omitempty"`
+	Operator      string           `json:"operator"`
+	ASN           string           `json:"asn"`
+	TaskCount     int              `json:"taskCount"`
+	CriticalCount int              `json:"criticalCount"`
+	HighCount     int              `json:"highCount"`
+	MediumCount   int              `json:"mediumCount"`
 	// Direct risk was observed on the IP itself; inherited risk reaches the
 	// IP through a resolved domain or certificate. The two are intentionally
 	// reported separately so the UI never presents an inherited domain risk
@@ -116,6 +127,7 @@ type AssetMapAssetItem struct {
 }
 
 type AssetMapAssetListData struct {
+	Summary  *AssetMapRiskCounts `json:"summary,omitempty"`
 	Items    []AssetMapAssetItem `json:"items"`
 	Total    int                 `json:"total"`
 	Page     int                 `json:"page"`
@@ -123,43 +135,27 @@ type AssetMapAssetListData struct {
 }
 
 type AssetMapRegionStat struct {
-	Province          string                  `json:"province"`
-	ProvinceLabel     string                  `json:"provinceLabel"`
-	AssetCount        int                     `json:"assetCount"`
-	TaskCount         int                     `json:"taskCount"`
-	CriticalCount     int                     `json:"criticalCount"`
-	HighCount         int                     `json:"highCount"`
-	MediumCount       int                     `json:"mediumCount"`
-	DirectCritical    int                     `json:"directCritical"`
-	DirectHigh        int                     `json:"directHigh"`
-	DirectMedium      int                     `json:"directMedium"`
-	InheritedCritical int                     `json:"inheritedCritical"`
-	InheritedHigh     int                     `json:"inheritedHigh"`
-	InheritedMedium   int                     `json:"inheritedMedium"`
-	Cities            []AssetMapDimensionStat `json:"cities"`
-	Operators         []AssetMapDimensionStat `json:"operators"`
-	ASNs              []AssetMapDimensionStat `json:"asns"`
+	Province      string `json:"province"`
+	ProvinceLabel string `json:"provinceLabel"`
+	AssetCount    int    `json:"assetCount"`
+	TaskCount     int    `json:"taskCount"`
+	AssetMapRiskCounts
+	Cities    []AssetMapDimensionStat `json:"cities"`
+	Operators []AssetMapDimensionStat `json:"operators"`
+	ASNs      []AssetMapDimensionStat `json:"asns"`
 }
 
 type AssetMapCountryStat struct {
-	Name              string                  `json:"name"`
-	Count             int                     `json:"count"`
-	Country           string                  `json:"country"`
-	CountryLabel      string                  `json:"countryLabel"`
-	AssetCount        int                     `json:"assetCount"`
-	TaskCount         int                     `json:"taskCount"`
-	CriticalCount     int                     `json:"criticalCount"`
-	HighCount         int                     `json:"highCount"`
-	MediumCount       int                     `json:"mediumCount"`
-	DirectCritical    int                     `json:"directCritical"`
-	DirectHigh        int                     `json:"directHigh"`
-	DirectMedium      int                     `json:"directMedium"`
-	InheritedCritical int                     `json:"inheritedCritical"`
-	InheritedHigh     int                     `json:"inheritedHigh"`
-	InheritedMedium   int                     `json:"inheritedMedium"`
-	Cities            []AssetMapDimensionStat `json:"cities"`
-	Operators         []AssetMapDimensionStat `json:"operators"`
-	ASNs              []AssetMapDimensionStat `json:"asns"`
+	Name         string `json:"name"`
+	Count        int    `json:"count"`
+	Country      string `json:"country"`
+	CountryLabel string `json:"countryLabel"`
+	AssetCount   int    `json:"assetCount"`
+	TaskCount    int    `json:"taskCount"`
+	AssetMapRiskCounts
+	Cities    []AssetMapDimensionStat `json:"cities"`
+	Operators []AssetMapDimensionStat `json:"operators"`
+	ASNs      []AssetMapDimensionStat `json:"asns"`
 }
 
 type AssetMapRiskAssetSummary struct {

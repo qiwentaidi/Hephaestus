@@ -70,15 +70,14 @@ func GetAssetMapOverviewHandler(c *gin.Context) {
 		return
 	}
 	since := assetMapWindowSince(c.Query("window"), time.Now())
-	var riskIndex *findingRiskIndex
-	data := buildAssetMapOverviewWithRisk(items, since, nil)
-	if db, dbErr := database.GetDB(); dbErr == nil {
-		riskIndex = loadFindingRiskIndexCached(db)
-		items = appendSyntheticRiskIPs(items, riskIndex)
-		data = buildAssetMapOverviewWithRisk(items, since, riskIndex)
-		if summary, summaryErr := findings.SummarizeRisk(db); summaryErr == nil {
-			data.RiskAssets = mapRiskAssetSummary(summary)
-		}
+	items, idx, relations, err := mapInventory(items, since)
+	if err != nil {
+		c.JSON(500, gin.H{"success": false, "error": "读取资产风险关联失败"})
+		return
+	}
+	data := buildAssetMapOverviewWithRisk(items, since, idx)
+	if relations != nil {
+		relations.applyOverview(&data, items)
 	}
 	c.JSON(200, gin.H{"success": true, "data": data})
 }
@@ -100,7 +99,7 @@ func ListAssetFindingsHandler(c *gin.Context) {
 	c.JSON(200, gin.H{"success": true, "data": views})
 }
 
-// ListAssetMapAssetsHandler returns the paginated IP assets behind one map
+// ListAssetMapAssetsHandler returns the paginated assets behind one map
 // selection (province, city, scope or risk).
 func ListAssetMapAssetsHandler(c *gin.Context) {
 	items, err := collectAssetCenterAggregates()
@@ -121,12 +120,20 @@ func ListAssetMapAssetsHandler(c *gin.Context) {
 		Page:     page,
 		PageSize: pageSize,
 	}
-	var riskIndex *findingRiskIndex
-	if db, dbErr := database.GetDB(); dbErr == nil {
-		riskIndex = loadFindingRiskIndexCached(db)
+	query.View = c.DefaultQuery("view", "ip")
+	switch query.View {
+	case "ip", "domain", "service", "risk":
+	default:
+		c.JSON(400, gin.H{"success": false, "error": "无效的地图视图"})
+		return
 	}
-	items = appendSyntheticRiskIPs(items, riskIndex)
-	c.JSON(200, gin.H{"success": true, "data": buildAssetMapAssetsWithRisk(items, query, riskIndex)})
+	items, idx, relations, err := mapInventory(items, query.Since)
+	if err != nil {
+		c.JSON(500, gin.H{"success": false, "error": "读取资产风险关联失败"})
+		return
+	}
+	query.Relations = relations
+	c.JSON(200, gin.H{"success": true, "data": buildAssetMapAssetsWithRisk(items, query, idx)})
 }
 
 // GetAssetTopologyHandler returns a read-only local topology. Only domain and
