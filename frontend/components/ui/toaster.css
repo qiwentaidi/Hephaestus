@@ -1,0 +1,109 @@
+.app-toast-stack {
+  position: fixed;
+  z-index: 9999;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+  max-width: min(420px, 100vw - 40px);
+  max-height: calc(100dvh - 40px);
+}
+
+.app-toast-stack[data-expanded="true"] {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 16px;
+  margin: -16px;
+  max-width: min(452px, 100vw - 8px);
+  max-height: calc(100dvh - 8px);
+}
+
+.app-toast-layer {
+  flex: none;
+  transition: transform 180ms ease, opacity 150ms ease;
+}
+
+.app-toast-layer[data-depth="0"] { z-index: 3; }
+.app-toast-layer[data-depth="1"] { z-index: 2; }
+
+.app-toast-stack[data-expanded="false"] .app-toast-layer:not([data-depth="0"], [data-depth="-1"]) {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: translateY(-14px) scaleX(.90);
+}
+
+.app-toast-stack[data-expanded="false"] .app-toast-layer[data-depth="1"] {
+  opacity: 1;
+  transform: translateY(-7px) scaleX(.95);
+}
+
+.app-toast-stack[data-expanded="false"] .app-toast-layer[data-depth="2"] { opacity: .8; }
+.app-toast-layer[inert] { pointer-events: none; }
+.app-toast-layer[inert] .app-toast { height: 100%; overflow: hidden; }
+.app-toast-layer[inert]:not([data-depth="-1"]) .app-toast > * { opacity: 0; }
+
+.app-toast-layer[data-depth="-1"] {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+@starting-style {
+  .app-toast-layer[data-depth="0"] { opacity: 0; transform: translateY(8px); }
+}
+
+.app-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: 0 2px 5px rgb(0 0 0 / .06), 0 8px 22px rgb(0 0 0 / .12);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.glass .app-toast {
+  background: var(--glass-panel-bg-strong);
+  backdrop-filter: blur(22px) saturate(135%);
+  border-color: var(--glass-panel-border);
+}
+
+.app-toast-icon { flex: none; }
+.app-toast-icon svg { width: 18px; height: 18px; margin-top: 1px; }
+.app-toast-message { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.app-toast-message > strong { display: block; font-weight: 600; }
+.app-toast-message > strong + span {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+.app-toast > button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: -2px -6px -2px 4px;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.app-toast > button:is(:hover, :focus-visible) {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-toast-layer { transition: none; }
+}

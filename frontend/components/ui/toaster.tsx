@@ -1,151 +1,88 @@
 'use client'
 
-import { Toaster, ToastBar } from 'react-hot-toast'
+import { useEffect, useEffectEvent, useState } from 'react'
+import { CheckCircle2, Loader2, X, XCircle } from 'lucide-react'
+import { resolveValue, useToaster, type Toast } from 'react-hot-toast'
 import toast from '@/lib/toast'
+import './toaster.css'
 
-export function AppToaster() {
+const icons = {
+  success: <CheckCircle2 className="text-primary" />,
+  error: <XCircle className="text-destructive" />,
+  loading: <Loader2 className="text-primary motion-safe:animate-spin" />,
+  blank: null,
+  custom: null,
+}
+
+function ToastCard({ item }: { item: Toast }) {
+  const content = resolveValue(item.message, item)
+  if (item.type === 'custom') return content
+  const lines = typeof content === 'string' ? content.split('\n') : []
+  const icon = item.icon ?? icons[item.type]
   return (
-    <Toaster 
-      position="bottom-right"
-      reverseOrder={false}
-      gutter={8}
-      containerStyle={{
-        bottom: 20,
-        right: 20,
-      }}
-      toastOptions={{
-        duration: 5000,
-        ariaProps: {
-          role: 'status',
-          'aria-live': 'polite',
-        },
-        style: {
-          background: 'var(--card)',
-          color: 'var(--card-foreground)',
-          border: '1px solid var(--border)',
-          borderRadius: 'var(--radius)',
-          padding: '14px 16px',
-          fontSize: '14px',
-          fontWeight: '400',
-          lineHeight: '1.5',
-          boxShadow: '0 4px 16px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.05)',
-          maxWidth: '420px',
-          minWidth: '300px',
-        },
-        success: {
-          iconTheme: {
-            primary: 'var(--primary)',
-            secondary: 'var(--primary-foreground)',
-          },
-          style: {
-            background: 'var(--card)',
-            color: 'var(--card-foreground)',
-            border: '1px solid var(--border)',
-            borderLeft: '4px solid var(--primary)',
-            boxShadow: '0 4px 16px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.05), 0 0 20px rgba(255, 120, 50, 0.1)',
-          },
-        },
-        error: {
-          iconTheme: {
-            primary: 'var(--destructive)',
-            secondary: 'var(--destructive-foreground)',
-          },
-          style: {
-            background: 'var(--card)',
-            color: 'var(--card-foreground)',
-            border: '1px solid var(--border)',
-            borderLeft: '4px solid var(--destructive)',
-            boxShadow: '0 4px 16px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.05), 0 0 20px rgba(255, 80, 50, 0.15)',
-          },
-        },
-        loading: {
-          iconTheme: {
-            primary: 'var(--accent)',
-            secondary: 'var(--accent-foreground)',
-          },
-          style: {
-            background: 'var(--card)',
-            color: 'var(--card-foreground)',
-            border: '1px solid var(--border)',
-            borderLeft: '4px solid var(--accent)',
-            boxShadow: '0 4px 16px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.05)',
-          },
-        },
-      }}
-    >
-      {(t) => (
-        <ToastBar toast={t}>
-          {({ icon, message }) => (
-            <div style={{ 
-              display: 'flex', 
-              alignItems: 'flex-start', 
-              gap: '12px',
-              width: '100%',
-              minWidth: 0,
-            }}>
-              {icon && (
-                <div style={{ 
-                  flexShrink: 0,
-                  marginTop: '2px',
-                }}>
-                  {icon}
-                </div>
-              )}
-              <div style={{ 
-                flex: 1,
-                minWidth: 0,
-                display: 'flex',
-                flexDirection: 'column',
-              }}>
-                {message}
-              </div>
-              {t.type !== 'loading' && (
-                <button
-                  onClick={() => toast.dismiss(t.id)}
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    color: 'var(--muted-foreground)',
-                    cursor: 'pointer',
-                    padding: '4px',
-                    marginLeft: '4px',
-                    borderRadius: '4px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    opacity: 0.7,
-                    transition: 'opacity 0.2s, color 0.2s',
-                    fontSize: '18px',
-                    lineHeight: '1',
-                    flexShrink: 0,
-                    width: '20px',
-                    height: '20px',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.opacity = '1';
-                    e.currentTarget.style.color = 'var(--foreground)';
-                    e.currentTarget.style.background = 'var(--muted)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.opacity = '0.7';
-                    e.currentTarget.style.color = 'var(--muted-foreground)';
-                    e.currentTarget.style.background = 'transparent';
-                  }}
-                  aria-label="Close"
-                >
-                  ×
-                </button>
-              )}
-            </div>
-          )}
-        </ToastBar>
+    <div className={`app-toast ${item.className ?? ''}`} style={item.style}>
+      {icon && <div className="app-toast-icon" aria-hidden>{icon}</div>}
+      <div className="app-toast-message" {...item.ariaProps}>
+        {lines.length > 1 && lines[0] ? (
+          <><strong>{lines[0]}</strong><span>{lines.slice(1).join('\n')}</span></>
+        ) : content}
+      </div>
+      {item.type !== 'loading' && (
+        <button type="button" aria-label="Close" onClick={() => toast.dismiss(item.id)}>
+          <X size={15} />
+        </button>
       )}
-    </Toaster>
+    </div>
   )
 }
 
-// 导出 toast 以便全局使用
-export { toast }
+export function AppToaster() {
+  const { toasts, handlers } = useToaster({
+    duration: 3500,
+    removeDelay: 160,
+    success: { duration: 2000 },
+    error: { duration: 5000 },
+    loading: { duration: Infinity },
+  })
+  const [hover, setHover] = useState(false)
+  const [focus, setFocus] = useState(false)
+  const active = toasts.filter(t => t.visible)
+  const expanded = active.length > 0 && (hover || focus)
+  const resume = useEffectEvent(() => handlers.endPause())
+  const { startPause } = handlers
 
-// 导出扩展的 toast 工具（包含 warning 和 info，支持 title 和 message）
-export { default as toastUtils } from '@/lib/toast'
+  useEffect(() => {
+    if (!expanded) return
+    startPause()
+    return () => resume()
+  }, [expanded, startPause])
+
+  return (
+    <div
+      data-rht-toaster=""
+      className="app-toast-stack"
+      data-expanded={expanded}
+      tabIndex={active.length > 1 ? 0 : undefined}
+      role="region"
+      aria-label="Notifications"
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      onFocus={() => setFocus(true)}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocus(false)
+      }}
+    >
+      {toasts.map(item => {
+        const depth = active.indexOf(item)
+        return (
+          <div key={item.id} className="app-toast-layer" data-depth={depth}
+            inert={!item.visible || (!expanded && depth > 0)}>
+            <ToastCard item={item} />
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+export { toast, toast as toastUtils }
