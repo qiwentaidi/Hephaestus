@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useEffect, useMemo, useState, type FocusEvent as ReactFocusEvent, type MouseEvent as ReactMouseEvent } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useState, type FocusEvent as ReactFocusEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useAIReferenceLinks } from '@/lib/ai-references'
 import { findingDetailHref } from '@/lib/finding-detail'
@@ -24,6 +24,7 @@ export interface MarkdownContentProps {
   projectId?: string
   /** Where "back" from a finding report should return while reading this content. */
   returnHref?: string
+  renderCitation?: (index: number) => ReactNode
   options?: MarkdownRenderOptions
   className?: string
   messageQuote?: string
@@ -37,7 +38,7 @@ const referenceLinkClasses = [
   'hover:[&_a[data-ai-ref]]:decoration-2',
 ].join(' ')
 
-export function MarkdownContent({ content, projectId, returnHref, options, className, messageQuote, onMouseEnter, onContentClick }: MarkdownContentProps) {
+export function MarkdownContent({ renderCitation, content, projectId, returnHref, options, className, messageQuote, onMouseEnter, onContentClick }: MarkdownContentProps) {
   const router = useRouter()
   const { t } = useI18n()
   const l = t.aiWorkbench
@@ -56,6 +57,12 @@ export function MarkdownContent({ content, projectId, returnHref, options, class
   }, [projectId, resolved, returnHref])
   const renderOptions = useMemo<MarkdownRenderOptions>(() => ({ ...options, references }), [options, references])
   const html = useMemo(() => renderMarkdownHTML(content, renderOptions), [content, renderOptions])
+  // Keep the HTML node stable while React manages the interactive citation portals.
+  const markup = useMemo(() => ({ __html: html }), [html])
+  const [slots, setSlots] = useState<HTMLElement[]>([])
+  const captureSlots = useCallback((root: HTMLDivElement | null) => {
+    if (root) setSlots(html.includes('data-citation-slot') ? Array.from(root.querySelectorAll<HTMLElement>('[data-citation-slot]')) : [])
+  }, [html])
   const [tip, setTip] = useState<ReferenceTip | null>(null)
   const hideTip = () => setTip(null)
 
@@ -135,8 +142,10 @@ export function MarkdownContent({ content, projectId, returnHref, options, class
       onFocus={handleFocus}
       onBlur={hideTip}
       onClick={handleClick}
-      dangerouslySetInnerHTML={{ __html: html }}
+      ref={renderCitation ? captureSlots : undefined}
+      dangerouslySetInnerHTML={markup}
     />
+    {renderCitation && slots.map(slot => createPortal(renderCitation(Number(slot.dataset.citationSlot)), slot, slot.dataset.citationSlot))}
     {tooltip}
   </>
 }

@@ -17,6 +17,7 @@ type ExecutionEvidenceProps = {
   initialData?: AIWorkbenchExecutionEvidence
   onLoaded?: (data: AIWorkbenchExecutionEvidence) => void
   tabbed?: boolean
+  defaultTab?: 'arguments' | 'result'
 }
 
 const statusNames: Record<string, [string, string]> = {
@@ -54,7 +55,7 @@ function EvidenceBlock({ title, raw, language }: { title: string; raw: string; l
   </figure>
 }
 
-function ExecutionEvidenceRecord({ conversationId, executionId, language, autoLoad = false, initialData, onLoaded, tabbed = false }: ExecutionEvidenceProps) {
+function ExecutionEvidenceRecord({ conversationId, executionId, language, autoLoad = false, initialData, onLoaded, tabbed = false, defaultTab = 'arguments' }: ExecutionEvidenceProps) {
   const { t } = useI18n()
   const zh = language === 'zh'
   const [data, setData] = useState(initialData)
@@ -84,7 +85,7 @@ function ExecutionEvidenceRecord({ conversationId, executionId, language, autoLo
   ] : []
   return <section className={tabbed ? 'min-w-0 space-y-3' : 'my-5 min-w-0 space-y-4'} aria-busy={loading}>
     {!data && <Button variant="outline" size="sm" disabled={loading} onClick={() => { setLoading(true); setError(''); setAttempt(previous => previous + 1) }}>{loading ? (zh ? '读取中…' : 'Loading…') : error ? (zh ? '重新读取' : 'Retry') : (zh ? '读取原始执行证据' : 'Load original execution')}</Button>}
-    {error && <p role="alert" className="text-sm text-amber-600">{error}</p>}
+    {error && <p role="alert" className="text-sm text-amber-600">{defaultTab === 'result' ? (zh ? '证据不可用' : 'Evidence unavailable') : error}</p>}
     {data && <>
       <div className="space-y-1">
         <div className="flex items-start justify-between gap-2 text-sm font-medium">
@@ -93,7 +94,7 @@ function ExecutionEvidenceRecord({ conversationId, executionId, language, autoLo
         </div>
         <p className="text-[11px] text-muted-foreground">{formatExecutionTime(data.startedAt, language)}{data.completedAt && ` → ${formatExecutionTime(data.completedAt, language)}`}</p>
       </div>
-      {tabbed ? <Tabs defaultValue="arguments" className="min-w-0 gap-3">
+      {tabbed ? <Tabs defaultValue={defaultTab === 'result' && data.error && !data.result ? 'error' : defaultTab} className="min-w-0 gap-3">
         <TabsList aria-label={zh ? '执行记录内容' : 'Execution content'} className="h-9 w-full">
           {panes.map(item => <TabsTrigger key={item.id} value={item.id} className="px-2 py-1 text-xs focus-visible:ring-muted-foreground">{item.label}</TabsTrigger>)}
         </TabsList>

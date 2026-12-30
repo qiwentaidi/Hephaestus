@@ -6,6 +6,8 @@ import { useProjectSessions, type ProjectSessionPage } from './use-project-sessi
 import { sessionTitle } from './session-title'
 import { SESSION_GROUP_VISIBLE_LIMIT, sessionGroupPagination } from './session-pagination'
 import { WorkbenchModelSelector, modelValue } from './components/WorkbenchModelSelector'
+import { ReplyEvidence } from './components/ReplyEvidence'
+import { visibleStreamText, type Citation } from './evidence-citations'
 import { ToolOutput } from './components/ToolOutput'
 import { TokenUsage } from './components/TokenUsage'
 import { ProjectTokenUsage } from './components/ProjectTokenUsage'
@@ -987,7 +989,7 @@ function ThinkingDisclosure({ totalTokens, run, activities, fallbackActive = fal
               return <ActivityStep key={activity.id || `activity-${Math.max(0, activities.length - visibleCount) + index}`} activity={activity} activeNode={activeNode} />
             })}
           </Trace>
-          {stageMessages.length ? <div className="mt-6 space-y-6">{stageMessages.map((message) => <AssistantMessage key={message.id} content={message.content} createdAt={message.createdAt} onQuote={onQuote ? () => onQuote({ content: message.content, role: 'assistant' }) : undefined} projectId={projectId} returnHref={returnHref} />)}</div> : null}
+          {stageMessages.length ? <div className="mt-6 space-y-6">{stageMessages.map((message) => <AssistantMessage sessionId={message.sessionId} citations={message.citations} key={message.id} content={message.content} createdAt={message.createdAt} onQuote={onQuote ? () => onQuote({ content: message.content, role: 'assistant' }) : undefined} projectId={projectId} returnHref={returnHref} />)}</div> : null}
         </div>
       </TraceCollapsibleContent>
     </TraceCollapsible>
@@ -1018,10 +1020,11 @@ function MessageFooter({ content, createdAt, align, onEdit, onQuote, visible = t
   </div>
 }
 
-const MarkdownMessage = memo(function MarkdownMessage({ content, projectId, returnHref, onMouseEnter }: { content: string; projectId?: string; returnHref?: string; onMouseEnter?: () => void }) {
+const MarkdownMessage = memo(function MarkdownMessage({ content, projectId, returnHref, onMouseEnter, renderCitation }: { renderCitation?: (index: number) => ReactNode; content: string; projectId?: string; returnHref?: string; onMouseEnter?: () => void }) {
   const { t } = useI18n()
   const l = t.aiWorkbench
-  const options = useMemo(() => ({ remoteImages: 'click' as const, copyCodeLabel: l.copyCode, loadImageLabel: l.loadRemoteImage }), [l.copyCode, l.loadRemoteImage])
+  const citationSlots = Boolean(renderCitation)
+  const options = useMemo(() => ({ citationSlots, remoteImages: 'click' as const, copyCodeLabel: l.copyCode, loadImageLabel: l.loadRemoteImage }), [citationSlots, l.copyCode, l.loadRemoteImage])
   const handleClick = (event: React.MouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement
     const copyButton = target.closest<HTMLButtonElement>('[data-copy-code]')
@@ -1047,6 +1050,7 @@ const MarkdownMessage = memo(function MarkdownMessage({ content, projectId, retu
     }
   }
   return <MarkdownContent
+    renderCitation={renderCitation}
     content={content}
     projectId={projectId}
     returnHref={returnHref}
@@ -1102,14 +1106,18 @@ function ReportAttachmentLink({ attachment, onDownload }: { attachment: ReportAt
   return <div className="mt-3 flex w-full items-center" data-slot="report-attachment"><button type="button" onClick={onDownload} className="inline-flex max-w-full items-center gap-2 rounded-md px-1 py-1 text-sm font-medium text-blue-600 transition-colors hover:bg-blue-500/10 hover:text-blue-700 hover:underline dark:text-blue-400 dark:hover:text-blue-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><FileText className="h-4 w-4 shrink-0" /><span className="truncate" title={attachment.name}>{attachment.name}</span></button></div>
 }
 
-function AssistantMessage({ content, createdAt, onQuote, reportAttachment, onDownloadReport, projectId, returnHref }: { content: string; createdAt?: string | null; onQuote?: () => void; reportAttachment?: ReportAttachment; onDownloadReport?: () => void; projectId?: string; returnHref?: string }) {
+function AssistantMessage({ sessionId, citations, content, createdAt, onQuote, reportAttachment, onDownloadReport, projectId, returnHref }: { sessionId?: string; citations?: Citation[]; content: string; createdAt?: string | null; onQuote?: () => void; reportAttachment?: ReportAttachment; onDownloadReport?: () => void; projectId?: string; returnHref?: string }) {
   const { language } = useI18n()
   const [toolsVisible, setToolsVisible] = useState(false)
   const displayContent = localizeAssistantText(content, language)
   return (
     <div className="flex justify-start">
       <div className="min-w-0 w-[92%] px-1" onMouseLeave={() => setToolsVisible(false)}>
-        <MarkdownMessage content={displayContent} projectId={projectId} returnHref={returnHref} onMouseEnter={() => setToolsVisible(true)} />
+        {(sessionId && citations?.length) || /\]\(https?:\/\//i.test(content) ? (
+          <ReplyEvidence sessionId={sessionId} content={content} citations={citations}>
+            {(text, renderCitation) => <MarkdownMessage content={localizeAssistantText(text, language)} renderCitation={renderCitation} projectId={projectId} returnHref={returnHref} onMouseEnter={() => setToolsVisible(true)} />}
+          </ReplyEvidence>
+        ) : <MarkdownMessage content={displayContent} projectId={projectId} returnHref={returnHref} onMouseEnter={() => setToolsVisible(true)} />}
         <MessageFooter content={displayContent} createdAt={createdAt} align="left" onQuote={onQuote} visible={toolsVisible} />
         {reportAttachment && onDownloadReport ? <ReportAttachmentLink attachment={reportAttachment} onDownload={onDownloadReport} /> : null}
       </div>
@@ -1117,7 +1125,7 @@ function AssistantMessage({ content, createdAt, onQuote, reportAttachment, onDow
   )
 }
 
-type TurnAssistantMessage = { id: string; content: string; createdAt: string }
+type TurnAssistantMessage = { sessionId?: string; citations?: Citation[]; id: string; content: string; createdAt: string }
 type LegacyTurn = { id: string; userContent: string; userCreatedAt?: string; assistantMessages: TurnAssistantMessage[] }
 type ConversationRow =
   | { kind: 'turn'; key: string; turn: AIWorkbenchConversationTurn }
@@ -1143,12 +1151,18 @@ const ConversationTurn = memo(function ConversationTurn({ turn, sessionId, goalR
   const userCreatedAt = turn.userMessage?.createdAt || turn.startedAt
   const assistantMessageViews = turn.assistantMessageViews || []
   const storedAssistantMessages = turn.assistantMessages || []
-  const assistantMessages = assistantMessageViews.length ? assistantMessageViews.map((message, index) => ({ id: `${turn.id}-assistant-view-${index}`, content: message.content, createdAt: storedAssistantMessages[index]?.createdAt || turn.updatedAt })) : storedAssistantMessages.map((message) => ({ id: message.id, content: message.content, createdAt: message.createdAt }))
+  const assistantMessages: TurnAssistantMessage[] = (assistantMessageViews.length ? assistantMessageViews : storedAssistantMessages).map((message, index) => ({
+    id: assistantMessageViews.length ? `${turn.id}-assistant-view-${index}` : storedAssistantMessages[index].id,
+    content: message.content,
+    createdAt: storedAssistantMessages[index]?.createdAt || turn.updatedAt,
+    sessionId,
+    citations: Array.isArray(message.metadata?.citations) ? message.metadata.citations : undefined,
+  }))
   const activities = turnActivities(turn, allowActive)
   const run = inferTurnRun(turn, activities, sessionStatus, allowActive)
   const goal = turn.goalRun || goalRun
   const presentation = goalTurnMessages(assistantMessages, goal)
-  return <div id={turnElementId(turn.id)} data-ai-turn-id={turn.id} className="scroll-mt-8 space-y-6"><div className="space-y-2" data-slot="user-message-with-references">{references.length ? <div className="ml-auto max-w-[92%]" data-slot="sent-asset-references"><AssetReferenceChips references={references} align="end" /></div> : null}{userContent ? editing ? <div className="ml-auto w-full max-w-[92%] space-y-2"><Textarea value={editedContent} onChange={(event) => onEditChange(event.target.value)} aria-label={l.editMessage} autoFocus className="min-h-24 rounded-2xl border-primary/30 bg-primary/5 text-sm leading-7" /><div className="flex justify-end gap-2"><Button type="button" size="sm" variant="ghost" onClick={onEditCancel}>{l.cancel}</Button><Button type="button" size="sm" onClick={onEditSubmit} disabled={!editedContent.trim() || allowActive}><SendHorizontal className="mr-1.5 h-3.5 w-3.5" />{l.send}</Button></div></div> : <UserMessage content={userContent} createdAt={userCreatedAt} onEdit={editable ? () => onEditStart(turn) : undefined} onQuote={() => onQuote({ content: userContent, role: 'user' })} /> : null}{imageCount > 0 && sessionId && turn.userMessage?.id ? <div className="ml-auto max-w-[92%]"><MessageImages sessionId={sessionId} messageId={turn.userMessage.id} count={imageCount} /></div> : null}</div>{run || presentation.completed ? <ThinkingDisclosure totalTokens={turn.totalTokens} run={run} activities={activities} fallbackLabel={fallbackLabel} completedGoal={presentation.completed ? goal : null} stageMessages={presentation.details} onQuote={onQuote} projectId={projectId} returnHref={returnHref} /> : null}{presentation.conclusions.map((message, index) => <AssistantMessage key={message.id} content={message.content} createdAt={message.createdAt} onQuote={() => onQuote({ content: message.content, role: 'assistant' })} reportAttachment={index === presentation.conclusions.length - 1 ? reportAttachment : undefined} onDownloadReport={index === presentation.conclusions.length - 1 ? onDownloadReport : undefined} projectId={projectId} returnHref={returnHref} />)}</div>
+  return <div id={turnElementId(turn.id)} data-ai-turn-id={turn.id} className="scroll-mt-8 space-y-6"><div className="space-y-2" data-slot="user-message-with-references">{references.length ? <div className="ml-auto max-w-[92%]" data-slot="sent-asset-references"><AssetReferenceChips references={references} align="end" /></div> : null}{userContent ? editing ? <div className="ml-auto w-full max-w-[92%] space-y-2"><Textarea value={editedContent} onChange={(event) => onEditChange(event.target.value)} aria-label={l.editMessage} autoFocus className="min-h-24 rounded-2xl border-primary/30 bg-primary/5 text-sm leading-7" /><div className="flex justify-end gap-2"><Button type="button" size="sm" variant="ghost" onClick={onEditCancel}>{l.cancel}</Button><Button type="button" size="sm" onClick={onEditSubmit} disabled={!editedContent.trim() || allowActive}><SendHorizontal className="mr-1.5 h-3.5 w-3.5" />{l.send}</Button></div></div> : <UserMessage content={userContent} createdAt={userCreatedAt} onEdit={editable ? () => onEditStart(turn) : undefined} onQuote={() => onQuote({ content: userContent, role: 'user' })} /> : null}{imageCount > 0 && sessionId && turn.userMessage?.id ? <div className="ml-auto max-w-[92%]"><MessageImages sessionId={sessionId} messageId={turn.userMessage.id} count={imageCount} /></div> : null}</div>{run || presentation.completed ? <ThinkingDisclosure totalTokens={turn.totalTokens} run={run} activities={activities} fallbackLabel={fallbackLabel} completedGoal={presentation.completed ? goal : null} stageMessages={presentation.details} onQuote={onQuote} projectId={projectId} returnHref={returnHref} /> : null}{presentation.conclusions.map((message, index) => <AssistantMessage sessionId={message.sessionId} citations={message.citations} key={message.id} content={message.content} createdAt={message.createdAt} onQuote={() => onQuote({ content: message.content, role: 'assistant' })} reportAttachment={index === presentation.conclusions.length - 1 ? reportAttachment : undefined} onDownloadReport={index === presentation.conclusions.length - 1 ? onDownloadReport : undefined} projectId={projectId} returnHref={returnHref} />)}</div>
 })
 
 const bottomAnchorThreshold = 96
@@ -1996,7 +2010,7 @@ function AIWorkbenchContent() {
   const [liveTextBySession, setLiveTextBySession] = useState<Record<string, string>>({})
   const sending = activeSessionId ? sendingSessions.has(activeSessionId) : false
   const stopping = activeSessionId ? stoppingSessions.has(activeSessionId) : false
-  const liveAssistantText = activeSessionId ? liveTextBySession[activeSessionId] || '' : ''
+  const liveAssistantText = activeSessionId ? visibleStreamText(liveTextBySession[activeSessionId] || '') : ''
   const [projectDialog, setProjectDialog] = useState<{ mode: 'create' | 'rename'; project?: AIWorkbenchProject } | null>(null)
   const [projectName, setProjectName] = useState('')
   const [projectSaving, setProjectSaving] = useState(false)

@@ -3212,3 +3212,13 @@ export async function listAIWorkbenchNodes(): Promise<AIWorkbenchNode[]> {
   const response = await fetchWithAuth('/api/v1/ai/nodes', { cache: 'no-store' })
   return parseAPIResponse<AIWorkbenchNode[]>(response)
 }
+
+export async function resolveSourceIcons(hosts: string[], signal: AbortSignal) {
+  const response = await fetchWithAuth('/api/v1/ai/source-icons', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ hosts }),
+    signal,
+  })
+  return parseAPIResponse<Record<string, string>>(response)
+}

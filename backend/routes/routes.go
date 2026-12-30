@@ -221,6 +221,7 @@ func SetupRoutes(r *gin.Engine) {
 			aiGroup.GET("/projects/:id/stats", ai.GetAIPentestProjectStatsHandler)
 			aiGroup.GET("/projects/:id/evidence", ai.ListAIPentestProjectEvidenceHandler)
 			aiGroup.GET("/projects/:id/evidence/entry", ai.GetAIPentestProjectEvidenceEntryHandler)
+			aiGroup.POST("/source-icons", ai.ResolveSourceIconsHandler)
 			aiGroup.POST("/projects/:id/references/resolve", ai.ResolveAIPentestProjectReferencesHandler)
 			aiGroup.GET("/projects/:id/conversation-options", ai.ListAIPentestProjectConversationOptionsHandler)
 			aiGroup.PATCH("/projects/:id", ai.UpdateAIPentestProjectHandler)

@@ -45,6 +45,7 @@ function highlightCode(code: string, language: string) {
 }
 
 export interface MarkdownRenderOptions {
+  citationSlots?: boolean
   allowImages?: boolean
   remoteImages?: 'click' | 'allow'
   copyCodeLabel?: string
@@ -79,6 +80,12 @@ function renderInlineMarkdown(value: string, options: MarkdownRenderOptions = {}
     codeSpans.push(`<code>${code}</code>`)
     return `\u0000${codeSpans.length - 1}\u0000`
   })
+  if (options.citationSlots) {
+    html = html.replace(/\uE000(\d+)\uE001/g, (_, index: string) => {
+      codeSpans.push(`<span data-citation-slot="${index}"></span>`)
+      return `\u0000${codeSpans.length - 1}\u0000`
+    })
+  }
   if (options.references) {
     // Keep already-markdown links/images opaque so their labels and URLs are not
     // rewritten as references. Restore them unchanged before normal rendering.
