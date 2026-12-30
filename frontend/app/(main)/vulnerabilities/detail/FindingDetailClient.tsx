@@ -24,6 +24,7 @@ import { cn } from '@/lib/utils'
 import { buildFindingChainView, buildFindingLineageGraph } from '@/lib/exploration-graph'
 import { getAIWorkbenchFinding, getAIWorkbenchFindingLineage, updateAIWorkbenchFindingStatus, type AIWorkbenchFindingLineage, type AIWorkbenchFindingReport, type AIWorkbenchFindingStatus } from '@/lib/api/ai-workbench'
 import { ExplorationGraphView } from '../../ai/workbench/exploration/ExplorationClient'
+import explorationStyles from '../../ai/workbench/exploration/exploration.module.css'
 import { FindInPage, type FindInPageLabels } from '@/components/FindInPage'
 
 const copy = {
@@ -68,7 +69,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
 }
 
 function FindingFactsDrawer({ facts, l, onClose, projectId, returnHref }: { facts: AIWorkbenchFindingReport['facts']; l: Labels; onClose: () => void; projectId?: string; returnHref?: string }) {
-  return <aside aria-label={l.facts} className="absolute inset-y-0 right-0 z-20 w-[min(560px,88%)] overflow-y-auto border-l border-border bg-card p-5 shadow-2xl xl:p-7">
+  return <aside aria-label={l.facts} className={explorationStyles.details}>
     <div className="mb-5 flex items-center justify-between"><h2 className="text-base font-semibold">{l.facts}</h2><Button variant="ghost" size="icon" aria-label={l.close} onClick={onClose}>×</Button></div>
     {facts.length ? <ol className="space-y-5">{facts.map((fact, index) => <li key={fact.factKey} className="rounded-xl border border-border bg-muted/10 p-4"><div className="flex items-start gap-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border text-xs text-muted-foreground">{index + 1}</span><div className="min-w-0"><h3 className="text-sm font-semibold leading-6">{fact.summary}</h3><div className="my-2 flex flex-wrap gap-2 text-xs text-muted-foreground"><Badge variant="outline" className="font-normal">{fact.confidence}</Badge><span>{formatDateTime(fact.createdAt)}</span></div><p className="break-all font-mono text-xs text-muted-foreground">{fact.factKey}</p>{fact.sourceConversationId && <Link href={`/ai/workbench?session=${encodeURIComponent(fact.sourceConversationId)}`} className="mt-2 inline-flex items-center gap-1 text-xs underline underline-offset-4">{l.conversation}<ArrowUpRight className="h-3 w-3" /></Link>}</div></div>{fact.body && <details className="mt-4 rounded-lg border p-3"><summary className="cursor-pointer text-sm">{l.open}</summary><div className="mt-3"><Markdown value={fact.body} l={l} projectId={projectId} returnHref={returnHref} /></div></details>}</li>)}</ol> : <p className="text-sm text-muted-foreground">{l.noFacts}</p>}
   </aside>
@@ -105,6 +106,7 @@ function FindingDetailContent({ id, back }: { id: string; back: string }) {
   const chainView = useMemo(() => lineage ? buildFindingChainView(lineage, canonicalID) : null, [lineage, canonicalID])
   const fullLineageGraph = useMemo(() => lineage ? buildFindingLineageGraph(lineage) : { nodes: [], edges: [] }, [lineage])
   const showFullLineage = chainExpanded || !chainView || chainView.fallback
+  const lineageFindingSelected = lineageSelected === `finding:${canonicalID}`
   const relatedCount = chainView ? chainView.relatedVisible + chainView.relatedEvidence : 0
   const [activeSection, setActiveSection] = useState('summary')
   const pageRef = useRef<HTMLDivElement>(null)
@@ -223,7 +225,7 @@ function FindingDetailContent({ id, back }: { id: string; back: string }) {
                   <div className="flex flex-wrap items-baseline gap-3"><h2 className="text-[15px] font-semibold">{l.lineage}</h2>{chainView && !chainView.fallback && <span className="text-xs text-muted-foreground">{l.chainSteps.replace('{count}', String(chainView.chainLength))}</span>}</div>
                   {chainView && !chainView.fallback && <Button variant="outline" size="sm" onClick={() => setChainExpanded(value => !value)}>{showFullLineage ? l.chainCollapse : l.chainExpand.replace('{count}', String(relatedCount))}</Button>}
                 </div>
-                <div className="relative min-h-[560px]"><ExplorationGraphView upstreamGraph={fullLineageGraph} graph={showFullLineage ? fullLineageGraph : chainView!.graph} selected={lineageSelected} onSelect={setLineageSelected} returnHref={findingDetailHref(canonicalID, back)} showAllRelations showRelationToggle={chainExpanded} hideDetails showFactLegend={false} fitKey={showFullLineage ? 'full' : 'chain'} projectId={data.project.id} />{lineageSelected === `finding:${canonicalID}` && <FindingFactsDrawer facts={data.facts} l={l} onClose={() => setLineageSelected(null)} projectId={data.project.id} returnHref={back} />}</div>
+                <div className="relative min-h-[560px]"><ExplorationGraphView upstreamGraph={fullLineageGraph} graph={showFullLineage ? fullLineageGraph : chainView!.graph} selected={lineageSelected} onSelect={setLineageSelected} returnHref={findingDetailHref(canonicalID, back)} showAllRelations showRelationToggle={chainExpanded} hideDetails={lineageFindingSelected} detailPanel={lineageFindingSelected ? <FindingFactsDrawer facts={data.facts} l={l} onClose={() => setLineageSelected(null)} projectId={data.project.id} returnHref={back} /> : undefined} showFactLegend={false} fitKey={showFullLineage ? 'full' : 'chain'} projectId={data.project.id} /></div>
               </section>
             </>}
             {!lineageLoading && lineage && lineage.nodes.length === 1 && lineage.mode === 'empty' && <p className="px-1 text-sm text-muted-foreground">{l.noLineage}</p>}

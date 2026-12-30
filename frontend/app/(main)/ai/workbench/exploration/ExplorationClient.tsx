@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ReactFlow, Background, BackgroundVariant, MiniMap, Handle, Position, MarkerType, useNodesState, useNodesInitialized, useReactFlow, useStore, type Node, type NodeProps } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { ArrowLeft, ArrowUpRight, Bug, Compass, Flag, FlaskConical, Hand, Loader2, Maximize2, Minus, MousePointer2, Plus, RefreshCw, Search, ShieldAlert, Target, X } from 'lucide-react'
@@ -159,8 +159,8 @@ function GraphControls({ mode, onModeChange, zh }: { mode: PanMode; onModeChange
     <button type="button" className={styles.controlButton} title={zh ? '适配视图' : 'Fit view'} aria-label={zh ? '适配视图' : 'Fit view'} onClick={() => void fitView({ ...fitOptions, duration: 200 })}><Maximize2 size={14} /></button>
   </div>
 }
-export function ExplorationGraphView({ graph, upstreamGraph = graph, loading = false, selected, onSelect, returnHref, projectId, onEvidence, showAllRelations = false, showRelationToggle = true, hideDetails = false, showFactLegend = true, fitKey = '' }: {
-  graph: ExplorationGraph; upstreamGraph?: ExplorationGraph; loading?: boolean; selected: string | null; onSelect: (id: string | null) => void; returnHref: string; projectId?: string; onEvidence?: (id: string) => void; showAllRelations?: boolean; showRelationToggle?: boolean; hideDetails?: boolean; showFactLegend?: boolean; fitKey?: string
+export function ExplorationGraphView({ graph, upstreamGraph = graph, loading = false, selected, onSelect, returnHref, projectId, onEvidence, showAllRelations = false, showRelationToggle = true, hideDetails = false, detailPanel, showFactLegend = true, fitKey = '' }: {
+  graph: ExplorationGraph; upstreamGraph?: ExplorationGraph; loading?: boolean; selected: string | null; onSelect: (id: string | null) => void; returnHref: string; projectId?: string; onEvidence?: (id: string) => void; showAllRelations?: boolean; showRelationToggle?: boolean; hideDetails?: boolean; detailPanel?: ReactNode; showFactLegend?: boolean; fitKey?: string
 }) {
   const { language } = useI18n(); const zh = language === 'zh'
   const [query, setQuery] = useState(''), [kind, setKind] = useState('all')
@@ -309,7 +309,7 @@ export function ExplorationGraphView({ graph, upstreamGraph = graph, loading = f
         <div className={styles.legend}><div className="flex flex-wrap gap-x-3 gap-y-2">{(['start', 'goal', ...(showFactLegend ? ['fact' as const] : []), 'intent', 'finding', 'digest'] as const).map(k => { const Icon = kinds[k].icon; return <span key={k} className="inline-flex items-center gap-1.5"><Icon size={13} style={{ color: kinds[k].color }} />{kinds[k][language]}</span> })}</div><div className="mt-2 flex flex-wrap gap-4 border-t border-border/60 pt-2 text-muted-foreground"><span className={styles.flowLegend}><svg className={styles.flowLegendLine} viewBox="0 0 18 4" aria-hidden="true"><line x1="0" y1="2" x2="18" y2="2" /></svg>{zh ? '当前探索方向' : 'Current direction'}</span>{(['spawns', 'derived_from', 'yields', 'proves'] as const).map(relation => <span key={relation}><span style={{ color: relationColors[relation] }}>── </span>{relationNames[relation][zh ? 0 : 1]}</span>)}<span><span style={{ color: '#94a3b8' }}>┄┄ </span>{zh ? '来源归属' : 'Source'}</span><span><span style={{ color: '#b7791f' }}>┄┄ </span>{zh ? '待验证' : 'Tentative'}</span></div></div>
         {!loading && visible.nodes.length === 0 && <p className={styles.empty}>{zh ? '没有匹配的节点' : 'No matching nodes'}</p>}
       </div>
-      {active && !hideDetails && <NodeDetail key={active.id} node={active} direction={nodeDirections.get(active.id)} language={language} returnHref={returnHref} projectId={projectId} onExpand={active.kind === 'digest' ? () => {setExpandedDigests(previous => new Set([...previous, active.id])); setFocus(null); setKind('all'); setQuery(''); setSelected(null)} : undefined} onEvidence={onEvidence ? () => onEvidence(active.id) : undefined} onClose={() => setSelected(null)} />}
+      {detailPanel ?? (active && !hideDetails && <NodeDetail key={active.id} node={active} direction={nodeDirections.get(active.id)} language={language} returnHref={returnHref} projectId={projectId} onExpand={active.kind === 'digest' ? () => {setExpandedDigests(previous => new Set([...previous, active.id])); setFocus(null); setKind('all'); setQuery(''); setSelected(null)} : undefined} onEvidence={onEvidence ? () => onEvidence(active.id) : undefined} onClose={() => setSelected(null)} />)}
     </div>
   </div>
 }
