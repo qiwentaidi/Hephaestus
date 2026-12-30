@@ -99,15 +99,53 @@
 }
 
 .map-ranking {
+  --rank-duration: 220ms;
+  display: grid;
+  grid-template-rows: max-content minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   top: var(--map-top);
   left: var(--map-gap);
   width: var(--map-rank-width);
-  max-height: min(514px, calc(100% - var(--map-top) - 158px));
+  transition: width var(--rank-duration) ease-out, grid-template-rows var(--rank-duration) ease-out;
 }
 
 .map-ranking[hidden] { display: none; }
-.map-ranking[data-open='false'] { width: auto; }
-.map-rank-toggle { display: flex; align-items: center; gap: 9px; padding: 13px 15px; font-size: 14px; font-weight: 600; }
+.map-ranking[data-open='false'] {
+  --rank-duration: 180ms;
+  width: 154px;
+  grid-template-rows: max-content minmax(0, 0fr);
+}
+
+.map-rank-clip {
+  min-width: 0;
+  min-height: 0;
+  align-self: start;
+  transition: opacity var(--rank-duration) ease-out;
+}
+.map-ranking[data-open='false'] .map-rank-clip { opacity: 0; }
+/* Clip the list during transitions without reflowing rows or moving the footer. */
+.map-rank-content {
+  display: flex;
+  flex-direction: column;
+  width: calc(var(--map-rank-width) - 2px);
+  max-height: clamp(0px, 100cqh - var(--map-top) - 185px - 49px, 465px);
+}
+.map-rank-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 13px 15px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  border-radius: 15px;
+}
+.map-rank-toggle:focus:not(:focus-visible) { outline: none; }
+.map-rank-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: -3px; }
+.map-rank-toggle svg:last-child { transition: rotate var(--rank-duration) ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .map-ranking, .map-rank-clip, .map-rank-toggle svg:last-child { transition: none; }
+}
 .map-updated { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; font-size: 11px; color: var(--muted-foreground); border-top: 1px solid var(--border); }
 .map-details {
   right: var(--map-gap);
@@ -175,7 +213,6 @@
 }
 
 .map-color { display: grid; grid-template-columns: 1fr 1fr; }
-.map-ranking { max-height: min(514px, calc(100% - var(--map-top) - 185px)); }
 .map-finding-counts, .map-detail-tabs {
   display: flex;
   align-items: center;

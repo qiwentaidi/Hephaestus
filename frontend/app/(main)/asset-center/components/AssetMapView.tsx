@@ -1361,16 +1361,17 @@ export function AssetMapView() {
     if (!container || !mapRef.current) return
     const wide = !compact
     if (container.clientHeight < 200) return
+    // Keep camera framing independent of the floating ranking panel.
     const padding = {
       top: wide ? 92 : 124,
       bottom: wide || container.clientHeight < 400 ? 48 : 126,
-      left: wide && rankOpen ? 292 : 20,
+      left: wide ? 292 : 20,
       right: 24,
     }
     mapRef.current.fitBounds(isWorldMode ? [[-155, -46], [175, 70]] : [[73, 17], [135, 54]], {
       padding, duration: 480, retainPadding: false, linear: true,
     })
-  }, [compact, isWorldMode, rankOpen])
+  }, [compact, isWorldMode])
 
   // Mode switching (China provinces vs world countries).
   useEffect(() => {
@@ -1406,10 +1407,10 @@ export function AssetMapView() {
       center: coordinate, zoom: isWorldMode ? 2.6 : selectedCity ? 5.4 : 4.3,
       duration: 520,
       offset: width >= 960
-        ? [rankOpen ? -62 : -202, 16]
+        ? [-62, 16]
         : [0, Math.round(56 - map.getCanvas().clientHeight * 0.28)],
     })
-  }, [fitOverview, mapReady, isWorldMode, rankOpen, selectedCountry, selectedProvince, selectedCity, focusRevision])
+  }, [fitOverview, mapReady, isWorldMode, selectedCountry, selectedProvince, selectedCity, focusRevision])
 
   // Labels are DOM markers so Chinese names render without a glyph server.
   useEffect(() => {
@@ -1666,7 +1667,7 @@ export function AssetMapView() {
         </div>
       )}
 
-      <div className="relative min-h-0 flex-1 overflow-hidden">
+      <div className="relative min-h-0 flex-1 overflow-hidden [container-type:size]">
         <aside className="map-surface map-ranking" data-open={showRanks} hidden={showEmptyMap || (compact && detailOpen)}>
           <button className="map-rank-toggle" type="button" aria-expanded={showRanks}
             onClick={() => setRankPreference(!showRanks)}>
@@ -1674,8 +1675,8 @@ export function AssetMapView() {
             {isWorldMode ? copy.countries : copy.provinces}
             <ChevronRight className={cn('ml-auto size-4 text-muted-foreground', showRanks && 'rotate-90')} />
           </button>
-          {showRanks && (
-            <>
+          <div className="map-rank-clip" inert={!showRanks}>
+            <div className="map-rank-content">
               <div className="flex items-center justify-between px-4 pb-2 text-xs text-muted-foreground">
                 <span>{rankItems.length} {copy.regionCount}</span>
                 <span>{isEnglish ? 'IP count' : 'IP 数量'}</span>
@@ -1750,8 +1751,8 @@ export function AssetMapView() {
                     </span>
                   )}
               </div>
-            </>
-          )}
+            </div>
+          </div>
         </aside>
 
         <main className="asset-map-canvas-shell absolute inset-0 overflow-hidden">
