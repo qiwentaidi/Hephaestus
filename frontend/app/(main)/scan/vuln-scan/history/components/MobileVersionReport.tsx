@@ -12,8 +12,6 @@ import {
   Minus,
   ShieldCheck,
   Sparkles,
-  TrendingDown,
-  TrendingUp,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
@@ -34,6 +32,7 @@ import {
   SEVERITY_ROWS,
   type HistoryMetricKey,
 } from '../metrics'
+import { ChangeSummaryRow } from './ChangeSummaryRow'
 import type { ScanVersion } from '../types'
 
 interface MobileVersionReportProps {
@@ -563,34 +562,15 @@ function MobileSummary({
         {t.vulnScan.history.changeSummary}
       </div>
       <div className="mt-1">
-        {items.map((item) => {
-          const Icon =
-            item.delta.direction === 'down'
-              ? TrendingDown
-              : item.delta.direction === 'up'
-                ? TrendingUp
-                : Minus
-          const semantic = Boolean(item.meta.isVulnerability)
-          return (
-            <div key={item.key} className="flex items-start gap-2 py-2">
-              <span
-                className={cn(
-                  'mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md',
-                  semantic && item.delta.direction === 'down'
-                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                    : semantic && item.delta.direction === 'up'
-                      ? 'bg-red-500/10 text-red-700 dark:text-red-300'
-                      : 'bg-muted text-muted-foreground',
-                )}
-              >
-                <Icon className="h-3 w-3" />
-              </span>
-              <p className="min-w-0 text-[11px] leading-relaxed text-foreground/80">
-                {item.text}
-              </p>
-            </div>
-          )
-        })}
+        {items.map((item) => (
+          <ChangeSummaryRow
+            key={item.key}
+            direction={item.delta.direction}
+            isVulnerability={item.meta.isVulnerability}
+            text={item.text}
+            className="text-[11px]"
+          />
+        ))}
       </div>
       <div className="mt-1 flex items-center gap-1.5 border-t border-dashed border-border/70 pt-2 text-[9.5px] text-muted-foreground">
         <Info className="h-3 w-3 shrink-0" />

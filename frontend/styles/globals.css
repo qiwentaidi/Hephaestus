@@ -855,6 +855,18 @@ html.graphite, .graphite {
     color: var(--primary) !important;
   }
 
+  /* Keep icon tiles distinct from translucent cards without tinting the glyph. */
+  html.glass [data-icon-surface] {
+    border-radius: 6px !important;
+    background-color: var(--icon-surface, #e5e7eb) !important;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .6);
+  }
+
+  html.glass [data-icon-surface='improved'] { --icon-surface: #dcfce7; }
+  html.glass [data-icon-surface='worse'] { --icon-surface: #fee2e2; }
+  html.glass [data-icon-surface='info'] { --icon-surface: #dbeafe; }
+  html.glass [data-icon-surface='warning'] { --icon-surface: #fef3c7; }
+
   html.glass .bg-white,
   .glass .bg-white,
   html.glass .bg-white\/80,

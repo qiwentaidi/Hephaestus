@@ -11,12 +11,9 @@ import {
   GitCompare,
   Info,
   Layers,
-  Minus,
   Bug,
   ShieldCheck,
   Sparkles,
-  TrendingDown,
-  TrendingUp,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -39,6 +36,7 @@ import {
   SEVERITY_ROWS,
   type HistoryMetricKey,
 } from '../metrics'
+import { ChangeSummaryRow } from './ChangeSummaryRow'
 import type { ScanVersion } from '../types'
 
 interface VersionDetailCardProps {
@@ -454,11 +452,16 @@ function SeverityPanel({
       ) : (
         <>
           <div className="mt-3 flex items-center gap-5">
-            <div
-              className="relative h-[96px] w-[96px] shrink-0 rounded-full"
-              style={{ background: gradient }}
-            >
-              <div className="absolute inset-[12px] flex flex-col items-center justify-center rounded-full bg-card">
+            <div className="relative h-[96px] w-[96px] shrink-0">
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 rounded-full"
+                style={{
+                  background: gradient,
+                  maskImage: 'radial-gradient(circle closest-side, transparent 74%, black 75%)',
+                }}
+              />
+              <div className="absolute inset-[12px] flex flex-col items-center justify-center">
                 <span className="text-[24px] font-semibold leading-none tracking-tight tabular-nums">
                   {total}
                 </span>
@@ -706,34 +709,15 @@ function ChangeSummaryPanel({
             {t.vulnScan.history.summaryEmpty}
           </p>
         ) : (
-          items.map((item) => {
-            const Icon =
-              item.delta.direction === 'down'
-                ? TrendingDown
-                : item.delta.direction === 'up'
-                  ? TrendingUp
-                  : Minus
-            const semantic = Boolean(item.meta.isVulnerability)
-            return (
-              <div key={item.key} className="flex items-start gap-2 py-2">
-                <span
-                  className={cn(
-                    'mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md',
-                    semantic && item.delta.direction === 'down'
-                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                      : semantic && item.delta.direction === 'up'
-                        ? 'bg-red-500/10 text-red-700 dark:text-red-300'
-                        : 'bg-muted text-muted-foreground',
-                  )}
-                >
-                  <Icon className="h-3 w-3" />
-                </span>
-                <p className="min-w-0 text-[11.5px] leading-relaxed text-foreground/80">
-                  {item.text}
-                </p>
-              </div>
-            )
-          })
+          items.map((item) => (
+            <ChangeSummaryRow
+              key={item.key}
+              direction={item.delta.direction}
+              isVulnerability={item.meta.isVulnerability}
+              text={item.text}
+              className="text-[11.5px]"
+            />
+          ))
         )}
       </div>
       <div className="mt-auto flex items-center gap-1.5 border-t border-dashed border-border/70 pt-3 text-[10.5px] text-muted-foreground">

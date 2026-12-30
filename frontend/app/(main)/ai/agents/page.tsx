@@ -681,7 +681,7 @@ export default function AgentManagementPage() {
               {isStandalone ? (
                 <div className="rounded-lg border border-border/60 bg-muted/15 p-2.5">
                   <div className="flex items-center gap-2">
-                    <span className="grid h-6 w-6 place-items-center rounded-md border border-border bg-muted text-foreground">
+                    <span data-icon-surface="neutral" className="grid h-6 w-6 place-items-center rounded-md border border-border bg-muted text-foreground">
                       <Crosshair className="h-3 w-3" />
                     </span>
                     <span className="text-[11px]">{copy.roles.pentest.name}</span>
@@ -850,6 +850,7 @@ function DelegationNode({
   return (
     <div className={cn('flex items-center gap-2 rounded-md px-1.5 py-1', current && 'bg-muted/35')}>
       <span
+        data-icon-surface={current ? 'info' : 'neutral'}
         className={cn(
           'grid h-6 w-6 shrink-0 place-items-center rounded-md border',
           current
