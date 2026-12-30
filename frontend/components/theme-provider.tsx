@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
+import { GlassRefraction } from './GlassRefraction'
 import {
   ThemeProvider as NextThemesProvider,
   useTheme,
@@ -25,6 +26,7 @@ export function ThemeProvider({ children, ...props }: ThemeProviderProps) {
   return (
     <NextThemesProvider {...props}>
       <LegacyThemeMigration />
+      <GlassRefraction />
       {children}
     </NextThemesProvider>
   )

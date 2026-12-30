@@ -1215,7 +1215,7 @@ export default function MainLayout({
 	);
 
 	return (
-		<div ref={layoutRef} className="fixed inset-x-0 top-[var(--app-viewport-top,0px)] flex h-[var(--app-viewport-height,100dvh)] min-w-0 flex-col overflow-hidden bg-background md:static md:h-dvh">
+		<div ref={layoutRef} data-layout-shell className="fixed inset-x-0 top-[var(--app-viewport-top,0px)] flex h-[var(--app-viewport-height,100dvh)] min-w-0 flex-col overflow-hidden bg-background md:static md:h-dvh">
 			{!inSettings && <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-card px-2 md:hidden">
 				<Button variant="ghost" size="icon" className="h-11 w-11 shrink-0" aria-label={t.sidebar.navigation} aria-expanded={mobileNavigationOpen} onClick={() => setMobileNavigationOpen(true)}><Menu className="h-5 w-5" /></Button>
 				<span className="min-w-0 truncate text-sm font-semibold">{resolveRouteTitle(pathname)}</span>
@@ -1263,13 +1263,14 @@ export default function MainLayout({
 		>
 			<AliveScope >
 					{!inSettings && !narrowViewport && contentTabsEnabled && layoutTabs.length > 0 && (
-						<div className="border-b border-border bg-card px-2 py-1">
+						<div data-layout-tab-bar className="border-b border-border bg-card px-2 py-1">
 							<Tabs value={currentRoute} className="w-full">
 								<div className="heph-tabs-scrollbar overflow-x-auto" onWheel={handleTabsWheel}>
 									<TabsList className="inline-flex h-auto min-w-max flex-nowrap justify-start rounded-lg border-0 bg-transparent py-0.5 shadow-none">
 									{layoutTabs.map((tab) => (
 										<div
 											key={tab.href}
+											data-layout-tab-active={currentRoute === tab.href}
 											className={cn(
 												"group mr-1.5 flex shrink-0 items-center rounded-md border px-2.5 py-1 text-sm transition-colors",
 												currentRoute === tab.href

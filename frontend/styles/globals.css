@@ -245,7 +245,12 @@ html.glass, .glass {
   --foreground: #18202f;
   --card: rgb(255 255 255 / 0.62);
   --card-foreground: #18202f;
-  --popover: rgb(255 255 255 / 0.72);
+  --popover: rgb(252 253 254 / .87);
+  --glass-frost: blur(28px) saturate(125%);
+  --glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.95), inset 1px 0 0 rgb(255 255 255 / .72),
+    inset 0 -1px 1px rgb(55 63 76 / .06);
+  --glass-floating-shadow: var(--glass-edge), 0 0 0 1px rgb(56 83 127 / 0.09),
+    0 3px 8px rgb(34 40 51 / .07), 0 14px 32px rgb(34 40 51 / .12);
   --popover-foreground: #18202f;
   --primary: #2868d8;
   --primary-foreground: #ffffff;
@@ -745,12 +750,7 @@ html.graphite, .graphite {
   }
 
   html.glass body {
-    background:
-      radial-gradient(circle at 14% 12%, rgb(255 255 255 / 0.72), transparent 30%),
-      radial-gradient(circle at 82% 16%, rgb(225 229 235 / 0.46), transparent 34%),
-      radial-gradient(circle at 62% 88%, rgb(255 255 255 / 0.5), transparent 36%),
-      linear-gradient(135deg, #f4f5f7 0%, #eef1f4 48%, #f7f8fa 100%);
-    background-attachment: fixed;
+    background: #f3f4f6;
   }
 
   html.glass .bg-background,
@@ -799,6 +799,62 @@ html.graphite, .graphite {
     -webkit-backdrop-filter: blur(24px) saturate(150%);
   }
 
+  /* Keep the ambient colour visible through the two nested layout surfaces. */
+  html.glass [data-layout-shell].bg-background,
+  html.glass .bg-background:has(> [data-slot='ai-workbench-project-sidebar']) {
+    background-color: transparent !important;
+  }
+
+  html.glass [data-hephaestus-sidebar].bg-card {
+    background-color: rgb(242 244 247 / .45) !important;
+    border-color: rgb(92 122 166 / .14);
+    box-shadow: inset -1px 0 rgb(255 255 255 / .7);
+  }
+
+  html.glass [data-slot='ai-workbench-project-sidebar'] {
+    background: rgb(255 255 255 / .64);
+    box-shadow: inset -1px 0 rgb(255 255 255 / .75);
+  }
+
+  html.glass [data-slot='ai-workbench-project-sidebar'] [data-slot='button'][data-variant='default'] {
+    background-image: linear-gradient(to bottom, rgb(255 255 255 / .14), transparent);
+    box-shadow: var(--glass-edge), 0 4px 12px rgb(33 99 205 / .16);
+  }
+
+  html.glass [data-layout-tab-bar].bg-card {
+    background-color: rgb(255 255 255 / .46) !important;
+    border-color: rgb(92 122 166 / .14);
+  }
+
+  html.glass [data-layout-tab-active] {
+    background-color: transparent !important;
+    border-color: transparent !important;
+    border-radius: 999px !important;
+  }
+
+  html.glass [data-layout-tab-active]:hover {
+    background-color: rgb(255 255 255 / .44) !important;
+  }
+
+  html.glass [data-layout-tab-active='true'] {
+    background-color: rgb(255 255 255 / .78) !important;
+    box-shadow: var(--glass-edge), 0 2px 6px rgb(36 77 140 / .12);
+  }
+
+  html.glass [data-layout-tab-bar] [data-slot='tabs-list'] {
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  html.glass [data-layout-tab-bar] [data-slot='tabs-trigger'][data-state='active'] {
+    background-color: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+    color: var(--primary) !important;
+  }
+
   html.glass .bg-white,
   .glass .bg-white,
   html.glass .bg-white\/80,
@@ -828,32 +884,8 @@ html.graphite, .graphite {
     border-color: var(--glass-panel-border);
   }
 
-  html.glass [data-slot='card'],
-  .glass [data-slot='card'],
-  html.glass [data-slot='popover-content'],
-  .glass [data-slot='popover-content'],
-  html.glass [data-slot='dropdown-menu-content'],
-  .glass [data-slot='dropdown-menu-content'],
-  html.glass [data-slot='dropdown-menu-sub-content'],
-  .glass [data-slot='dropdown-menu-sub-content'],
-  html.glass [data-slot='select-content'],
-  .glass [data-slot='select-content'],
-  html.glass [data-slot='context-menu-content'],
-  .glass [data-slot='context-menu-content'],
-  html.glass [data-slot='context-menu-sub-content'],
-  .glass [data-slot='context-menu-sub-content'],
-  html.glass [data-slot='tooltip-content'],
-  .glass [data-slot='tooltip-content'] {
-    background: var(--glass-panel-bg-strong);
-    border-color: var(--glass-panel-border);
-    box-shadow: var(--glass-shadow);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-  }
-
-  html.glass [data-slot='tooltip-arrow'],
   .glass [data-slot='tooltip-arrow'] {
-    fill: var(--glass-panel-bg-strong);
+    fill: var(--popover);
   }
 
   html.glass [data-ai-workbench-quote-hover-card='true'],
@@ -868,6 +900,10 @@ html.graphite, .graphite {
   html.glass [data-slot='card'],
   .glass [data-slot='card'] {
     background: var(--glass-panel-bg);
+    border-color: var(--glass-panel-border);
+    box-shadow: var(--glass-shadow);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
   }
 
   html.glass [data-slot='tabs-trigger'][data-state='active'],
@@ -948,19 +984,13 @@ html.graphite, .graphite {
   html.glass [data-slot='sheet-content'],
   .glass [data-slot='sheet-content'] {
     background:
-      linear-gradient(135deg, rgb(250 251 252 / 0.97), rgb(244 245 247 / 0.97) 48%, rgb(248 249 250 / 0.97)),
-      var(--glass-surface-opaque);
-    background-color: var(--glass-surface-opaque) !important;
-    border-color: rgb(255 255 255 / 0.62);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-
-  html.glass [data-slot='dialog-content'],
-  .glass [data-slot='dialog-content'],
-  html.glass [data-slot='alert-dialog-content'],
-  .glass [data-slot='alert-dialog-content'] {
-    box-shadow: var(--glass-shadow);
+      var(--glass-light, none),
+      linear-gradient(145deg, rgb(255 255 255 / .5), transparent 60%),
+      var(--popover) !important;
+    border-color: rgb(255 255 255 / .85);
+    box-shadow: var(--glass-floating-shadow);
+    -webkit-backdrop-filter: var(--glass-frost);
+    backdrop-filter: var(--glass-frost) var(--glass-lens,);
   }
 
   html.glass [data-slot='drawer-content'],
@@ -1380,19 +1410,6 @@ html.graphite, .graphite {
       inset 0 1px 0 rgb(255 255 255 / 0.6) !important;
   }
 
-  html.glass [data-slot='select-content'],
-  .glass [data-slot='select-content'] {
-    background: rgb(255 255 255 / 0.76);
-    border-color: rgb(255 255 255 / 0.72);
-    border-radius: 0.875rem;
-    box-shadow:
-      0 20px 48px rgb(40 51 90 / 0.16),
-      inset 0 0 5px 2px rgb(255 255 255 / 0.3),
-      inset 0 5px 2px rgb(255 255 255 / 0.2);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-  }
-
   html.glass [data-slot='select-item'],
   .glass [data-slot='select-item'] {
     border-radius: 0.65rem;
@@ -1675,24 +1692,14 @@ html.graphite, .graphite {
 
   html.glass [data-slot='button'][data-nav-active='true'],
   .glass [data-slot='button'][data-nav-active='true'] {
-    background: rgb(40 104 216 / 0.1) !important;
-    border-color: rgb(40 104 216 / 0.18) !important;
-    color: var(--primary) !important;
-    box-shadow:
-      0 8px 18px rgb(28 35 48 / 0.06),
-      0 0 0 1px rgb(40 104 216 / 0.14),
-      inset 0 1px 0 rgb(255 255 255 / 0.62) !important;
+    background: linear-gradient(115deg, rgb(255 255 255 / .68), rgb(219 235 255 / .7)), rgb(87 153 255 / .32) !important;
+    color: #154fbc !important;
+    border-radius: 999px !important;
+    box-shadow: var(--glass-edge), 0 2px 6px rgb(42 91 168 / .1) !important;
   }
 
-  html.glass [data-slot='button'][data-nav-active='true']:hover,
-  .glass [data-slot='button'][data-nav-active='true']:hover {
-    background: rgb(40 104 216 / 0.18) !important;
-    border-color: rgb(40 104 216 / 0.3) !important;
-    color: var(--primary) !important;
-    box-shadow:
-      0 12px 24px rgb(40 104 216 / 0.13),
-      0 0 0 1px rgb(40 104 216 / 0.22),
-      inset 0 1px 0 rgb(255 255 255 / 0.72) !important;
+  html.glass [data-slot='button'][data-sidebar-nav-item][data-nav-active='true']:hover {
+    background: rgb(188 218 255 / .72) !important;
   }
 
   html.glass [data-slot='dialog-overlay'],
@@ -1712,7 +1719,7 @@ html.graphite, .graphite {
   .glass [data-slot='dialog-overlay'],
   html.glass [data-slot='alert-dialog-overlay'],
   .glass [data-slot='alert-dialog-overlay'] {
-    background: rgb(42 51 78 / 0.12);
+    background: rgb(42 51 78 / 0.16) !important;
     backdrop-filter: blur(6px);
     -webkit-backdrop-filter: blur(6px);
   }
@@ -2859,4 +2866,61 @@ html.heph-desktop .heph-poc-checking-overlay {
   font-weight: 600;
   letter-spacing: 0.04em;
   line-height: 1.3;
+}
+
+@layer utilities {
+  html.glass :is([data-slot='ai-workbench-project-strip'], [data-slot='ai-workbench-composer-context']) {
+    background: rgb(255 255 255 / .58);
+    border-color: rgb(255 255 255 / .85);
+    box-shadow: var(--glass-edge), 0 -4px 18px rgb(44 77 135 / .05);
+  }
+
+  html.glass [data-slot='ai-workbench-composer-shell'] {
+    background: var(--glass-light, none), rgb(255 255 255 / .7);
+    border-color: rgb(255 255 255 / .9);
+    box-shadow: var(--glass-edge), 0 0 0 1px rgb(60 94 146 / .11), 0 8px 28px rgb(40 75 130 / .11);
+    -webkit-backdrop-filter: var(--glass-frost);
+    backdrop-filter: var(--glass-frost) var(--glass-lens,);
+  }
+
+  html.glass [data-slot='ai-workbench-composer-shell']:focus-within {
+    border-color: rgb(40 104 216 / .42);
+  }
+
+  /* Portal surfaces must obscure text even over dense lists. */
+  html.glass :is(
+    [data-slot='popover-content'], [data-slot='hover-card-content'],
+    [data-slot='dropdown-menu-content'], [data-slot='dropdown-menu-sub-content'],
+    [data-slot='context-menu-content'], [data-slot='context-menu-sub-content'],
+    [data-slot='select-content'], [data-slot='composer-command-menu'], [data-slot='tooltip-content']
+  ):not([data-ai-workbench-quote-hover-card]) {
+    background: var(--glass-light, none), var(--popover) !important;
+    color: var(--popover-foreground);
+    border-color: rgb(255 255 255 / .85);
+    box-shadow: var(--glass-floating-shadow);
+    -webkit-backdrop-filter: var(--glass-frost);
+    backdrop-filter: var(--glass-frost) var(--glass-lens,);
+  }
+
+  html.glass :is([data-slot='dropdown-menu-content'], [data-slot='context-menu-content'], [data-slot='select-content']) {
+    border-radius: 16px;
+    padding: 5px;
+  }
+
+  html.glass :is([data-slot='dropdown-menu-item'], [data-slot='context-menu-item'], [data-slot='select-item']) {
+    border-radius: 10px;
+  }
+
+  html.glass :is([data-slot='dropdown-menu-item'], [data-slot='context-menu-item'], [data-slot='select-item']):not([data-variant='destructive']):is(:hover, [data-highlighted]) {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    html.glass { --popover: #fbfcff; }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    html.glass { --popover: #fbfcff; }
+  }
 }

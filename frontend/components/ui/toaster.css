@@ -71,8 +71,10 @@
 }
 
 .glass .app-toast {
-  background: var(--glass-panel-bg-strong);
-  backdrop-filter: blur(22px) saturate(135%);
+  background: var(--glass-light, none), var(--popover);
+  box-shadow: var(--glass-floating-shadow);
+  -webkit-backdrop-filter: var(--glass-frost);
+  backdrop-filter: var(--glass-frost) var(--glass-lens,);
   border-color: var(--glass-panel-border);
 }
 
