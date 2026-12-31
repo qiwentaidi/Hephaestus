@@ -226,6 +226,64 @@ func containsName(names []string, want string) bool {
 	return false
 }
 
+func TestScenarioCatalogIncludesExternalMCPForEveryScenario(t *testing.T) {
+	oldAgentRead, oldAgentWrite := agentToolReadSetting, agentToolWriteSetting
+	oldExternalRead, oldExternalWrite := externalMCPReadSetting, externalMCPWriteSetting
+	defer func() {
+		agentToolReadSetting, agentToolWriteSetting = oldAgentRead, oldAgentWrite
+		externalMCPReadSetting, externalMCPWriteSetting = oldExternalRead, oldExternalWrite
+	}()
+	server := mcpclient.Server{
+		ID: "srv-code", Name: "Code", Enabled: true,
+		Tools: []mcpclient.Tool{{Name: "code_search", Description: "search source", InputSchema: map[string]any{"type": "object"}}},
+	}
+	alias := mcpclient.Alias(server.ID, "code_search")
+	state := map[string]any{externalMCPSettingKey: []mcpclient.Server{server}}
+	read := func(key string) (any, error) { return state[key], nil }
+	write := func(key string, value any) error { state[key] = value; return nil }
+	agentToolReadSetting, agentToolWriteSetting = read, write
+	externalMCPReadSetting, externalMCPWriteSetting = read, write
+
+	all, err := agentToolCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, scene := range []string{"pentest", "codeaudit", "apkaudit", "custom"} {
+		var foundMCP, foundBash bool
+		for _, tool := range scenarioToolCatalog(scene, all) {
+			switch tool.Name {
+			case alias:
+				foundMCP = true
+			case "Bash":
+				foundBash = true
+			}
+		}
+		if !foundMCP {
+			t.Fatalf("%s scenario catalog missing external MCP tool %q", scene, alias)
+		}
+		if scene != "pentest" && foundBash {
+			t.Fatalf("%s scenario catalog still exposes Bash", scene)
+		}
+	}
+
+	// External MCP stays opt-in for the code-audit roles.
+	agentToolCatalogMu.Lock()
+	agentToolCatalogValue = nil
+	agentToolCatalogMu.Unlock()
+	defer func() {
+		agentToolCatalogMu.Lock()
+		agentToolCatalogValue = nil
+		agentToolCatalogMu.Unlock()
+	}()
+	disabled, _, err := AgentToolDisabled("codeaudit_worker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !disabled[alias] {
+		t.Fatalf("code-audit worker default should hide external MCP tool %q: %v", alias, disabled)
+	}
+}
+
 func TestScenarioToolVisibilityIsIndependent(t *testing.T) {
 	oldRead, oldWrite := agentToolReadSetting, agentToolWriteSetting
 	defer func() { agentToolReadSetting, agentToolWriteSetting = oldRead, oldWrite }()

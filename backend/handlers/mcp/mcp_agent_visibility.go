@@ -355,11 +355,10 @@ func scenarioToolCatalog(scenario string, tools []agentTool) []agentTool {
 		staticNames[tool.Name] = true
 	}
 	for _, tool := range tools {
-		if tool.Source == "mcp" {
-			if scene != "apkaudit" {
-				continue
-			}
-		} else if agent.StaticToolDenied(tool.Name) || staticNames[tool.Name] {
+		// External MCP tools are operator-configured and scenario-agnostic: every
+		// scenario may list and bind them. Built-in tools remain governed by the
+		// scenario's own static surface below.
+		if tool.Source != "mcp" && (agent.StaticToolDenied(tool.Name) || staticNames[tool.Name]) {
 			// The static surface re-creates its file tools as always-enabled
 			// entries; the global catalog's enablement does not apply to them.
 			continue
