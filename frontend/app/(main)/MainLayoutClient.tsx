@@ -524,9 +524,9 @@ export default function MainLayout({
 			)}
 		>
 			<DropdownMenuLabel className="p-0 font-normal">
-				<div className="rounded-xl bg-muted/40 px-3 py-3">
+				<div className="rounded-xl bg-muted/40 px-3 py-1.5">
 					<div className="flex items-center gap-3">
-						<Avatar className="size-10">
+						<Avatar className="size-9">
 							<AvatarFallback className="bg-gradient-to-br from-primary/20 to-primary/10 text-primary font-semibold">
 								{user.username.slice(0, 2).toUpperCase()}
 							</AvatarFallback>

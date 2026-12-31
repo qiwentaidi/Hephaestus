@@ -160,17 +160,17 @@ export function SettingsContent() {
           <TabsContent value="mcp" className="m-0 h-full min-w-0"><McpTab /></TabsContent>
           <TabsContent value="logs" className="m-0 h-full min-w-0 md:h-auto"><BackendLogsTab /></TabsContent>
           {/* 扫描配置 */}
-          <TabsContent value="scan" className="m-0 scan-panel-enter">
+          <TabsContent value="scan" className="m-0 mx-auto w-full max-w-[960px] scan-panel-enter">
             <ScanConfigTab />
           </TabsContent>
 
           {/* API密钥配置 */}
-          <TabsContent value="space" className="m-0 scan-panel-enter">
+          <TabsContent value="space" className="m-0 mx-auto w-full max-w-[960px] scan-panel-enter">
             <ApiKeysTab />
           </TabsContent>
 
           {/* AI配置 */}
-          <TabsContent value="ai" className="m-0 scan-panel-enter">
+          <TabsContent value="ai" className="m-0 mx-auto w-full max-w-[960px] scan-panel-enter">
             <AIConfigTab />
           </TabsContent>
 

@@ -203,10 +203,10 @@ export function ApiKeysTab() {
 
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
-            <div className="flex flex-col items-start justify-between gap-3 border-b py-3 sm:flex-row sm:items-center">
-                <div>
-                    <h2 className="text-lg font-semibold tracking-tight">{t.apiKeys.pageTitle}</h2>
-                    <p className="text-xs text-muted-foreground">{t.apiKeys.pageDescription}</p>
+            <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+                <div className="space-y-1">
+                    <h2 className="text-xl font-semibold tracking-tight">{t.apiKeys.pageTitle}</h2>
+                    <p className="text-sm leading-6 text-muted-foreground">{t.apiKeys.pageDescription}</p>
                 </div>
                 <Button onClick={saveConfig} size="sm" className="h-8 shadow-sm" disabled={isSaving}>
                     {isSaving ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <Save className="w-3.5 h-3.5 mr-1.5" />}
