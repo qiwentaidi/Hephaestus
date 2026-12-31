@@ -2803,7 +2803,6 @@ function AIWorkbenchContent() {
       if (run) {
         setNewSessionGuard({
           projectId: targetProjectId,
-          projectName: run.project?.name || projects.find((project) => project.id === targetProjectId)?.name || '',
           run,
         })
         return
@@ -2845,6 +2844,14 @@ function AIWorkbenchContent() {
     setMobileSearchOpen(false)
     router.push(`/ai/tasks?${params.toString()}`)
   }, [newSessionGuard, router])
+  const createGuardedStandalone = useCallback(() => {
+    if (!newSessionGuard) return
+    const projectId = newSessionGuard.projectId
+    setNewSessionGuard(null)
+    setMobileSidebarOpen(false)
+    setMobileSearchOpen(false)
+    newConversation(projectId)
+  }, [newConversation, newSessionGuard])
   useEffect(() => {
     const handleShortcut = (event: globalThis.KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
@@ -3375,11 +3382,6 @@ function AIWorkbenchContent() {
   // effect below moves it into activeSessionId.
   const pendingSessionId = activeSessionId || requestedSessionId
   const conversationLoading = sessionLoading && Boolean(pendingSessionId) && session?.task.id !== pendingSessionId
-  const headerSession = session?.task.id === pendingSessionId ? session : sessions.find(item => item.task.id === pendingSessionId)
-  const headerProject = headerSession && (projects.find(project => project.id === headerSession.task.projectId)?.name || headerSession.project?.name)
-  const headerTitle = headerSession
-    ? (headerSession.task.agentRole === 'worker' && headerSession.task.planItemTitle) || sessionTitle(headerSession, l.unnamedTarget, Infinity)
-    : pendingSessionId ? (sessionLoadError ? l.loadSessionFailed : l.loadingSession) : l.newConversation
   const showWelcome = !pendingSessionId && !session && !loading && !sessionLoading && !sessionLoadError && !retestKey && !creating
   const mainChatContent = <>
     <div className="relative min-h-0 flex-1" style={{ marginBottom: composerHeight }}>
@@ -3569,12 +3571,6 @@ function AIWorkbenchContent() {
           <Button type="button" variant="ghost" size="icon" className="h-11 w-11 shrink-0 rounded-lg text-muted-foreground hover:text-foreground lg:hidden" aria-label={l.showSidebar} aria-expanded={mobileSidebarOpen} onClick={() => setMobileSidebarOpen(true)}><PanelLeftOpen className="h-4 w-4" /></Button>
           <Tooltip><TooltipTrigger asChild><Button type="button" variant="ghost" size="icon" className="hidden h-8 w-8 shrink-0 rounded-lg text-muted-foreground hover:text-foreground lg:inline-flex" aria-label={sidebarCollapsed ? l.showSidebar : l.hideSidebar} aria-expanded={!sidebarCollapsed} onClick={() => { if (!sidebarCollapsed) setSearchOpen(false); setSidebarCollapsed((value) => !value) }}>{sidebarCollapsed ? <PanelLeft className="h-4 w-4" /> : <SquarePaddingLeft className="h-4 w-4" />}</Button></TooltipTrigger><TooltipContent side="bottom">{sidebarCollapsed ? l.showList : l.hideList}</TooltipContent></Tooltip>
           <Button type="button" variant="ghost" size="sm" className={cn('hidden h-8 gap-1.5 rounded-lg text-muted-foreground hover:text-foreground md:inline-flex animate-in fade-in duration-200 motion-reduce:animate-none', !sidebarCollapsed && 'lg:hidden')} aria-label={l.newConversation} title={l.newConversation} onClick={() => void requestNewConversation()}><MessageSquarePlus className="h-4 w-4" />{pendingSessionId && l.newConversation}</Button>
-          <h1 data-slot="workbench-chat-title" className="ml-1 flex min-w-0 flex-1 items-center gap-2 text-sm font-medium" title={[headerProject, headerTitle].filter(Boolean).join(' / ')}>
-            {headerProject && <span className="hidden min-w-0 max-w-[42%] items-center gap-2 font-normal text-muted-foreground xl:flex">
-              <span className="truncate">{headerProject}</span><span aria-hidden="true">/</span>
-            </span>}
-            <span className="min-w-0 truncate text-foreground">{headerTitle}</span>
-          </h1>
         </div>
         <div className="flex min-w-0 items-center gap-2 md:max-w-[65%]">
           {sessionNodeName ? <span className="hidden md:inline max-w-24 truncate text-xs text-muted-foreground sm:max-w-48 xl:max-w-72" title={sessionNodeName}>{sessionNodeName}</span> : null}
@@ -3633,7 +3629,7 @@ function AIWorkbenchContent() {
         <DialogFooter><Button type="button" variant="outline" onClick={() => { setHistoryTarget(null); setHistoryItems([]) }}>{l.close}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
-    {newSessionGuard ? <NewSessionGuardDialog target={newSessionGuard} busy={openingGuardController} onClose={() => { if (!openingGuardController) setNewSessionGuard(null) }} onContinueInController={() => void continueInGuardedRun()} onCreateTask={openGuardedNewTask} /> : null}
+    {newSessionGuard ? <NewSessionGuardDialog busy={openingGuardController} onClose={() => { if (!openingGuardController) setNewSessionGuard(null) }} onContinueInController={() => void continueInGuardedRun()} onCreateTask={openGuardedNewTask} onCreateStandalone={createGuardedStandalone} /> : null}
     <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}>
       <AlertDialogContent>
         <AlertDialogHeader>

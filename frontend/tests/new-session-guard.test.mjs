@@ -55,11 +55,31 @@ test('new-session entry points consult the guard instead of creating directly', 
   const page = read('app/(main)/ai/workbench/page.tsx')
   assert.match(page, /activePlanRunForProject/)
   assert.match(page, /NewSessionGuardDialog/)
-  // Project menu, desktop button and mobile button all go through the guard.
+  // Project menu, sidebar button, desktop header button and mobile header button
+  // all go through the guard.
   assert.match(page, /action === 'new-session'\) void requestNewConversation\(project\.id\)/)
-  assert.equal((page.match(/void requestNewConversation\(\)/g) || []).length, 2)
+  assert.equal((page.match(/void requestNewConversation\(\)/g) || []).length, 3)
   assert.match(page, /onContinueInController=\{\(\) => void continueInGuardedRun\(\)\}/)
   assert.match(page, /onCreateTask=\{openGuardedNewTask\}/)
+  assert.match(page, /onCreateStandalone=\{createGuardedStandalone\}/)
+})
+
+test('the guard offers a standalone session without showing run status', () => {
+  const page = read('app/(main)/ai/workbench/page.tsx')
+  const dialog = read('app/(main)/ai/workbench/components/NewSessionGuardDialog.tsx')
+  assert.match(page, /const createGuardedStandalone = useCallback\(\(\) => \{/)
+  assert.match(page, /newConversation\(projectId\)/)
+  assert.match(dialog, /newSessionGuardTertiary/)
+  assert.match(dialog, /newSessionGuardTertiaryHint/)
+  assert.match(dialog, /onCreateStandalone/)
+  assert.doesNotMatch(dialog, /newSessionGuardDescription/)
+  assert.doesNotMatch(dialog, /newSessionGuardProgress/)
+  assert.doesNotMatch(dialog, /itemCounts|itemTotal|target\.run/)
+  assert.doesNotMatch(dialog, /DialogFooter|l\.cancel/)
+  // Title and close button share one centered row instead of the default
+  // absolutely-positioned close button, which sat above the title.
+  assert.match(dialog, /flex items-center justify-between gap-3/)
+  assert.match(dialog, /showCloseButton=\{false\}/)
 })
 
 test('the guard opens the run controller and hands the new task to the tasks page', () => {

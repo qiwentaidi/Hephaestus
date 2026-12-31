@@ -8,7 +8,6 @@ const TERMINAL_RUN_STATUSES = new Set(['completed', 'cancelled', 'failed', 'bloc
 
 export type NewSessionGuardTarget = {
   projectId: string
-  projectName: string
   run: AIPlanRunSummary
 }
 
