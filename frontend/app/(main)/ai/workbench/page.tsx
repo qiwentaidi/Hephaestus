@@ -17,7 +17,7 @@ import Image from 'next/image'
 import { Suspense, memo, type ChangeEvent, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { MarkdownContent } from '@/components/markdown-content'
-import { AlertTriangle, ArrowUp, ArrowUpRight, BrainCircuit, Check, ChevronDown, ChevronRight, CirclePause, Clock3, Copy, FileText, Folder, FolderOpen, GitBranch, Goal, Images, ListTodo, Loader2, MessageSquare, MessageSquarePlus, MessageSquareQuote, Monitor, MoreHorizontal, PanelLeft, PanelLeftOpen, Pencil, Plus, RefreshCw, RotateCw, Search, SendHorizontal, ShieldBan, ShieldCheck, Square, SquareTerminal, Text, Trash2, UserRoundCog, Wrench, X, XCircle } from 'lucide-react'
+import { AlertTriangle, ArrowUp, ArrowUpRight, BrainCircuit, Check, ChevronDown, ChevronRight, CirclePause, Clock3, Copy, FileText, Folder, FolderOpen, GitBranch, Goal, Images, ListTodo, Loader2, MessageCircleDashed, MessageSquare, MessageSquarePlus, MessageSquareQuote, Monitor, MoreHorizontal, PanelLeft, PanelLeftOpen, Pencil, Plus, RefreshCw, RotateCw, Search, SendHorizontal, ShieldBan, ShieldCheck, Square, SquareTerminal, Text, Trash2, UserRoundCog, Wrench, X, XCircle } from 'lucide-react'
 import { SquarePaddingLeft } from '@/components/icons/square-padding-left'
 import toast from '@/lib/toast'
 import { copyToClipboard } from '@/lib/clipboard'
@@ -3375,8 +3375,25 @@ function AIWorkbenchContent() {
   // effect below moves it into activeSessionId.
   const pendingSessionId = activeSessionId || requestedSessionId
   const conversationLoading = sessionLoading && Boolean(pendingSessionId) && session?.task.id !== pendingSessionId
+  const headerSession = session?.task.id === pendingSessionId ? session : sessions.find(item => item.task.id === pendingSessionId)
+  const headerProject = headerSession && (projects.find(project => project.id === headerSession.task.projectId)?.name || headerSession.project?.name)
+  const headerTitle = headerSession
+    ? (headerSession.task.agentRole === 'worker' && headerSession.task.planItemTitle) || sessionTitle(headerSession, l.unnamedTarget, Infinity)
+    : pendingSessionId ? (sessionLoadError ? l.loadSessionFailed : l.loadingSession) : l.newConversation
+  const showWelcome = !pendingSessionId && !session && !loading && !sessionLoading && !sessionLoadError && !retestKey && !creating
   const mainChatContent = <>
-    <div className="min-h-0 flex-1" style={{ marginBottom: composerHeight }}>
+    <div className="relative min-h-0 flex-1" style={{ marginBottom: composerHeight }}>
+      {(showWelcome || creating) && <div data-slot="workbench-welcome" aria-hidden={!showWelcome}
+        className={cn('pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden px-5 text-center transition-opacity duration-150 motion-reduce:transition-none', !showWelcome && 'opacity-0')}
+        style={{ containerType: 'size' }}>
+        <div className="max-w-[420px] [@container(height<140px)]:hidden">
+          <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-[14px] bg-muted text-foreground [@container(height<190px)]:hidden">
+            <MessageCircleDashed aria-hidden="true" className="size-[22px]" strokeWidth={1.6} />
+          </div>
+          <h2 className="text-xl font-medium leading-7 text-foreground">{l.welcomeTitle}</h2>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground text-balance">{l.welcomeDescription}</p>
+        </div>
+      </div>}
       {sessionLoadError && !session ? <div className="flex h-full items-center justify-center px-6 py-10"><div className="max-w-md text-center"><AlertTriangle className="mx-auto h-8 w-8 text-amber-700 dark:text-amber-300" aria-hidden="true" /><h2 className="mt-3 text-base font-semibold text-foreground">{l.loadSessionFailed}</h2><p className="mt-2 break-words text-sm leading-6 text-muted-foreground">{sessionLoadError}</p><Button type="button" className="mt-4" onClick={() => { if (activeSessionId) void loadSession(activeSessionId) }}>{l.retry}</Button></div></div> : conversationLoading ? <div role="status" aria-live="polite" className="flex h-full flex-col items-center justify-center gap-3 px-6 py-10 text-center"><Spinner aria-hidden="true" className="size-6 text-muted-foreground motion-reduce:animate-none" /><p className="text-sm text-muted-foreground">{l.loadingSession}</p></div> : <ConversationStream key={activeSessionId || 'empty'} session={session} liveAssistantText={liveAssistantText} working={working} bottomInset={0} revealTurnSignal={revealTurnSignal} editingMessageId={editingMessageId} editedContent={editedMessageContent} onEditStart={handleEditStart} onEditChange={setEditedMessageContent} onEditCancel={handleEditCancel} onEditSubmit={handleEditResend} onQuote={setMessageQuote} onSideChat={openSideChat} onDownloadReport={downloadActiveReport} />}
     </div>
     {session?.task.agentRole === 'planner' ? (
@@ -3548,12 +3565,18 @@ function AIWorkbenchContent() {
     >{projectSidebar(false)}</div>
     <main className="relative flex min-w-0 flex-1 flex-col">
       <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-1 border-b border-border/70 px-2 md:h-11 md:min-h-0 md:flex-nowrap md:gap-2 md:px-4">
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex min-w-0 flex-1 items-center gap-1">
           <Button type="button" variant="ghost" size="icon" className="h-11 w-11 shrink-0 rounded-lg text-muted-foreground hover:text-foreground lg:hidden" aria-label={l.showSidebar} aria-expanded={mobileSidebarOpen} onClick={() => setMobileSidebarOpen(true)}><PanelLeftOpen className="h-4 w-4" /></Button>
           <Tooltip><TooltipTrigger asChild><Button type="button" variant="ghost" size="icon" className="hidden h-8 w-8 shrink-0 rounded-lg text-muted-foreground hover:text-foreground lg:inline-flex" aria-label={sidebarCollapsed ? l.showSidebar : l.hideSidebar} aria-expanded={!sidebarCollapsed} onClick={() => { if (!sidebarCollapsed) setSearchOpen(false); setSidebarCollapsed((value) => !value) }}>{sidebarCollapsed ? <PanelLeft className="h-4 w-4" /> : <SquarePaddingLeft className="h-4 w-4" />}</Button></TooltipTrigger><TooltipContent side="bottom">{sidebarCollapsed ? l.showList : l.hideList}</TooltipContent></Tooltip>
-          <Button type="button" variant="ghost" size="sm" className={cn('hidden h-8 gap-1.5 rounded-lg text-muted-foreground hover:text-foreground animate-in fade-in duration-200 motion-reduce:animate-none md:inline-flex', !sidebarCollapsed && 'lg:hidden')} onClick={() => void requestNewConversation()}><MessageSquarePlus className="h-4 w-4" />{l.newConversation}</Button>
+          <Button type="button" variant="ghost" size="sm" className={cn('hidden h-8 gap-1.5 rounded-lg text-muted-foreground hover:text-foreground md:inline-flex animate-in fade-in duration-200 motion-reduce:animate-none', !sidebarCollapsed && 'lg:hidden')} aria-label={l.newConversation} title={l.newConversation} onClick={() => void requestNewConversation()}><MessageSquarePlus className="h-4 w-4" />{pendingSessionId && l.newConversation}</Button>
+          <h1 data-slot="workbench-chat-title" className="ml-1 flex min-w-0 flex-1 items-center gap-2 text-sm font-medium" title={[headerProject, headerTitle].filter(Boolean).join(' / ')}>
+            {headerProject && <span className="hidden min-w-0 max-w-[42%] items-center gap-2 font-normal text-muted-foreground xl:flex">
+              <span className="truncate">{headerProject}</span><span aria-hidden="true">/</span>
+            </span>}
+            <span className="min-w-0 truncate text-foreground">{headerTitle}</span>
+          </h1>
         </div>
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2 md:max-w-[65%]">
           {sessionNodeName ? <span className="hidden md:inline max-w-24 truncate text-xs text-muted-foreground sm:max-w-48 xl:max-w-72" title={sessionNodeName}>{sessionNodeName}</span> : null}
           {/* Phone headers lose the usage counters so the only remaining action is the new-conversation icon at the far right. */}
           <div className="hidden items-center gap-2 md:flex" data-slot="ai-workbench-header-usage">
