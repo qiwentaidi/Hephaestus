@@ -205,3 +205,72 @@ func TestBuildAIReportPayloadUsesSharedHTMLReportShell(t *testing.T) {
 		t.Fatalf("html report duplicated the leading title:\n%s", html)
 	}
 }
+
+func TestBuildPentestFindingDetailReportFollowsDetailPageOrder(t *testing.T) {
+	finding := pentest.Finding{
+		ID: "finding-1", ProjectID: "project-1", ConversationID: "conversation-1",
+		Title: "SQL injection", Severity: "high", Status: "open", VulnerabilityType: "SQLi",
+		Target: "https://a.example/q", Preconditions: "login", ReproductionSteps: "1. inject",
+		Evidence: "syntax error", Impact: "full read", Recommendation: "parameterize",
+		RetestNotes: "still open",
+	}
+	detail := buildPentestFindingDetailReport(finding, []pentest.FindingRetest{{ConversationID: "retest-1", Result: "fixed", Summary: "fixed now", Evidence: "new response"}}, "Acme", "Web app")
+	if detail.Title != "SQL injection" || detail.SeverityLabel != "高危" || detail.StatusLabel != "待处理" {
+		t.Fatalf("unexpected detail header: %+v", detail)
+	}
+	wantSections := []string{"摘要与影响", "前置条件", "复现步骤", "证据 / PoC", "修复建议", "复测记录"}
+	if len(detail.Sections) != len(wantSections) {
+		t.Fatalf("sections = %#v", detail.Sections)
+	}
+	for i, title := range wantSections {
+		if detail.Sections[i].Title != title {
+			t.Fatalf("section %d = %q, want %q", i, detail.Sections[i].Title, title)
+		}
+	}
+	if detail.Meta[0].Label != "漏洞类型" || detail.Meta[0].Value != "SQLi" || detail.Meta[6].Label != "来源会话" || !detail.Meta[6].Wide {
+		t.Fatalf("unexpected meta: %+v", detail.Meta)
+	}
+	markdown := buildPentestFindingDetailMarkdown(detail)
+	if strings.Index(markdown, "## 摘要与影响") > strings.Index(markdown, "## 前置条件") || strings.Index(markdown, "## 复现步骤") > strings.Index(markdown, "## 证据 / PoC") {
+		t.Fatalf("markdown section order does not match detail page:\n%s", markdown)
+	}
+	if !strings.Contains(markdown, "still open") || !strings.Contains(markdown, "fixed now") {
+		t.Fatalf("markdown lost retest data:\n%s", markdown)
+	}
+}
+
+func TestListAndProjectReportsShareFindingDetailSectionRules(t *testing.T) {
+	finding := pentest.Finding{
+		ID: "finding-1", ProjectID: "project-1", ConversationID: "conversation-1",
+		Title: "FileProvider issue", Severity: "medium", Status: "open", Target: "com.example.FileProvider",
+		Impact: "impact", Preconditions: "precondition", ReproductionSteps: "3. 检查文件，限制。\\n4) 结论链。",
+		Evidence: "evidence", Recommendation: "recommendation",
+	}
+	wantOrder := []string{"**摘要与影响**", "**前置条件**", "**复现步骤**", "**证据 / PoC**", "**修复建议**"}
+	check := func(name, markdown string) {
+		last := -1
+		for _, heading := range wantOrder {
+			index := strings.Index(markdown, heading)
+			if index < 0 {
+				t.Fatalf("%s report is missing %q:\n%s", name, heading, markdown)
+			}
+			if index < last {
+				t.Fatalf("%s report sections are out of order:\n%s", name, markdown)
+			}
+			last = index
+		}
+		if !strings.Contains(markdown, "\n4. 结论链。") || strings.Contains(markdown, "\\n4)") {
+			t.Fatalf("%s report did not normalize numbered steps:\n%s", name, markdown)
+		}
+		if strings.Contains(markdown, "**原始证据**") || strings.Contains(markdown, "**复测备注**") {
+			t.Fatalf("%s report still uses the old finding labels:\n%s", name, markdown)
+		}
+	}
+
+	check("selected", buildPentestFindingsReport("漏洞清单报告", []pentest.Finding{finding}, nil, map[string]string{"project-1": "Acme"}))
+	now := time.Date(2026, 10, 21, 12, 0, 0, 0, time.UTC)
+	check("project", buildPentestMergedProjectReport([]aiProjectReportData{{
+		project:  pentest.Project{ID: "project-1", Name: "Acme", UpdatedAt: now},
+		findings: []pentest.Finding{finding},
+	}}))
+}

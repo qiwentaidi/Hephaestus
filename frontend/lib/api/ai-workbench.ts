@@ -2745,11 +2745,12 @@ export async function exportAIWorkbenchFindingReports(
   findingIds: string[],
   fileName?: string,
   format: AIWorkbenchReportExportFormat = 'markdown',
+  layout?: 'detail',
 ): Promise<AIWorkbenchReportExportResult> {
   const response = await fetchWithAuth('/api/v1/ai/reports/findings', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ findingIds, fileName: fileName || '', format }),
+    body: JSON.stringify({ findingIds, fileName: fileName || '', format, ...(layout ? { layout } : {}) }),
   })
   return readAIWorkbenchExportResponse(response, `vulnerability-findings.${format === 'html' ? 'html' : 'md'}`)
 }

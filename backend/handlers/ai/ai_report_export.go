@@ -39,6 +39,7 @@ type aiFindingReportRequest struct {
 	FindingIDs []string `json:"findingIds"`
 	FileName   string   `json:"fileName"`
 	Format     string   `json:"format"`
+	Layout     string   `json:"layout"`
 }
 
 type aiProjectReportData struct {
@@ -155,6 +156,22 @@ func ExportAIPentestFindingReportsHandler(c *gin.Context) {
 	retests, err := loadPentestFindingRetests(c.Request.Context(), store, findings)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
+		return
+	}
+	if strings.EqualFold(strings.TrimSpace(req.Layout), "detail") && len(findings) == 1 {
+		finding := findings[0]
+		detail := buildPentestFindingDetailReport(finding, retests[finding.ID], projectNames[finding.ProjectID], finding.ConversationTitle)
+		filename := aiReportFilename(req.FileName, firstNonEmptyPentest(finding.Title, "finding-report"), format)
+		if format == aiReportFormatHTML {
+			content, renderErr := reportpkg.RenderFindingDetailHTML(detail)
+			if renderErr != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": renderErr.Error()})
+				return
+			}
+			writeAIReport(c, content, filename, "text/html; charset=utf-8")
+			return
+		}
+		writeAIReport(c, []byte(buildPentestFindingDetailMarkdown(detail)), filename, "text/markdown; charset=utf-8")
 		return
 	}
 	const title = "漏洞清单报告"
@@ -518,54 +535,133 @@ func buildPentestFindingsReport(title string, findings []pentest.Finding, retest
 }
 
 func writePentestFindingDetail(b *strings.Builder, level, index int, finding pentest.Finding, retests []pentest.FindingRetest, projectName, conversationTitle string) {
+	detail := buildPentestFindingDetailReport(finding, retests, projectName, conversationTitle)
 	b.WriteString(strings.Repeat("#", level))
-	b.WriteString(fmt.Sprintf(" %d. %s\n\n", index, firstNonEmptyPentest(finding.Title, finding.ID, "未命名漏洞")))
-	writePentestMarkdownKeyValueTable(b, [][2]string{
-		{"漏洞 ID", finding.ID},
-		{"所属项目", firstNonEmptyPentest(projectName, finding.ProjectID, "未记录")},
-		{"来源会话", firstNonEmptyPentest(conversationTitle, finding.ConversationTitle, finding.ConversationID, "未记录")},
-		{"严重性", firstNonEmptyPentest(finding.Severity, "未评级")},
-		{"状态", firstNonEmptyPentest(finding.Status, "未记录")},
-		{"验证状态", finding.VerificationStatus},
-		{"类型", finding.VulnerabilityType},
-		{"目标", finding.Target},
-		{"发现时间", formatAIPentestReportTime(finding.CreatedAt)},
-		{"更新时间", formatAIPentestReportTime(finding.UpdatedAt)},
-	})
-	for _, section := range []struct{ title, value string }{
-		{"前置条件", finding.Preconditions},
-		{"复现步骤", finding.ReproductionSteps},
-		{"原始证据", finding.Evidence},
-		{"影响", finding.Impact},
-		{"修复建议", finding.Recommendation},
-		{"复测备注", finding.RetestNotes},
-	} {
-		if strings.TrimSpace(section.value) == "" {
-			continue
-		}
+	b.WriteString(fmt.Sprintf(" %d. %s\n\n", index, detail.Title))
+	meta := [][2]string{{"严重等级", detail.SeverityLabel}, {"处置状态", detail.StatusLabel}}
+	for _, item := range detail.Meta {
+		meta = append(meta, [2]string{item.Label, item.Value})
+	}
+	writePentestMarkdownKeyValueTable(b, meta)
+	for _, section := range detail.Sections {
 		b.WriteString("**")
-		b.WriteString(section.title)
+		b.WriteString(section.Title)
 		b.WriteString("**\n\n")
-		b.WriteString(section.value)
+		b.WriteString(section.Markdown)
 		b.WriteString("\n\n")
 	}
-	if len(retests) > 0 {
-		b.WriteString("**复测记录**\n\n")
-		for _, retest := range retests {
-			b.WriteString(fmt.Sprintf("- `%s`（%s，%s）：%s\n",
-				retest.CreatedAt.Format(time.RFC3339),
-				firstNonEmptyPentest(retest.ConversationID, "未知会话"),
-				firstNonEmptyPentest(retest.Result, "unknown"),
-				firstNonEmptyPentest(retest.Summary, "无摘要"),
-			))
-			if evidence := strings.TrimSpace(retest.Evidence); evidence != "" {
-				b.WriteString("  - 证据：")
-				b.WriteString(evidence)
-				b.WriteString("\n")
-			}
+}
+
+func buildPentestFindingDetailReport(finding pentest.Finding, retests []pentest.FindingRetest, projectName, conversationTitle string) reportpkg.FindingDetailReport {
+	meta := []reportpkg.FindingDetailMeta{
+		{Label: "漏洞类型", Value: firstNonEmptyPentest(finding.VulnerabilityType, "未记录")},
+		{Label: "影响资产", Value: firstNonEmptyPentest(finding.Target, "未记录")},
+		{Label: "所属项目", Value: firstNonEmptyPentest(projectName, finding.ProjectID, "未记录")},
+		{Label: "发现时间", Value: formatFindingDetailReportTime(finding.CreatedAt)},
+		{Label: "漏洞编号", Value: firstNonEmptyPentest(finding.ID, "未记录")},
+		{Label: "更新时间", Value: formatFindingDetailReportTime(finding.UpdatedAt)},
+		{Label: "来源会话", Value: firstNonEmptyPentest(conversationTitle, finding.ConversationTitle, finding.ConversationID, "未记录"), Wide: true},
+	}
+	sections := []reportpkg.FindingDetailSection{
+		{Title: "摘要与影响", Markdown: findingDetailSectionText(finding.Impact, "尚未记录影响说明，请查阅下方复现步骤与证据。")},
+		{Title: "前置条件", Markdown: findingDetailSectionText(normalizeFindingNumberedMarkdown(finding.Preconditions), "尚未记录此项内容。")},
+		{Title: "复现步骤", Markdown: findingDetailSectionText(normalizeFindingNumberedMarkdown(finding.ReproductionSteps), "尚未记录此项内容。")},
+		{Title: "证据 / PoC", Markdown: findingDetailSectionText(finding.Evidence, "证据不完整，未保存原始证据。")},
+		{Title: "修复建议", Markdown: findingDetailSectionText(normalizeFindingNumberedMarkdown(finding.Recommendation), "尚未记录此项内容。")},
+	}
+	var retest strings.Builder
+	if note := strings.TrimSpace(finding.RetestNotes); note != "" {
+		retest.WriteString(note)
+		retest.WriteString("\n\n")
+	}
+	for _, item := range retests {
+		retest.WriteString(fmt.Sprintf("- `%s`（%s，%s）：%s\n",
+			item.CreatedAt.Format(time.RFC3339),
+			firstNonEmptyPentest(item.ConversationID, "未知会话"),
+			firstNonEmptyPentest(item.Result, "unknown"),
+			firstNonEmptyPentest(item.Summary, "无摘要"),
+		))
+		if evidence := strings.TrimSpace(item.Evidence); evidence != "" {
+			retest.WriteString("  - 证据：")
+			retest.WriteString(evidence)
+			retest.WriteString("\n")
+		}
+	}
+	if strings.TrimSpace(retest.String()) != "" {
+		sections = append(sections, reportpkg.FindingDetailSection{Title: "复测记录", Markdown: retest.String()})
+	}
+	return reportpkg.FindingDetailReport{
+		Title:         firstNonEmptyPentest(finding.Title, "漏洞详情"),
+		Severity:      finding.Severity,
+		SeverityLabel: severityLabelPentest(finding.Severity),
+		Status:        finding.Status,
+		StatusLabel:   findingDetailStatusLabel(finding.Status),
+		Meta:          meta,
+		Sections:      sections,
+	}
+}
+
+func findingDetailSectionText(value, fallback string) string {
+	if strings.TrimSpace(value) == "" {
+		return fallback
+	}
+	return value
+}
+
+func formatFindingDetailReportTime(value time.Time) string {
+	if value.IsZero() {
+		return "未记录"
+	}
+	return value.Local().Format("2006/01/02 15:04:05")
+}
+
+func findingDetailStatusLabel(value string) string {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "open":
+		return "待处理"
+	case "confirmed", "in_progress":
+		return "处理中"
+	case "fixed":
+		return "已修复"
+	case "false_positive":
+		return "误报"
+	case "duplicate":
+		return "重复"
+	case "ignored", "accepted_risk":
+		return "已忽略"
+	default:
+		return firstNonEmptyPentest(value, "未记录")
+	}
+}
+
+func buildPentestFindingDetailMarkdown(detail reportpkg.FindingDetailReport) string {
+	var b strings.Builder
+	b.WriteString("# ")
+	b.WriteString(detail.Title)
+	b.WriteString("\n\n")
+	b.WriteString("**严重等级：** ")
+	b.WriteString(detail.SeverityLabel)
+	b.WriteString(" · **处置状态：** ")
+	b.WriteString(detail.StatusLabel)
+	b.WriteString("\n\n")
+	if len(detail.Meta) > 0 {
+		b.WriteString("| 字段 | 信息 |\n| --- | --- |\n")
+		for _, item := range detail.Meta {
+			b.WriteString(fmt.Sprintf("| %s | %s |\n", reportMarkdownCell(item.Label), reportMarkdownCell(item.Value)))
 		}
 		b.WriteString("\n")
 	}
+	for _, section := range detail.Sections {
+		if strings.TrimSpace(section.Markdown) == "" {
+			continue
+		}
+		b.WriteString("## ")
+		b.WriteString(section.Title)
+		b.WriteString("\n\n")
+		b.WriteString(section.Markdown)
+		b.WriteString("\n\n")
+	}
+	return b.String()
 }
 
 func writePentestProjectFacts(b *strings.Builder, facts []pentest.Fact, edges []pentest.FactEdge) {

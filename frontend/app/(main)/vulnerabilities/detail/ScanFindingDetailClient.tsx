@@ -3,11 +3,12 @@
 import Link from 'next/link'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowUpRight, Bug, Copy, Link2, Loader2, RefreshCw, Send } from 'lucide-react'
+import { ArrowUpRight, Copy, Loader2, Sparkles, Send } from 'lucide-react'
+import { CopyIconButton, FindingHeader, FindingID, Meta, ReportTabs, dispositions } from './FindingHeader'
+import { Tabs, TabsContent } from '@/components/ui/tabs'
 import toast from 'react-hot-toast'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { fetchWithAuth } from '@/lib/api'
@@ -21,8 +22,6 @@ import { copyToClipboard } from '@/lib/clipboard'
 import { formatResponseJson } from '@/lib/http-response'
 import { formatDateTime } from '@/lib/date'
 import { useI18n } from '@/lib/i18n'
-import { getFindingLabels } from '@/lib/finding-i18n'
-import { findingSeverityBadgeClassName, findingStatusBadgeClassName } from '@/lib/finding-badge'
 import { cn } from '@/lib/utils'
 import type { VulnerabilityInfo } from '../../scan/vuln-scan/types'
 import type { JsScanVulnerability } from '../../scan/vuln-scan/components/JsScanVulnerabilityTable'
@@ -33,7 +32,7 @@ import { FindInPage, type FindInPageLabels } from '@/components/FindInPage'
 
 const copy = {
   zh: {
-    back: '返回', title: '漏洞详情', share: '复制链接', refresh: '刷新', summary: '摘要与影响', description: '漏洞说明', impact: '影响',
+    back: '返回', title: '漏洞详情', summary: '摘要与影响', description: '漏洞说明', impact: '影响',
     target: '涉及目标', evidence: '请求 / 响应', contexts: 'JavaScript 调用上下文', remediation: '修复建议',
     contents: '本页目录', metadata: '漏洞信息', status: '处置状态', type: '漏洞类型', id: '漏洞 ID',
     template: '模板 ID', protocol: '协议类型', task: '来源任务', version: '扫描版本', scan: '第 {n} 次扫描',
@@ -48,7 +47,7 @@ const copy = {
     find: '在页面中查找', findPlaceholder: '查找', findPrevious: '上一个匹配', findNext: '下一个匹配', findClose: '关闭查找', findNoResults: '无结果',
   },
   en: {
-    back: 'Back', title: 'Finding details', share: 'Copy link', refresh: 'Refresh', summary: 'Summary & impact', description: 'Description', impact: 'Impact',
+    back: 'Back', title: 'Finding details', summary: 'Summary & impact', description: 'Description', impact: 'Impact',
     target: 'Targets', evidence: 'Request / response', contexts: 'JavaScript call context', remediation: 'Remediation',
     contents: 'On this page', metadata: 'Finding information', status: 'Disposition', type: 'Vulnerability type', id: 'Finding ID',
     template: 'Template ID', protocol: 'Protocol', task: 'Source task', version: 'Scan version', scan: 'Scan {n}',
@@ -63,7 +62,6 @@ const copy = {
     find: 'Find in page', findPlaceholder: 'Find', findPrevious: 'Previous match', findNext: 'Next match', findClose: 'Close find', findNoResults: 'No results',
   },
 }
-const dispositions: AIWorkbenchFindingStatus[] = ['open', 'in_progress', 'fixed', 'false_positive', 'duplicate', 'ignored']
 type Detail = { source: 'web'; record: VulnerabilityInfo } | { source: 'js'; record: JsScanVulnerability }
 
 export default function ScanFindingDetailClient() {
@@ -76,7 +74,6 @@ export default function ScanFindingDetailClient() {
   const findLabels = useMemo<FindInPageLabels>(() => ({
     label: l.find, placeholder: l.findPlaceholder, previous: l.findPrevious, next: l.findNext, close: l.findClose, noResults: l.findNoResults,
   }), [l])
-  const labels = getFindingLabels(t.vulnerabilityManagement)
   const router = useRouter()
   const [detail, setDetail] = useState<Detail | null>(null)
   const [loading, setLoading] = useState(true)
@@ -87,7 +84,6 @@ export default function ScanFindingDetailClient() {
   const [retests, setRetests] = useState<ScanFindingRetest[]>([])
   const [retestSessions, setRetestSessions] = useState<ScanFindingRetestSession[]>([])
   const [formatJSON, setFormatJSON] = useState(false)
-  const [activeSection, setActiveSection] = useState('summary')
   const pageRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -126,19 +122,6 @@ export default function ScanFindingDetailClient() {
     return () => controller.abort()
   }, [detail, reference, revision])
 
-  useEffect(() => {
-    if (detail?.source !== 'js') return
-    const update = () => {
-      const nodes = [...(pageRef.current?.querySelectorAll<HTMLElement>('[data-report-section]') || [])]
-      const active = nodes.filter(node => node.getBoundingClientRect().top <= 160).at(-1) || nodes[0]
-      if (active) setActiveSection(active.dataset.reportSection || 'summary')
-    }
-    update()
-    window.addEventListener('scroll', update, true)
-    window.addEventListener('resize', update)
-    return () => { window.removeEventListener('scroll', update, true); window.removeEventListener('resize', update) }
-  }, [detail])
-
   const web = detail?.source === 'web' ? detail.record : null
   const js = detail?.source === 'js' ? detail.record : null
   const name = web?.vulnName || js?.title || reference?.name || l.title
@@ -147,11 +130,6 @@ export default function ScanFindingDetailClient() {
   const target = web?.vulnUrl || js?.url || ''
   const createdAt = js?.createdAt || reference?.createdAt
   const contexts = js?.staticContexts || []
-  const sections = [
-    { key: 'summary', label: l.summary },
-    { key: 'evidence', label: l.evidence },
-    ...(contexts.length ? [{ key: 'contexts', label: l.contexts }] : []),
-  ]
   const copyValue = async (value: string) => {
     if (await copyToClipboard(value)) toast.success(l.copied)
     else toast.error(l.copyFailed)
@@ -197,7 +175,7 @@ export default function ScanFindingDetailClient() {
       setRetestStarting(false)
     }
   }
-  const section = (key: string, title: string, children: ReactNode, value = '') => <section id={`scan-finding-${key}`} data-report-section={key} className={cn(styles.section, key === 'summary' && styles.summary)}>
+  const section = (key: string, title: string, children: ReactNode, value = '') => <section id={`scan-finding-${key}`} data-report-section={key} className={styles.section}>
     <div className={styles.sectionHeader}><h2>{title}</h2>{copyButton(value)}</div>{children}
   </section>
   const text = (value?: string) => <p className={cn('whitespace-pre-wrap break-words text-sm leading-7', !value?.trim() && 'text-muted-foreground')}>{value?.trim() || l.unknown}</p>
@@ -206,23 +184,37 @@ export default function ScanFindingDetailClient() {
   const references = (web?.reference || '').split(/[\n,]/).map(v => v.trim()).filter(Boolean)
   const failure = !reference ? l.invalid : error
 
-  return <div ref={pageRef} className="min-h-full bg-background text-foreground">
+  return <div ref={pageRef} className={styles.page}>
     <FindInPage containerRef={pageRef} labels={findLabels} />
-    <header className="border-b border-border bg-background px-5 py-5 lg:px-8">
-      <div className="flex flex-wrap items-center gap-3">
-        <Button asChild variant="ghost" size="sm" className="-ml-2 gap-1.5"><Link href={back}><ArrowLeft className="h-4 w-4" />{l.back}</Link></Button>
-        <span className="hidden h-5 w-px bg-border sm:block" /><Bug className="hidden h-5 w-5 shrink-0 text-muted-foreground sm:block" />
-        <h1 className="order-3 w-full min-w-0 break-words text-lg font-semibold leading-7 sm:order-none sm:w-auto sm:flex-1 sm:text-xl">{name}</h1>
-        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
-          <Button variant="outline" size="sm" disabled={!detail || retestStarting} className="gap-1.5" onClick={() => void startRetest()}>{retestStarting ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}{retestStarting ? l.retestStarting : l.retest}</Button>
-          <Button variant="ghost" size="sm" disabled={!detail} className="gap-1.5 text-muted-foreground" onClick={() => { const url = new URL(window.location.href); url.searchParams.delete('from'); void copyValue(url.toString()) }}><Link2 className="h-4 w-4" />{l.share}</Button>
-          <Button variant="ghost" size="icon" disabled={loading || !reference} aria-label={l.refresh} onClick={() => setRevision(v => v + 1)}><RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} /></Button>
-        </div>
-      </div>
-      {detail && <div className="mt-3 flex flex-wrap items-center gap-2"><Badge variant="outline" className={findingSeverityBadgeClassName(severity)}>{labels.severity[severity] || severity}</Badge><Badge variant="outline" className={cn(findingStatusBadgeClassName(status), 'font-normal')}>{labels.status[status] || status}</Badge>{web && <DetectionMethodBadge principle={web.principDetection} labels={t.vulnScan.vulnDetail} />}<span className="break-all font-mono text-xs text-muted-foreground">{web?.id || js?.id}</span></div>}
-    </header>
-    {loading && !detail ? <div role="status" className="flex items-center justify-center gap-3 p-16 text-sm text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" />{l.loading}</div> : failure ? <div role="alert" className="m-6 rounded-xl border bg-card p-8 text-center"><h2 className="font-semibold">{l.failed}</h2><p className="my-3 break-words text-sm text-muted-foreground">{failure}</p>{reference && <Button variant="outline" onClick={() => setRevision(v => v + 1)}>{l.retry}</Button>}</div> : detail && reference && <div className="mx-auto grid w-full max-w-[1600px] items-start gap-6 p-4 md:p-6 xl:grid-cols-[minmax(0,1fr)_256px] 2xl:grid-cols-[minmax(0,1fr)_280px] 2xl:gap-9">
-      <main className={cn(styles.report, web && styles.webReport)}>
+    <FindingHeader back={back} title={name} severity={detail ? severity : undefined} status={status}
+      saving={saving} onStatus={changeStatus} badges={web ? <DetectionMethodBadge principle={web.principDetection} labels={t.vulnScan.vulnDetail} /> : undefined}
+      actions={<Button size="sm" disabled={!detail || retestStarting} onClick={() => void startRetest()}>
+        {retestStarting ? <Loader2 className="animate-spin" /> : <Sparkles />}{retestStarting ? l.retestStarting : l.retest}
+      </Button>}>
+      {detail && reference && <>
+        {web && <Meta label={l.template}><Mono>{web.templateId || l.unknown}</Mono></Meta>}
+        {js && <Meta label={l.type}>{js.type || l.unknown}</Meta>}
+        <Meta label={l.target}><div className="flex min-w-0 items-center gap-1.5">
+          <span className="min-w-0 truncate font-mono text-xs" title={target || l.unknown}>{target || l.unknown}</span>
+          {target && <CopyIconButton value={target} label={l.copy} />}
+        </div></Meta>
+        <Meta label={l.task}><Link href={taskHref} title={reference.taskName} className="inline-flex w-fit max-w-full items-center gap-1 text-primary hover:underline"><span className="line-clamp-1 min-w-0">{reference.taskName}</span><ArrowUpRight className="size-3.5 shrink-0" /></Link></Meta>
+        <Meta label={l.discovered}>{formatDateTime(createdAt, l.unknown)}</Meta>
+        <FindingID id={detail.record.id} />
+        <Meta label={l.version}>{l.scan.replace('{n}', String(reference.version))}</Meta>
+        {web && <Meta label={l.protocol}>{web.protocol || l.unknown}</Meta>}
+        {js && <Meta label={l.method}>{js.method || l.unknown}</Meta>}
+      </>}
+    </FindingHeader>
+    {loading && !detail ? <div role="status" className="flex items-center justify-center gap-3 p-16 text-sm text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" />{l.loading}</div> : failure ? <div role="alert" className="m-6 rounded-xl border bg-card p-8 text-center"><h2 className="font-semibold">{l.failed}</h2><p className="my-3 break-words text-sm text-muted-foreground">{failure}</p>{reference && <Button variant="outline" onClick={() => setRevision(v => v + 1)}>{l.retry}</Button>}</div> : detail && reference && <Tabs defaultValue="overview" className="gap-0">
+      <ReportTabs />
+      <TabsContent value="overview" className={styles.report}>
+        {js && <dl className="mb-4 grid gap-3 sm:grid-cols-3">
+          <Meta label={l.responseType}>{js.responseType || l.unknown}</Meta>
+          <Meta label={l.responseLength}>{typeof js.responseLength === 'number' ? `${js.responseLength.toLocaleString()} B` : l.unknown}</Meta>
+          <Meta label={l.confidence}>{js.confidence ? ({ high: l.high, medium: l.medium, low: l.low }[js.confidence] || js.confidence) : l.unknown}</Meta>
+          {js.confidenceReason && <Meta label={l.confidenceReason} wide>{js.confidenceReason}</Meta>}
+        </dl>}
         {web ? <>
           {(web.description?.trim() || web.impact?.trim()) && section('summary', l.description,
             <div className="space-y-3">
@@ -238,6 +230,9 @@ export default function ScanFindingDetailClient() {
         {web?.extract?.trim() && section('extract', l.extract, text(web.extract), web.extract)}
         {web?.remediation?.trim() && section('remediation', l.remediation, text(web.remediation), web.remediation)}
         {web && references.length > 0 && section('references', l.references, <ul className="space-y-2 text-sm">{references.map(ref => <li key={ref}>{/^https?:\/\//i.test(ref) ? <a href={ref} target="_blank" rel="noopener noreferrer" className="break-all underline underline-offset-4">{ref}</a> : ref}</li>)}</ul>)}
+      </TabsContent>
+      <TabsContent value="retest" className={styles.report}>
+        {!(retests.length || retestSessions.some(item => !item.completed)) && <p className="text-sm text-muted-foreground">{language === 'zh' ? '暂无复测记录' : 'No retests recorded.'}</p>}
         {(retests.length > 0 || retestSessions.some(item => !item.completed)) && section('retest', l.retestRecord, <div className="space-y-3">{retestSessions.filter(item => !item.completed).map(item => {
           const active = item.active
           return <article key={item.id} className={cn('rounded-xl border p-4', active ? 'border-primary/45 bg-primary/[0.055]' : 'border-border bg-muted/10')}>
@@ -248,7 +243,7 @@ export default function ScanFindingDetailClient() {
           </article>
         })}{retests.map(item => {
           const label = item.result === 'fixed' ? l.fixed : item.result === 'still_vulnerable' ? l.stillVulnerable : l.inconclusive
-          const resultClass = item.result === 'fixed' ? 'border-green-500/30 bg-green-500/10 text-green-300' : item.result === 'still_vulnerable' ? 'border-red-500/30 bg-red-500/10 text-red-300' : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+          const resultClass = item.result === 'fixed' ? 'border-green-500/30 bg-green-500/10 text-green-700 dark:text-green-300' : item.result === 'still_vulnerable' ? 'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300' : 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-200'
           return <article key={item.id} className="rounded-xl border border-border bg-muted/10 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2"><Badge variant="outline" className={resultClass}>{label}</Badge><time className="text-xs text-muted-foreground">{formatDateTime(item.createdAt)}</time></div>
             <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6">{item.summary}</p>
@@ -256,23 +251,8 @@ export default function ScanFindingDetailClient() {
             {item.evidence && <details className="mt-3 rounded-lg border border-border/70 p-3"><summary className="cursor-pointer text-xs text-muted-foreground">{l.retestEvidence}</summary><pre className="mt-3 whitespace-pre-wrap break-words font-mono text-xs leading-6">{item.evidence}</pre></details>}
           </article>
         })}</div>)}
-      </main>
-      <aside className="flex min-h-0 min-w-0 flex-col gap-5 xl:sticky xl:top-6 xl:max-h-[calc(100dvh-80px)]">
-        {js && <nav aria-label={l.contents} className="hidden shrink-0 border-b border-border/60 px-2 pb-5 xl:block"><h2 className="mb-3 text-xs font-semibold text-muted-foreground">{l.contents}</h2><ul className="space-y-1">{sections.map(item => <li key={item.key}><button aria-current={activeSection === item.key ? 'location' : undefined} className="w-full rounded-lg px-3 py-2 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=location]:bg-muted aria-[current=location]:font-medium aria-[current=location]:text-foreground" onClick={() => document.getElementById(`scan-finding-${item.key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{item.label}</button></li>)}</ul></nav>}
-        <section className="min-h-0 px-2 py-2 xl:overflow-y-auto"><h2 className="mb-3 text-xs font-semibold text-muted-foreground">{l.metadata}</h2><dl className="divide-y divide-border text-sm">
-          <Meta label={l.id}><Mono>{detail.record.id || l.unknown}</Mono></Meta>
-          <Meta label={l.status}><Select value={status} disabled={saving} onValueChange={changeStatus}><SelectTrigger aria-label={l.status} className="h-8 w-full border-0 bg-muted/40 text-xs shadow-none"><SelectValue /></SelectTrigger><SelectContent>{dispositions.map(value => <SelectItem key={value} value={value}>{labels.status[value]}</SelectItem>)}</SelectContent></Select></Meta>
-          {web && <><Meta label={l.template}><Mono>{web.templateId || l.unknown}</Mono></Meta><Meta label={l.protocol}>{web.protocol || l.unknown}</Meta><Meta label={l.target}><Mono>{target || l.unknown}</Mono>{target && copyButton(target, l.copy)}</Meta></>}
-          {js && <><Meta label={l.type}>{js.type || l.unknown}</Meta><Meta label={l.target}><Mono>{target || l.unknown}</Mono>{target && copyButton(target, l.copy)}</Meta><Meta label={l.method}>{js.method || l.unknown}</Meta><Meta label={l.responseType}>{js.responseType || l.unknown}</Meta><Meta label={l.responseLength}>{typeof js.responseLength === 'number' ? `${js.responseLength.toLocaleString()} B` : l.unknown}</Meta><Meta label={l.confidence}>{js.confidence ? ({ high: l.high, medium: l.medium, low: l.low }[js.confidence] || js.confidence) : l.unknown}</Meta>{js.confidenceReason && <Meta label={l.confidenceReason}>{js.confidenceReason}</Meta>}</>}
-          <Meta label={l.task}><Link href={taskHref} className="break-all underline underline-offset-4">{reference.taskName}<ArrowUpRight className="ml-1 inline h-3 w-3" /></Link></Meta>
-          <Meta label={l.version}>{l.scan.replace('{n}', String(reference.version))}</Meta>
-          {(js || createdAt) && <Meta label={l.discovered}>{createdAt ? formatDateTime(createdAt) : l.unknown}</Meta>}
-        </dl></section>
-      </aside>
-    </div>}
+      </TabsContent>
+    </Tabs>}
   </div>
-}
-function Meta({ label, children }: { label: string; children: ReactNode }) {
-  return <div className="space-y-1.5 py-3"><dt className="text-xs leading-6 text-muted-foreground">{label}</dt><dd className="min-w-0 break-words text-xs leading-6">{children}</dd></div>
 }
 function Mono({ children }: { children: ReactNode }) { return <span className="whitespace-pre-wrap break-all font-mono text-xs">{children}</span> }
