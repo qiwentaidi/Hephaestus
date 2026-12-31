@@ -25,6 +25,7 @@ import {
   FileText,
   Key,
   Loader2,
+  Search,
   ShieldCheck,
   Upload,
   X,
@@ -49,11 +50,11 @@ type ModuleSelection = Record<ConfigMigrationModuleId, boolean>
 const MAX_IMPORT_FILE_BYTES = 8 * 1024 * 1024
 
 function allSelected(): ModuleSelection {
-  return { ai: true, apiKeys: true, scanTemplates: true, notifications: true }
+  return { ai: true, apiKeys: true, webSearch: true, scanTemplates: true, notifications: true }
 }
 
 function noneSelected(): ModuleSelection {
-  return { ai: false, apiKeys: false, scanTemplates: false, notifications: false }
+  return { ai: false, apiKeys: false, webSearch: false, scanTemplates: false, notifications: false }
 }
 
 function formatBytes(size: number): string {
@@ -112,6 +113,12 @@ export function ConfigMigrationTab() {
         icon: Key,
         label: t.configMigration.modules.apiKeys,
         description: t.configMigration.modules.apiKeysDescription,
+      },
+      {
+        id: 'webSearch' as const,
+        icon: Search,
+        label: t.configMigration.modules.webSearch,
+        description: t.configMigration.modules.webSearchDescription,
       },
       {
         id: 'scanTemplates' as const,

@@ -3,7 +3,7 @@ import { fetchWithAuth } from '@/lib/api'
 export const CONFIG_MIGRATION_SCHEMA = 'hephaestus.config.migration'
 export const CONFIG_MIGRATION_VERSION = 1
 
-export const CONFIG_MIGRATION_MODULES = ['ai', 'apiKeys', 'scanTemplates', 'notifications'] as const
+export const CONFIG_MIGRATION_MODULES = ['ai', 'apiKeys', 'webSearch', 'scanTemplates', 'notifications'] as const
 
 export type ConfigMigrationModuleId = (typeof CONFIG_MIGRATION_MODULES)[number]
 
@@ -119,6 +119,9 @@ export function countConfigMigrationModuleItems(id: ConfigMigrationModuleId, dat
   if (id === 'notifications') {
     const channels = (data as { channels?: unknown }).channels
     return Array.isArray(channels) ? channels.length : 0
+  }
+  if (id === 'webSearch') {
+    return 1
   }
   if (id === 'apiKeys') {
     const engines = data as Record<string, unknown>

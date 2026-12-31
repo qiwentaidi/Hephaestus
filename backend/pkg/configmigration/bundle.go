@@ -1,7 +1,7 @@
 // Package configmigration exports and imports portable Hephaestus
 // configuration modules without touching runtime state that is already managed
-// elsewhere. It currently covers AI providers, third-party API keys,
-// notification channels and scan templates.
+// elsewhere. It currently covers AI providers, third-party API keys, network
+// search, notification channels and scan templates.
 package configmigration
 
 import (
@@ -21,12 +21,13 @@ const (
 const (
 	ModuleAI            = "ai"
 	ModuleAPIKeys       = "apiKeys"
+	ModuleWebSearch     = "webSearch"
 	ModuleScanTemplates = "scanTemplates"
 	ModuleNotifications = "notifications"
 )
 
 // moduleOrder controls both the export layout and the import application order.
-var moduleOrder = []string{ModuleAI, ModuleAPIKeys, ModuleNotifications, ModuleScanTemplates}
+var moduleOrder = []string{ModuleAI, ModuleAPIKeys, ModuleWebSearch, ModuleNotifications, ModuleScanTemplates}
 
 // SupportedModules is the user-facing list of migration modules.
 var SupportedModules = append([]string(nil), moduleOrder...)

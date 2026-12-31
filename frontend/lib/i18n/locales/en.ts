@@ -2542,17 +2542,17 @@ export const en: Locale = {
   configMigration: {
     title: "Configuration Migration",
     description:
-      "Export AI, API key, scan template and notification channel settings to a file, then import them into another Hephaestus instance.",
+      "Export AI, API key, web search, scan template and notification channel settings to a file, then import them into another Hephaestus instance.",
     exportTitle: "Export configuration",
     exportDescription: "Select the modules to migrate and save them as a JSON file.",
     exportButton: "Export selected",
     exportSuccess: "Configuration exported",
-    selectedModules: "{count}/4 modules selected",
+    selectedModules: "{count}/5 modules selected",
     selectAll: "Select all",
     clearAll: "Clear all",
     selectAtLeastOne: "Select at least one configuration module",
     encryptionHint:
-      "AI and API secret fields are encrypted with a built-in rule before writing; they can only be restored by importing into Hephaestus.",
+      "AI, API key and web search credential fields are encrypted with a built-in rule before writing; they can only be restored by importing into Hephaestus.",
     importTitle: "Import configuration",
     importDescription: "Choose a previously exported file, review the modules, then overwrite the current configuration.",
     chooseFile: "Choose configuration file",
@@ -2564,7 +2564,7 @@ export const en: Locale = {
     itemCount: "{count} items",
     warningTitle: "Importing overwrites existing configuration.",
     warningText:
-      "AI, API keys and notification channels are replaced as a whole; scan templates are updated by name and other templates are created. Export the current configuration first if you need a backup.",
+      "AI, API keys, web search and notification channels are replaced as a whole; scan templates are updated by name and other templates are created. Export the current configuration first if you need a backup.",
     importButton: "Import selected",
     importSuccess: "Configuration imported",
     confirmTitle: "Import configuration?",
@@ -2578,6 +2578,8 @@ export const en: Locale = {
       aiDescription: "Providers, protocols, models, default provider and feature routing",
       apiKeys: "API keys",
       apiKeysDescription: "FOFA, Hunter, Quake, Censys and other third-party keys",
+      webSearch: "Web search",
+      webSearchDescription: "Search providers, fallback, egress proxy and search credentials",
       scanTemplates: "Scan templates",
       scanTemplatesDescription: "Web, port, directory, JS, weak password and AI dialogue templates",
       notifications: "Notification channels",

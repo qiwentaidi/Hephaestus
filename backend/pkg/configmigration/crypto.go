@@ -33,6 +33,7 @@ var sensitiveKeys = map[string]struct{}{
 	"key":              {},
 	"password":         {},
 	"privatekey":       {},
+	"proxy":            {},
 	"secret":           {},
 	"secretkey":        {},
 	"smtppassword":     {},
@@ -49,8 +50,13 @@ var sensitiveKeys = map[string]struct{}{
 }
 
 func isSensitiveKey(key string) bool {
-	_, ok := sensitiveKeys[strings.ToLower(strings.TrimSpace(key))]
-	return ok
+	normalized := strings.ToLower(strings.TrimSpace(key))
+	if _, ok := sensitiveKeys[normalized]; ok {
+		return true
+	}
+	// Provider-scoped API key fields (for example braveApiKey) carry the
+	// secret in a prefixed name instead of the plain "key"/"apiKey" fields.
+	return strings.HasSuffix(normalized, "apikey")
 }
 
 // encryptSecretString encrypts a single secret using AES-256-GCM and returns a

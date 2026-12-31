@@ -13,7 +13,7 @@ const maxConfigMigrationBodyBytes = 8 << 20
 
 // ExportConfigMigrationHandler exports the selected configuration modules.
 func ExportConfigMigrationHandler(c *gin.Context) {
-	bundle, err := configmigration.Export(configmigration.ParseModules(c.Query("modules")))
+	bundle, err := configmigration.ExportContext(c.Request.Context(), configmigration.ParseModules(c.Query("modules")))
 	if err != nil {
 		status := http.StatusInternalServerError
 		var validation *configmigration.ValidationError
@@ -38,7 +38,7 @@ func ImportConfigMigrationHandler(c *gin.Context) {
 		return
 	}
 
-	result, err := configmigration.Import(request)
+	result, err := configmigration.ImportContext(c.Request.Context(), request)
 	if err != nil {
 		status := http.StatusInternalServerError
 		var validation *configmigration.ValidationError

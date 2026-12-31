@@ -1,6 +1,7 @@
 package configmigration
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,10 +25,16 @@ var validScanTemplateTypes = map[string]struct{}{
 }
 
 // Import validates a bundle, decrypts its secret fields and applies the
-// selected modules. AI, API key and notification modules replace the current
-// configuration; scan templates are matched by name, updated when they already
-// exist and created otherwise.
+// selected modules. AI, API key, network search and notification modules
+// replace the current configuration; scan templates are matched by name,
+// updated when they already exist and created otherwise.
 func Import(request ImportRequest) (ImportResult, error) {
+	return ImportContext(context.Background(), request)
+}
+
+// ImportContext is Import with a caller-owned context for runtime-backed
+// modules such as network search.
+func ImportContext(ctx context.Context, request ImportRequest) (ImportResult, error) {
 	if strings.TrimSpace(request.Bundle.Schema) != BundleSchema {
 		return ImportResult{}, invalid("配置文件格式无效，请选择由本系统导出的配置文件")
 	}
@@ -78,6 +85,11 @@ func Import(request ImportRequest) (ImportResult, error) {
 				return ImportResult{}, err
 			}
 		}
+		if id == ModuleWebSearch {
+			if _, err := decodeWebSearch(payload); err != nil {
+				return ImportResult{}, invalid("解析模块 %s 失败: %v", id, err)
+			}
+		}
 		payloads[id] = payload
 	}
 
@@ -93,6 +105,8 @@ func Import(request ImportRequest) (ImportResult, error) {
 			moduleResult, err = applyAI(payload)
 		case ModuleAPIKeys:
 			moduleResult, err = applyAPIKeys(payload)
+		case ModuleWebSearch:
+			moduleResult, err = applyWebSearch(ctx, payload)
 		case ModuleNotifications:
 			moduleResult, err = applyNotifications(payload)
 		case ModuleScanTemplates:

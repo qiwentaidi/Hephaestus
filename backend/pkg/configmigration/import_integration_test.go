@@ -1,12 +1,14 @@
 package configmigration
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"hephaestus-backend/lib/pentest/taskengine"
 	"hephaestus-backend/pkg/config"
 	"hephaestus-backend/pkg/database"
 )
@@ -69,6 +71,26 @@ func TestMigrationRoundTrip(t *testing.T) {
 		t.Fatalf("UpdateNotificationConfig() error = %v", err)
 	}
 
+	runtime, err := taskengine.Get(context.Background())
+	if err != nil {
+		t.Fatalf("taskengine.Get() error = %v", err)
+	}
+	defer func() { _ = runtime.Close(context.Background()) }()
+	webSearchEnabled := true
+	braveKey := "brave-migration-secret"
+	if err := runtime.Engine.UpdateWebSearchSettings(taskengine.SearchInput{
+		SearchOptions: taskengine.SearchOptions{
+			Backend:         "brave-free",
+			Proxy:           "socks5://127.0.0.1:1080",
+			DeepSeekBaseURL: "https://api.deepseek.com",
+			CleverSeeEngine: "CNLiteBasic",
+		},
+		Enabled: &webSearchEnabled,
+		Brave:   &braveKey,
+	}); err != nil {
+		t.Fatalf("UpdateWebSearchSettings() error = %v", err)
+	}
+
 	templates := []database.ScanTemplate{
 		{
 			ID:          database.GenerateNanoid(),
@@ -102,7 +124,7 @@ func TestMigrationRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal bundle: %v", err)
 	}
-	for _, secret := range []string{"sk-migration-secret", "fofa-migration-secret", "dingtalk-migration-secret", "github-migration-token"} {
+	for _, secret := range []string{"sk-migration-secret", "fofa-migration-secret", "brave-migration-secret", "dingtalk-migration-secret", "github-migration-token"} {
 		if strings.Contains(string(serialized), secret) {
 			t.Fatalf("exported bundle contains plaintext secret %q", secret)
 		}
@@ -120,6 +142,21 @@ func TestMigrationRoundTrip(t *testing.T) {
 	}
 	if err := config.UpdateNotificationConfig(config.NotificationConfig{}); err != nil {
 		t.Fatalf("reset notification config: %v", err)
+	}
+	webSearchDisabled, empty := false, ""
+	if err := runtime.Engine.UpdateWebSearchSettings(taskengine.SearchInput{
+		SearchOptions: taskengine.SearchOptions{
+			Backend:         "ddgs",
+			DeepSeekBaseURL: "https://api.deepseek.com",
+			CleverSeeEngine: "CNLiteBasic",
+		},
+		Enabled:   &webSearchDisabled,
+		Brave:     &empty,
+		Tavily:    &empty,
+		DeepSeek:  &empty,
+		CleverSee: &empty,
+	}); err != nil {
+		t.Fatalf("reset web search config: %v", err)
 	}
 
 	imported, err := Import(ImportRequest{Bundle: bundle})
@@ -150,6 +187,11 @@ func TestMigrationRoundTrip(t *testing.T) {
 	}
 	if len(restoredNotifications.Channels) == 0 || restoredNotifications.Channels[0].Secret != "dingtalk-migration-secret" {
 		t.Fatalf("notification secret not restored: %#v", restoredNotifications)
+	}
+	restoredSearch := runtime.Engine.WebSearchMigrationSettings()
+	if restoredSearch.Enabled == nil || !*restoredSearch.Enabled || restoredSearch.Backend != "brave-free" ||
+		restoredSearch.Proxy != "socks5://127.0.0.1:1080" || restoredSearch.Brave == nil || *restoredSearch.Brave != "brave-migration-secret" {
+		t.Fatalf("web search config not restored: %#v", restoredSearch)
 	}
 
 	var count int64
@@ -203,11 +245,21 @@ func TestMigrationRoundTrip(t *testing.T) {
 	if afterSelectiveAI.Key != "sk-migration-secret" {
 		t.Fatalf("selective import did not restore AI key: %q", afterSelectiveAI.Key)
 	}
+	changedSearch := runtime.Engine.WebSearchMigrationSettings()
+	changedSearchKey := "changed-web-search-key"
+	changedSearch.Brave = &changedSearchKey
+	if err := runtime.Engine.UpdateWebSearchSettings(changedSearch); err != nil {
+		t.Fatalf("change web search config: %v", err)
+	}
 	afterSelectiveSpace, err := config.GetSpaceEngineConfig()
 	if err != nil {
 		t.Fatalf("GetSpaceEngineConfig() after selective import error = %v", err)
 	}
 	if afterSelectiveSpace.FOFA.Key != "changed-api-key" {
 		t.Fatalf("selective import touched API keys: %q", afterSelectiveSpace.FOFA.Key)
+	}
+	afterSelectiveSearch := runtime.Engine.WebSearchMigrationSettings()
+	if afterSelectiveSearch.Brave == nil || *afterSelectiveSearch.Brave != changedSearchKey {
+		t.Fatalf("selective AI import touched web search config: %#v", afterSelectiveSearch)
 	}
 }

@@ -104,3 +104,33 @@ func TestEmptySensitiveValuesAreNotEncrypted(t *testing.T) {
 		t.Fatalf("whitespace token changed: %#v", result["token"])
 	}
 }
+
+func TestEncryptSecretsEncryptsProviderScopedAPIKeys(t *testing.T) {
+	input := map[string]any{
+		"enabled":         true,
+		"backend":         "brave-free",
+		"proxy":           "socks5://user:pass@127.0.0.1:1080",
+		"braveApiKey":     "brave-secret",
+		"tavilyApiKey":    "tavily-secret",
+		"deepSeekApiKey":  "deepseek-secret",
+		"cleverSeeApiKey": "cleversee-secret",
+	}
+	encrypted, err := encryptSecrets(input)
+	if err != nil {
+		t.Fatalf("encryptSecrets() error = %v", err)
+	}
+	encryptedMap := encrypted.(map[string]any)
+	for _, key := range []string{"proxy", "braveApiKey", "tavilyApiKey", "deepSeekApiKey", "cleverSeeApiKey"} {
+		value, _ := encryptedMap[key].(string)
+		if !strings.HasPrefix(value, encryptedValuePrefix) {
+			t.Fatalf("%s was not encrypted: %q", key, value)
+		}
+	}
+	decrypted, err := decryptSecrets(encrypted)
+	if err != nil {
+		t.Fatalf("decryptSecrets() error = %v", err)
+	}
+	if !reflect.DeepEqual(decrypted, input) {
+		t.Fatalf("round trip mismatch:\n got: %#v\nwant: %#v", decrypted, input)
+	}
+}

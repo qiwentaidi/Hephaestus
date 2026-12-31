@@ -1,6 +1,7 @@
 package configmigration
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"time"
@@ -23,6 +24,12 @@ type exportedScanTemplate struct {
 // Export collects the requested modules into a single portable bundle.
 // Secret fields are encrypted with the compiled-in migration key.
 func Export(requested []string) (Bundle, error) {
+	return ExportContext(context.Background(), requested)
+}
+
+// ExportContext is Export with a caller-owned context for runtime-backed
+// modules such as network search.
+func ExportContext(ctx context.Context, requested []string) (Bundle, error) {
 	modules, err := normalizeModules(requested)
 	if err != nil {
 		return Bundle{}, err
@@ -38,7 +45,7 @@ func Export(requested []string) (Bundle, error) {
 	}
 
 	for _, id := range modules {
-		data, err := exportModule(id)
+		data, err := exportModule(ctx, id)
 		if err != nil {
 			return Bundle{}, fmt.Errorf("导出模块 %s 失败: %w", id, err)
 		}
@@ -56,7 +63,7 @@ func Export(requested []string) (Bundle, error) {
 	return bundle, nil
 }
 
-func exportModule(id string) (any, error) {
+func exportModule(ctx context.Context, id string) (any, error) {
 	switch id {
 	case ModuleAI:
 		aiConfig, err := config.GetAIConfig()
@@ -70,6 +77,8 @@ func exportModule(id string) (any, error) {
 			return nil, err
 		}
 		return toJSONValue(spaceConfig)
+	case ModuleWebSearch:
+		return exportWebSearch(ctx)
 	case ModuleNotifications:
 		notificationConfig, err := config.GetNotificationConfig()
 		if err != nil {
