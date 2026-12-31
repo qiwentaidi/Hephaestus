@@ -26,10 +26,15 @@ func TestBootstrap(t *testing.T) {
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("%v: %s", err, out)
 		}
+		bootstrap := strings.Index(script, "up -d --no-deps --force-recreate executor-network-bootstrap")
 		policy := strings.Index(script, "bash '/etc/hephaestus-executor/apply-network.sh'")
-		manager := strings.Index(script, "--wait-timeout 120 executor-manager")
-		if policy < 0 || manager <= policy || strings.Index(script, "report verifying") <= manager || strings.Contains(script, "HEPHAESTUS_EXECUTOR_TOKEN") {
+		manager := strings.Index(script, `"${compose_up[@]}" executor-manager`)
+		compat := strings.Index(script, `if [[ "$compose_help" == *--wait-timeout* ]]`)
+		if bootstrap < 0 || policy <= bootstrap || manager <= policy || compat < 0 || compat > manager || strings.Index(script, "report verifying") <= manager || strings.Contains(script, "HEPHAESTUS_EXECUTOR_TOKEN") {
 			t.Fatal("unsafe installation order or credentials")
+		}
+		if !strings.Contains(script, "up -d --no-deps --force-recreate --wait") {
+			t.Fatal("manager start must not reuse a container bound to a removed network")
 		}
 		compose := between(script, "HEPH_EXECUTOR_COMPOSE")
 		if _, err := exec.LookPath("docker"); err == nil && exec.Command("docker", "compose", "version").Run() == nil {

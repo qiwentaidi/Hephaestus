@@ -174,9 +174,16 @@ HEPH_EXECUTOR_NETWORK_POLICY
 chmod 0755 %s
 
 compose=%s
-docker compose -f "$compose" up -d --no-deps executor-network-bootstrap
+docker compose -f "$compose" up -d --no-deps --force-recreate executor-network-bootstrap
 bash %s
-docker compose -f "$compose" up -d --no-deps --force-recreate --wait --wait-timeout 120 executor-manager
+compose_up=(docker compose -f "$compose" up -d --no-deps --force-recreate --wait)
+compose_help=$(docker compose up --help 2>/dev/null || true)
+if [[ "$compose_help" == *--wait-timeout* ]]; then
+  compose_up+=(--wait-timeout 120)
+elif command -v timeout >/dev/null 2>&1; then
+  compose_up=(timeout 120 "${compose_up[@]}")
+fi
+"${compose_up[@]}" executor-manager
 
 echo "Executor is starting. Return to Hephaestus and wait for the connection check."
 `

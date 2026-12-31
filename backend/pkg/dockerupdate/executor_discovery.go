@@ -1,6 +1,7 @@
 package dockerupdate
 
 import (
+	"bytes"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -26,6 +27,14 @@ func dockerCommand(ctx context.Context, args ...string) *exec.Cmd {
 		}
 	}
 	return exec.CommandContext(ctx, bin, args...)
+}
+
+// ComposeSupportsWaitTimeout reports whether the installed Docker Compose
+// accepts "up --wait-timeout". Older Compose v2 releases reject the flag even
+// though they support --wait, so callers need a bounded fallback.
+func ComposeSupportsWaitTimeout(ctx context.Context) bool {
+	out, err := dockerCommand(ctx, "compose", "up", "--help").Output()
+	return err == nil && bytes.Contains(out, []byte("--wait-timeout"))
 }
 
 const composeLabel = "com.docker.compose."

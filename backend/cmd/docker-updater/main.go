@@ -281,7 +281,17 @@ func (u *updater) apply(ctx context.Context, release dockerupdate.Release) error
 	if err := writeAtomic(filepath.Join(u.stateDir, "image.env"), []byte("HEPHAESTUS_IMAGE="+image+"\n"+dockerupdate.AddressEnv+"="+u.desktopAddress+"\n")); err != nil {
 		return err
 	}
-	if _, err := u.compose(ctx, image, "up", "-d", "--no-build", "--pull", "never", "--wait", "--wait-timeout", "240", "hephaestus"); err != nil {
+	upArgs := []string{"up", "-d", "--no-build", "--pull", "never", "--wait"}
+	upCtx := ctx
+	if dockerupdate.ComposeSupportsWaitTimeout(ctx) {
+		upArgs = append(upArgs, "--wait-timeout", "240")
+	} else {
+		var cancel context.CancelFunc
+		upCtx, cancel = context.WithTimeout(ctx, 4*time.Minute)
+		defer cancel()
+	}
+	upArgs = append(upArgs, "hephaestus")
+	if _, err := u.compose(upCtx, image, upArgs...); err != nil {
 		return err
 	}
 	container, err := u.compose(ctx, image, "ps", "-q", "hephaestus")

@@ -130,8 +130,17 @@ func (h *ExecutorHost) replace(ctx context.Context, svc, image string) error {
 	if !h.Native {
 		args = append(args, "-f", ExecutorOverlay(svc))
 	}
-	args = append(args, "-f", "-", "up", "-d", "--no-deps", "--no-build", "--pull", "never", "--force-recreate", "--wait", "--wait-timeout", "90", svc)
-	cmd := dockerCommand(ctx, args...)
+	args = append(args, "-f", "-", "up", "-d", "--no-deps", "--no-build", "--pull", "never", "--force-recreate", "--wait")
+	runCtx := ctx
+	if ComposeSupportsWaitTimeout(ctx) {
+		args = append(args, "--wait-timeout", "90")
+	} else {
+		var cancel context.CancelFunc
+		runCtx, cancel = context.WithTimeout(ctx, 2*time.Minute)
+		defer cancel()
+	}
+	args = append(args, svc)
+	cmd := dockerCommand(runCtx, args...)
 	cmd.Dir = h.Dir
 	cmd.Stdin = strings.NewReader(imageOverride(svc, image))
 	if err := cmd.Run(); err != nil {
