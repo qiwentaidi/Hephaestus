@@ -102,6 +102,8 @@ sudo deploy/executor-network/apply.sh
 
 每任务 worker 模式下，backend 的请求先到 manager；manager 按 scope 获取或创建 worker，worker 容器内的 executor 再执行同样的认证和 `/proc` 配额逻辑（配额监视在 worker 中关闭，改由 Docker 硬上限约束），命令并发数不设上限。manager 默认最多保留 16 个 worker，空闲 30 分钟后回收；worker 空闲回收或 manager 关闭时，其容器内所有进程随之结束。
 
+每任务 worker 模式下，manager 无法创建或转发 worker 时返回 HTTP 503，响应体为 `{"code":"...","message":"..."}`。`code` 区分 `worker_capacity`（worker 数达到上限）、`worker_start_failed`（容器创建或启动失败）、`worker_unavailable`（转发失败）、`worker_credential_unavailable`（worker 凭证不可读）和 `manager_shutting_down`（manager 正在关闭）。backend 只识别这些固定 code 并显示对应原因，不直接回显上游正文；其他来源的 503（例如反向代理）仍只显示 HTTP 状态码。底层 Docker/socket 错误只写 manager 日志。
+
 隔离模式下，后端的 `read_tool_output` 按原文件字节数限制并发读取。单文件最多 16 MiB，同一任务的所有 worker 合计最多 32 MiB，每个后端进程总计最多 64 MiB。每次读取至少计入 64 KiB，处理结束即释放。即使只请求一页，超过单文件限制也会拒绝读取，原始归档保留。该限制只覆盖此接口的归档输入，不包含解码产生的内存、其他工具或 executor 的资源占用。本地兼容模式不启用该归档预算。
 
 ## 临时数据的生命周期

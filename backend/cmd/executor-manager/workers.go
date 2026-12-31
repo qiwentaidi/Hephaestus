@@ -25,8 +25,10 @@ import (
 )
 
 var (
-	errWorkerLimit  = errors.New("executor worker capacity exhausted")
-	errManagerClose = errors.New("executor manager is shutting down")
+	errWorkerLimit      = errors.New("executor worker capacity exhausted")
+	errManagerClose     = errors.New("executor manager is shutting down")
+	errWorkerStart      = errors.New("executor worker failed to start")
+	errWorkerCredential = errors.New("executor worker credential unavailable")
 )
 
 type deployment struct {
@@ -243,7 +245,10 @@ func (m *workerManager) acquire(ctx context.Context, scope string) (*workerEntry
 
 	entry, err := m.createWorker(ctx, key, scope)
 	if err != nil {
-		return nil, err
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, fmt.Errorf("%w: %v", errWorkerStart, err)
 	}
 	m.mu.Lock()
 	if m.closed {
@@ -490,7 +495,7 @@ func (m *workerManager) forward(ctx context.Context, scope string, body []byte) 
 	if err != nil {
 		release()
 		m.invalidate(ctx, entry)
-		return nil, nil, fmt.Errorf("worker credential unavailable")
+		return nil, nil, fmt.Errorf("%w: %v", errWorkerCredential, err)
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://unix/v1/runs", bytes.NewReader(body))
 	if err != nil {
@@ -506,7 +511,7 @@ func (m *workerManager) forward(ctx context.Context, scope string, body []byte) 
 			return nil, nil, ctx.Err()
 		}
 		m.invalidate(ctx, entry)
-		return nil, nil, fmt.Errorf("executor worker unavailable")
+		return nil, nil, fmt.Errorf("executor worker unavailable: %v", err)
 	}
 	return response, release, nil
 }
@@ -590,7 +595,7 @@ func (m *workerManager) handleRuns(w http.ResponseWriter, r *http.Request, token
 			return
 		}
 		log.Printf("executor-manager: %v", err)
-		http.Error(w, "executor worker unavailable", http.StatusServiceUnavailable)
+		writeWorkerFailure(w, err)
 		return
 	}
 	defer release()
@@ -600,6 +605,30 @@ func (m *workerManager) handleRuns(w http.ResponseWriter, r *http.Request, token
 	}
 	w.WriteHeader(response.StatusCode)
 	_, _ = io.Copy(w, response.Body)
+}
+
+// writeWorkerFailure keeps the 503 body machine-readable so the control plane
+// can distinguish capacity pressure from startup, credential or shutdown
+// failures. The message is fixed per code; underlying Docker and socket errors
+// stay in the manager log.
+func writeWorkerFailure(w http.ResponseWriter, err error) {
+	code, message := "worker_unavailable", "executor worker unavailable"
+	switch {
+	case errors.Is(err, errWorkerLimit):
+		code, message = "worker_capacity", "executor worker capacity exhausted"
+	case errors.Is(err, errManagerClose):
+		code, message = "manager_shutting_down", "executor manager is shutting down"
+	case errors.Is(err, errWorkerStart):
+		code, message = "worker_start_failed", "executor worker failed to start"
+	case errors.Is(err, errWorkerCredential):
+		code, message = "worker_credential_unavailable", "executor worker credential unavailable"
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusServiceUnavailable)
+	_ = json.NewEncoder(w).Encode(struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	}{Code: code, Message: message})
 }
 
 func authorizedRequest(r *http.Request, token string) bool {

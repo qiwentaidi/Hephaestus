@@ -244,6 +244,48 @@ func TestExecutorDoesNotReflectUpstreamErrors(t *testing.T) {
 	}
 }
 
+func TestExecutorReportsCoded503Detail(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"code":"worker_capacity","message":"anything else"}`))
+	}))
+	defer server.Close()
+	client, err := NewExecutor(server.URL, "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, runErr := client.Run(t.Context(), RunRequest{})
+	if runErr == nil || !strings.Contains(runErr.Error(), "503") || !strings.Contains(runErr.Error(), "worker_capacity") || !strings.Contains(runErr.Error(), "capacity exhausted") {
+		t.Fatalf("coded 503 detail missing: %v", runErr)
+	}
+}
+
+func TestExecutorDoesNotReflectUnknown503Body(t *testing.T) {
+	for _, body := range []string{
+		`<html>proxy fixture-secret</html>`,
+		`{"code":"fixture-secret","message":"fixture-secret"}`,
+		`{"code":"worker_capacity","message":"fixture-secret"}`,
+	} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(body))
+		}))
+		client, err := NewExecutor(server.URL, "fixture-secret")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, runErr := client.Run(t.Context(), RunRequest{})
+		server.Close()
+		if runErr == nil || !strings.Contains(runErr.Error(), "503") {
+			t.Fatalf("503 status missing for %q: %v", body, runErr)
+		}
+		if strings.Contains(runErr.Error(), "fixture-secret") {
+			t.Fatalf("upstream 503 body reflected for %q: %v", body, runErr)
+		}
+	}
+}
+
 func TestExecutorTransportPolicy(t *testing.T) {
 	for _, endpoint := range []string{"http://example.test", "http://192.0.2.1:9099", "http://executor:9099", "http://[2001:db8::1]:9099", "http://127.0.0.1.example.test"} {
 		if _, err := NewExecutor(endpoint, "fixture"); err == nil {

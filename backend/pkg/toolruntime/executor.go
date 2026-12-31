@@ -330,13 +330,42 @@ func (e *Executor) Run(ctx context.Context, req RunRequest) (RunResult, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return RunResult{}, fmt.Errorf("executor returned HTTP %d", resp.StatusCode)
+		return RunResult{}, executorHTTPError(resp)
 	}
 	var result RunResult
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(&result); err != nil {
 		return RunResult{}, fmt.Errorf("executor returned an invalid response")
 	}
 	return result, nil
+}
+
+// executorErrorMessages maps only the manager's known machine-readable codes
+// to fixed messages. Never echo arbitrary upstream bodies: a reverse proxy may
+// put request credentials or an HTML error page in its 503 response.
+var executorErrorMessages = map[string]string{
+	"worker_capacity":               "executor worker capacity exhausted",
+	"worker_start_failed":           "executor worker failed to start",
+	"worker_unavailable":            "executor worker unavailable",
+	"worker_credential_unavailable": "executor worker credential unavailable",
+	"manager_shutting_down":         "executor manager is shutting down",
+}
+
+func executorHTTPError(resp *http.Response) error {
+	base := fmt.Sprintf("executor returned HTTP %d", resp.StatusCode)
+	if resp.StatusCode != http.StatusServiceUnavailable {
+		return fmt.Errorf("%s", base)
+	}
+	var payload struct {
+		Code string `json:"code"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&payload); err != nil {
+		return fmt.Errorf("%s", base)
+	}
+	message, ok := executorErrorMessages[payload.Code]
+	if !ok {
+		return fmt.Errorf("%s", base)
+	}
+	return fmt.Errorf("%s: %s (%s)", base, message, payload.Code)
 }
 
 // Only CA file paths can cross this boundary. Proxy URLs can contain credentials.

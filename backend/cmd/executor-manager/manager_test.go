@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -466,6 +467,84 @@ func TestAcquireRespectsWorkerCapacity(t *testing.T) {
 	manager.workers[newWorkerKey(dep.owner, "/work/tasks/A")] = &workerEntry{key: "existing"}
 	if _, err := manager.acquire(context.Background(), "/work/tasks/B"); !errorsIs(err, errWorkerLimit) {
 		t.Fatalf("capacity error = %v", err)
+	}
+}
+
+func TestProxyReturnsCoded503ForWorkerCapacity(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.maxWorkers = 1
+	dep := testDeployment()
+	manager := newWorkerManager(cfg, dep, &fakeDocker{})
+	manager.workers[newWorkerKey(dep.owner, "/work/tasks/A")] = &workerEntry{key: "existing"}
+	request := httptest.NewRequest(http.MethodPost, "/v1/runs", strings.NewReader(`{"command":"id","workdir":"/work/tasks/B","scope_root":"/work/tasks/B"}`))
+	request.Header.Set("Authorization", "Bearer backend-token")
+	response := httptest.NewRecorder()
+	manager.handleRuns(response, request, "backend-token")
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status %d, want 503", response.Code)
+	}
+	var body struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("503 body is not JSON: %v: %s", err, response.Body.String())
+	}
+	if body.Code != "worker_capacity" || !strings.Contains(body.Message, "capacity") {
+		t.Fatalf("unexpected 503 body: %+v", body)
+	}
+}
+
+func TestProxyReturnsCoded503WhileShuttingDown(t *testing.T) {
+	cfg := testConfig(t)
+	dep := testDeployment()
+	manager := newWorkerManager(cfg, dep, &fakeDocker{})
+	manager.closed = true
+	request := httptest.NewRequest(http.MethodPost, "/v1/runs", strings.NewReader(`{"command":"id","workdir":"/work/tasks/B","scope_root":"/work/tasks/B"}`))
+	request.Header.Set("Authorization", "Bearer backend-token")
+	response := httptest.NewRecorder()
+	manager.handleRuns(response, request, "backend-token")
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status %d, want 503", response.Code)
+	}
+	if !strings.Contains(response.Body.String(), `"manager_shutting_down"`) {
+		t.Fatalf("unexpected 503 body: %s", response.Body.String())
+	}
+}
+
+func TestWorkerFailureClassification(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		code string
+	}{
+		{name: "capacity", err: errWorkerLimit, code: "worker_capacity"},
+		{name: "shutdown", err: errManagerClose, code: "manager_shutting_down"},
+		{name: "start", err: errors.Join(errWorkerStart, errors.New("docker unavailable")), code: "worker_start_failed"},
+		{name: "credential", err: errors.Join(errWorkerCredential, errors.New("permission denied")), code: "worker_credential_unavailable"},
+		{name: "unknown", err: errors.New("private implementation detail"), code: "worker_unavailable"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			response := httptest.NewRecorder()
+			writeWorkerFailure(response, tc.err)
+			if response.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status %d, want 503", response.Code)
+			}
+			var body struct {
+				Code    string `json:"code"`
+				Message string `json:"message"`
+			}
+			if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+				t.Fatalf("body is not JSON: %v: %s", err, response.Body.String())
+			}
+			if body.Code != tc.code || body.Message == "" {
+				t.Fatalf("unexpected 503 body: %+v", body)
+			}
+			if strings.Contains(response.Body.String(), "docker unavailable") || strings.Contains(response.Body.String(), "permission denied") || strings.Contains(response.Body.String(), "private implementation detail") {
+				t.Fatalf("503 body leaked internal error: %s", response.Body.String())
+			}
+		})
 	}
 }
 
