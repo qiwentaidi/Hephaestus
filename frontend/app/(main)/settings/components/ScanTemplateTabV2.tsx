@@ -243,7 +243,7 @@ const taskTypeInfo: Record<TaskType, { icon: typeof Globe; color: string }> = {
   ai_dialogue: { icon: Bot, color: 'text-amber-500' },
 }
 
-const creatableTaskTypes: TaskType[] = ['webscan', 'portscan', 'dirsearch', 'jsscan', 'crack', 'ai_dialogue']
+const creatableTaskTypes: TaskType[] = ['webscan', 'portscan', 'dirsearch', 'jsscan', 'crack']
 
 export function ScanTemplateTab() {
   const { t } = useI18n()

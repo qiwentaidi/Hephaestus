@@ -200,6 +200,13 @@ func CreateScanTemplateV2Handler(c *gin.Context) {
 	if req.TaskType == "" {
 		req.TaskType = "webscan"
 	}
+	if req.TaskType == "ai_dialogue" {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"success": false,
+			"error":   "AI 对话模板已停止创建",
+		})
+		return
+	}
 
 	if !isValidScanTemplateType(req.TaskType) {
 		c.JSON(http.StatusBadRequest, gin.H{
