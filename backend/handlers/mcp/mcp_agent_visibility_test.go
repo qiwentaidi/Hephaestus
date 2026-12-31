@@ -2,11 +2,16 @@ package mcphandlers
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"hephaestus-backend/lib/pentest"
 	"hephaestus-backend/pkg/capabilities"
 	"hephaestus-backend/pkg/mcpclient"
+
+	"github.com/gin-gonic/gin"
 )
 
 func TestAgentToolVisibilityByRole(t *testing.T) {
@@ -300,5 +305,58 @@ func TestScenarioToolVisibilityIsIndependent(t *testing.T) {
 	mobile, _, err := AgentToolDisabled("apkaudit_worker")
 	if err != nil || mobile["Bash"] || !mobile["add_intent"] {
 		t.Fatalf("mobile worker policy leaked: %v %v", mobile, err)
+	}
+}
+
+func TestVisibilityResponseIncludesRoleDefaults(t *testing.T) {
+	oldAgentRead, oldAgentWrite := agentToolReadSetting, agentToolWriteSetting
+	oldExternalRead, oldExternalWrite := externalMCPReadSetting, externalMCPWriteSetting
+	defer func() {
+		agentToolReadSetting, agentToolWriteSetting = oldAgentRead, oldAgentWrite
+		externalMCPReadSetting, externalMCPWriteSetting = oldExternalRead, oldExternalWrite
+	}()
+	server := mcpclient.Server{
+		ID: "srv-defaults", Name: "Defaults", Enabled: true,
+		Tools: []mcpclient.Tool{{Name: "code_search", Description: "search source", InputSchema: map[string]any{"type": "object"}}},
+	}
+	alias := mcpclient.Alias(server.ID, "code_search")
+	state := map[string]any{externalMCPSettingKey: []mcpclient.Server{server}}
+	read := func(key string) (any, error) { return state[key], nil }
+	write := func(key string, value any) error { state[key] = value; return nil }
+	agentToolReadSetting, agentToolWriteSetting = read, write
+	externalMCPReadSetting, externalMCPWriteSetting = read, write
+
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.GET("/visibility", GetAgentToolVisibilityHandler)
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/visibility?scenario=codeaudit", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	var response struct {
+		Success bool `json:"success"`
+		Data    struct {
+			Visibility map[string][]string `json:"visibility"`
+			Defaults   map[string][]string `json:"defaults"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if !response.Success || len(response.Data.Defaults) != len(agentMCPRoles) {
+		t.Fatalf("missing defaults: %s", recorder.Body.String())
+	}
+	for _, role := range agentMCPRoles {
+		if _, ok := response.Data.Defaults[role]; !ok {
+			t.Fatalf("defaults missing role %q", role)
+		}
+	}
+	// External MCP is opt-in in the program defaults for every role, so the
+	// default disabled list contains the alias.
+	for _, role := range agentMCPRoles {
+		if !containsName(response.Data.Defaults[role], alias) {
+			t.Fatalf("%s defaults should hide external MCP tool %q", role, alias)
+		}
 	}
 }

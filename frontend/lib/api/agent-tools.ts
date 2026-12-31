@@ -26,6 +26,8 @@ export interface AgentToolVisibilityConfig {
   scenarios?: Record<string, AgentTool[]>
   /** Disabled tool names per role. Missing names are visible. */
   visibility: Record<string, string[]>
+  /** Program default disabled tool names per role, used by "restore defaults". */
+  defaults?: Record<string, string[]>
 }
 
 export async function listAgentTools(): Promise<AgentToolVisibilityConfig> {

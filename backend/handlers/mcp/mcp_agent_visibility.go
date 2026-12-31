@@ -512,21 +512,18 @@ func GetAgentToolVisibilityHandler(c *gin.Context) {
 	for _, tool := range allTools {
 		known[tool.Name] = true
 	}
+	defaults := gin.H{}
 	for _, role := range agentMCPRoles {
 		roleTools := scenarioToolCatalog(scenarioForVisibilityRole(role), allTools)
+		defaultNames, err := agentRoleDefaults(role, roleTools, legacy)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
+			return
+		}
+		defaults[role] = defaultNames
 		names, ok := visibility[role]
 		if !ok {
-			names = defaultAgentToolDisabled(baseVisibilityRole(role), roleTools)
-			if legacy != nil {
-				if _, exists := legacy[baseVisibilityRole(role)]; exists {
-					extra, _, err := AgentToolDisabledForLegacy(baseVisibilityRole(role), legacy, roleTools)
-					if err != nil {
-						c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
-						return
-					}
-					names = append(names, extra...)
-				}
-			}
+			names = defaultNames
 		}
 		valid := make([]string, 0, len(names))
 		for _, name := range dedupeStrings(names) {
@@ -541,8 +538,26 @@ func GetAgentToolVisibilityHandler(c *gin.Context) {
 		scenarios[scene] = scenarioToolCatalog(scene, allTools)
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{
-		"roles": agentMCPRoles, "tools": tools, "scenarios": scenarios, "visibility": visibility,
+		"roles": agentMCPRoles, "tools": tools, "scenarios": scenarios, "visibility": visibility, "defaults": defaults,
 	}})
+}
+
+// agentRoleDefaults computes the seed binding a role falls back to when the
+// operator has not saved an explicit tool policy: least-privilege defaults plus
+// the migrated legacy server-level MCP selection.
+func agentRoleDefaults(role string, roleTools []agentTool, legacy map[string][]string) ([]string, error) {
+	base := baseVisibilityRole(role)
+	names := defaultAgentToolDisabled(base, roleTools)
+	if legacy != nil {
+		if _, exists := legacy[base]; exists {
+			extra, _, err := AgentToolDisabledForLegacy(base, legacy, roleTools)
+			if err != nil {
+				return nil, err
+			}
+			names = append(names, extra...)
+		}
+	}
+	return dedupeStrings(names), nil
 }
 
 func AgentToolDisabledForLegacy(role string, legacy map[string][]string, tools []agentTool) ([]string, bool, error) {
